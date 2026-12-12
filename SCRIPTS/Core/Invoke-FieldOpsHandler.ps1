@@ -59,7 +59,7 @@ try {
         $localeModPath = Join-Path $scriptDir 'FieldOps-Locale.psm1'
         if (Test-Path $localeModPath) {
             Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
-            Initialize-Locale -ConfigDir (Join-Path $usbRoot 'CONFIG')
+            $null = Initialize-Locale -ConfigDir (Join-Path $usbRoot 'CONFIG')
             $script:LocaleReady = $true
         }
     }

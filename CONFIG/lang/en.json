@@ -429,6 +429,123 @@
     "verbPlaybook": "run a playbook from {dir}",
     "opFailed": "Operation failed. See log for details:"
   },
+  "securityScan": {
+    "banner": {
+      "title": "FieldOps Pro - Enterprise Security Posture Engine",
+      "host": "Host: {host} | {date}",
+      "notAdmin": "WARNING: Not running as Administrator. Some checks limited."
+    },
+    "section": {
+      "firmware": "Firmware & System Integrity",
+      "defender": "Windows Defender Deep Audit",
+      "asr": "Attack Surface Reduction Rules",
+      "identity": "Identity & Access Control",
+      "privilege": "Privilege Escalation Vectors",
+      "persistence": "Persistence Mechanism Audit",
+      "attackSurface": "Attack Surface Analysis",
+      "encryption": "Encryption Status",
+      "patches": "Patch Compliance",
+      "network": "Network Security",
+      "browser": "Browser Security",
+      "powershell": "PowerShell Security",
+      "threats": "Threat Indicators",
+      "features": "Windows Security Features",
+      "riskScore": "Computing Security Risk Score..."
+    },
+    "summary": {
+      "complete": "SECURITY POSTURE ASSESSMENT COMPLETE",
+      "grade": "Grade: {grade} ({pct}%) | Risk: {risk}",
+      "elapsed": "{count} checks in {sec} sec",
+      "breakdown": "{count} checks: {pass} confirmed, {undet} could not be determined, {attention} need attention, {info} informational",
+      "counts": "Pass: {pass} | Warn: {warn} | Fail: {fail} | Undetermined: {undet} | Info: {info}",
+      "critical": "Critical findings: {count}"
+    },
+    "risk": {
+      "critical": "CRITICAL",
+      "high": "HIGH",
+      "medium": "MEDIUM",
+      "low": "LOW",
+      "minimal": "MINIMAL"
+    },
+    "severity": {
+      "critical": "CRITICAL",
+      "warning": "WARNING",
+      "info": "INFO"
+    },
+    "menu": {
+      "title": "SECURITY HARDENING MENU",
+      "count": "{count} finding(s) | Critical first, quick wins first",
+      "quick": "QUICK",
+      "help": "fix# (e.g. 1.2) | ALL (hardening script) | SKIP",
+      "prompt": "Enter choice",
+      "saved": "Hardening script: {path}",
+      "running": "Running: {desc}",
+      "confirm": "Execute? (Y/N)",
+      "done": "Done.",
+      "error": "Error: {message}",
+      "invalidCmd": "Invalid cmd#",
+      "invalidFix": "Invalid fix#",
+      "usage": "Use: 1.2, ALL, or SKIP"
+    },
+    "report": {
+      "generating": "Generating HTML report...",
+      "jsonFailed": "JSON sidecar failed: {message}",
+      "path": "Report: {path}"
+    }
+  },
+  "netRepair": {
+    "banner": {
+      "title": "FieldOps Pro - Network Diagnostic & Repair Engine",
+      "host": "Host: {host} | {date}"
+    },
+    "section": {
+      "profile": "Network Profile",
+      "firewall": "Windows Firewall",
+      "adapters": "Adapter Inventory",
+      "ipConfig": "IP Configuration",
+      "connectivity": "Connectivity Chain",
+      "dns": "DNS Health",
+      "dhcp": "DHCP Lease",
+      "wifi": "WiFi Diagnostics",
+      "vpn": "VPN Status",
+      "proxy": "Proxy & WPAD",
+      "ports": "Port Reachability",
+      "performance": "Performance & MTU"
+    },
+    "mtu": {
+      "testing": "Testing MTU..."
+    },
+    "summary": {
+      "complete": "NETWORK ANALYSIS COMPLETE",
+      "grade": "Grade: {grade} ({pct}%) | {count} checks in {sec} sec",
+      "counts": "Pass: {pass} | Warn: {warn} | Fail: {fail} | Info: {info}"
+    },
+    "severity": {
+      "critical": "CRITICAL",
+      "warning": "WARNING",
+      "info": "INFO"
+    },
+    "menu": {
+      "title": "INTERACTIVE REMEDIATION MENU",
+      "count": "{count} finding(s) | Sorted: critical first, quick wins first",
+      "quick": "QUICK FIX",
+      "help": "fix# (e.g. 1.2) | ALL (generate script) | SKIP",
+      "prompt": "Enter choice",
+      "saved": "Saved: {path}",
+      "running": "Running: {desc}",
+      "confirm": "Execute? (Y/N)",
+      "done": "Done.",
+      "error": "Error: {message}",
+      "invalidCmd": "Invalid cmd#",
+      "invalidFix": "Invalid fix#",
+      "usage": "Use: 1.2, ALL, or SKIP"
+    },
+    "report": {
+      "generating": "Generating HTML report...",
+      "jsonFailed": "JSON sidecar failed: {message}",
+      "path": "Report: {path}"
+    }
+  },
   "reportTypes": {
     "health": "Health",
     "disk": "Disk",

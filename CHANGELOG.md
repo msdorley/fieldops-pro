@@ -36,6 +36,20 @@ only lists additions is a marketing document.
   handler's log lines stay English on purpose: `protocol-handler.log` is a
   record for support, and three keys that translated those log lines are
   removed. The launcher's last five literal lines are routed as well
+- **The security scan and network repair engines speak the operator's
+  language.** Their banner, section headers, summary and remediation menu come
+  from two new bundle sections, `securityScan` (48 keys) and `netRepair`
+  (37 keys). Check names, values and findings stay English on purpose: the
+  same strings feed the HTML report, the JSON sidecar and the compliance
+  evaluators, which match on their wording. Both menus accept `TOUT` and
+  `PASSER` alongside `ALL` and `SKIP`, and their confirmation accepts `O` as
+  well as `Y`
+- The launcher's French carries its accents again: 31 menu, status bar and
+  prompt strings had them stripped. The audit found them once the launcher
+  was checked in full. Its status bar now shows `No IP` and `Unknown`
+  from the bundle, and its English fallbacks match the bundle
+- Run on their own, the routed tools no longer print the detected language
+  code on their first line
 
 ### Added
 

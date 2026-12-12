@@ -429,6 +429,123 @@
     "verbPlaybook": "lancer un playbook depuis {dir}",
     "opFailed": "L'opération a échoué. Consultez le journal pour le détail :"
   },
+  "securityScan": {
+    "banner": {
+      "title": "FieldOps Pro - Moteur de posture de sécurité",
+      "host": "Hôte : {host} | {date}",
+      "notAdmin": "AVERTISSEMENT : exécution sans droits Administrateur. Certaines vérifications sont limitées."
+    },
+    "section": {
+      "firmware": "Micrologiciel et intégrité du système",
+      "defender": "Audit approfondi de Windows Defender",
+      "asr": "Règles de réduction de la surface d'attaque",
+      "identity": "Identité et contrôle d'accès",
+      "privilege": "Vecteurs d'élévation de privilèges",
+      "persistence": "Audit des mécanismes de persistance",
+      "attackSurface": "Analyse de la surface d'attaque",
+      "encryption": "État du chiffrement",
+      "patches": "Conformité des correctifs",
+      "network": "Sécurité réseau",
+      "browser": "Sécurité des navigateurs",
+      "powershell": "Sécurité PowerShell",
+      "threats": "Indicateurs de menace",
+      "features": "Fonctions de sécurité Windows",
+      "riskScore": "Calcul du score de risque de sécurité..."
+    },
+    "summary": {
+      "complete": "ÉVALUATION DE LA POSTURE DE SÉCURITÉ TERMINÉE",
+      "grade": "Note : {grade} ({pct} %) | Risque : {risk}",
+      "elapsed": "{count} vérifications en {sec} s",
+      "breakdown": "{count} vérifications : {pass} confirmées, {undet} non déterminées, {attention} à traiter, {info} informatives",
+      "counts": "Réussi : {pass} | Avert. : {warn} | Échec : {fail} | Non déterminé : {undet} | Info : {info}",
+      "critical": "Constats critiques : {count}"
+    },
+    "risk": {
+      "critical": "CRITIQUE",
+      "high": "ÉLEVÉ",
+      "medium": "MOYEN",
+      "low": "FAIBLE",
+      "minimal": "MINIMAL"
+    },
+    "severity": {
+      "critical": "CRITIQUE",
+      "warning": "AVERTISSEMENT",
+      "info": "INFO"
+    },
+    "menu": {
+      "title": "MENU DE DURCISSEMENT DE LA SÉCURITÉ",
+      "count": "{count} constat(s) | Critiques d'abord, gains rapides d'abord",
+      "quick": "RAPIDE",
+      "help": "n° (ex. 1.2) | TOUT (script de durcissement) | PASSER",
+      "prompt": "Votre choix",
+      "saved": "Script de durcissement : {path}",
+      "running": "Exécution : {desc}",
+      "confirm": "Exécuter ? (O/N)",
+      "done": "Terminé.",
+      "error": "Erreur : {message}",
+      "invalidCmd": "N° de commande invalide",
+      "invalidFix": "N° de correctif invalide",
+      "usage": "Saisir : 1.2, TOUT ou PASSER"
+    },
+    "report": {
+      "generating": "Génération du rapport HTML...",
+      "jsonFailed": "Échec du fichier JSON annexe : {message}",
+      "path": "Rapport : {path}"
+    }
+  },
+  "netRepair": {
+    "banner": {
+      "title": "FieldOps Pro - Moteur de diagnostic et de réparation réseau",
+      "host": "Hôte : {host} | {date}"
+    },
+    "section": {
+      "profile": "Profil réseau",
+      "firewall": "Pare-feu Windows",
+      "adapters": "Inventaire des cartes réseau",
+      "ipConfig": "Configuration IP",
+      "connectivity": "Chaîne de connectivité",
+      "dns": "Santé DNS",
+      "dhcp": "Bail DHCP",
+      "wifi": "Diagnostic Wi-Fi",
+      "vpn": "État du VPN",
+      "proxy": "Proxy et WPAD",
+      "ports": "Accessibilité des ports",
+      "performance": "Performances et MTU"
+    },
+    "mtu": {
+      "testing": "Test du MTU..."
+    },
+    "summary": {
+      "complete": "ANALYSE RÉSEAU TERMINÉE",
+      "grade": "Note : {grade} ({pct} %) | {count} vérifications en {sec} s",
+      "counts": "Réussi : {pass} | Avert. : {warn} | Échec : {fail} | Info : {info}"
+    },
+    "severity": {
+      "critical": "CRITIQUE",
+      "warning": "AVERTISSEMENT",
+      "info": "INFO"
+    },
+    "menu": {
+      "title": "MENU DE CORRECTION INTERACTIF",
+      "count": "{count} constat(s) | Tri : critiques d'abord, gains rapides d'abord",
+      "quick": "CORRECTION RAPIDE",
+      "help": "n° (ex. 1.2) | TOUT (générer un script) | PASSER",
+      "prompt": "Votre choix",
+      "saved": "Enregistré : {path}",
+      "running": "Exécution : {desc}",
+      "confirm": "Exécuter ? (O/N)",
+      "done": "Terminé.",
+      "error": "Erreur : {message}",
+      "invalidCmd": "N° de commande invalide",
+      "invalidFix": "N° de correctif invalide",
+      "usage": "Saisir : 1.2, TOUT ou PASSER"
+    },
+    "report": {
+      "generating": "Génération du rapport HTML...",
+      "jsonFailed": "Échec du fichier JSON annexe : {message}",
+      "path": "Rapport : {path}"
+    }
+  },
   "reportTypes": {
     "health": "Sante",
     "disk": "Disque",
@@ -470,10 +587,10 @@
   },
   "launcher": {
     "banner": {
-      "title": "FIELDOPS PRO  {version}    BOITE A OUTILS IT DE TERRAIN    DEPLOIEMENT EU"
+      "title": "FIELDOPS PRO  {version}    BOÎTE À OUTILS IT DE TERRAIN    DÉPLOIEMENT EU"
     },
     "bar": {
-      "host": "HOTE",
+      "host": "HÔTE",
       "ip": "IP",
       "time": "HEURE",
       "status": "STATUT",
@@ -481,36 +598,36 @@
       "ram": "RAM",
       "cpu": "CPU",
       "noip": "Pas d'IP",
-      "aad": "Joint a Azure AD",
+      "aad": "Joint à Azure AD",
       "wpj": "Joint au lieu de travail",
       "workgroup": "Groupe de travail",
       "unknown": "Inconnu",
       "bios": "BIOS",
-      "serial": "N/SERIE",
-      "model": "MODELE"
+      "serial": "N/SÉRIE",
+      "model": "MODÈLE"
     },
     "col": {
       "diag": "DIAGNOSTIC & ANALYSE",
-      "deploy": "DEPLOIEMENT & RAPPORTS"
+      "deploy": "DÉPLOIEMENT & RAPPORTS"
     },
     "menu": {
-      "pchealth": "Diagnostic Sante PC",
-      "network": "Reparation & Tests Reseau",
-      "security": "Scan de Securite",
-      "disk": "Analyse Disque & Sante SMART",
-      "softdeploy": "Deploiement de Logiciels",
+      "pchealth": "Diagnostic Santé PC",
+      "network": "Réparation & Tests Réseau",
+      "security": "Scan de Sécurité",
+      "disk": "Analyse Disque & Santé SMART",
+      "softdeploy": "Déploiement de Logiciels",
       "aadjoin": "Workflow de Jonction Azure AD",
       "vpn": "Configuration VPN GlobalProtect",
       "incident": "Rapport d'Incident (HTML)",
-      "compliance": "Snapshot & Diff de Conformite (16 categories, mappings MITRE ATT&CK, GZip)",
-      "dashboard": "Generer Tableau de Bord HTML (rapport mono-fichier depuis les derniers snapshots)",
-      "fleet": "Rapport de Parc (consolidation multi-hotes sur 90 jours)",
-      "playbook": "Executer un Playbook (audit-materiel, durcissement-securite, etc.)",
-      "autofix": "AutoFix (remediation guidee)",
+      "compliance": "Snapshot & Diff de Conformité (16 catégories, mappings MITRE ATT&CK, GZip)",
+      "dashboard": "Générer Tableau de Bord HTML (rapport mono-fichier depuis les derniers snapshots)",
+      "fleet": "Rapport de Parc (consolidation multi-hôtes sur 90 jours)",
+      "playbook": "Exécuter un Playbook (hardware-audit, security-hardening, etc.)",
+      "autofix": "AutoFix (remédiation guidée)",
       "tools": "Menu des Outils Portables  [ HWiNFO64 | CrystalDiskInfo | Nmap | Wireshark | Sysinternals | NirSoft ]",
       "logs": "Voir les Logs de Session",
       "logsuffix": "fichiers de log sur USB",
-      "quit": "Quitter / Redemarrer / Arreter",
+      "quit": "Quitter / Redémarrer / Arrêter",
       "invalid": "Option invalide.",
       "autofixplan": "AutoFix avec Plan (analyse IA par correction, journal complet)"
     },
@@ -518,30 +635,30 @@
       "option": "Choisissez une option"
     },
     "run": {
-      "running": "Execution",
+      "running": "Exécution",
       "path": "Chemin",
       "notfound": "Script introuvable",
-      "notfound.hint": "Verifiez que ce fichier existe sur la cle USB.",
-      "error": "Erreur d'execution",
-      "completed": "Termine. Appuyez sur une touche pour revenir au menu..."
+      "notfound.hint": "Vérifiez que ce fichier existe sur la clé USB.",
+      "error": "Erreur d'exécution",
+      "completed": "Terminé. Appuyez sur une touche pour revenir au menu..."
     },
     "logs": {
-      "title": "LOGS DE SESSION (20 plus recents)",
+      "title": "LOGS DE SESSION (20 plus récents)",
       "notfound": "Dossier LOGS introuvable.",
       "empty": "Aucun fichier de log pour l'instant."
     },
     "quit": {
-      "reboot": "Redemarrer le systeme",
-      "shutdown": "Arreter le systeme",
+      "reboot": "Redémarrer le système",
+      "shutdown": "Arrêter le système",
       "exit": "Sortir vers PowerShell",
       "cancel": "Annuler",
       "choice": "Choix",
-      "rebooting": "Redemarrage en cours...",
-      "shuttingdown": "Arret en cours...",
+      "rebooting": "Redémarrage en cours...",
+      "shuttingdown": "Arrêt en cours...",
       "title": "QUITTER FIELDOPS PRO"
     },
     "tools": {
-      "unavailable": "Menu des Outils Portables indisponible -- FieldOps-Tools.ps1 n'a pas ete charge.",
+      "unavailable": "Menu des Outils Portables indisponible -- FieldOps-Tools.ps1 n'a pas été chargé.",
       "loadFailed": "Échec du chargement de FieldOps-Tools.ps1 : {error}",
       "notFound": "FieldOps-Tools.ps1 introuvable : {path}"
     },
@@ -556,12 +673,12 @@
         "menu": "Retour au menu principal",
         "folder": "Ouvrir le dossier RAPPORTS dans l'Explorateur"
       },
-      "launchplan": "Lancement de AutoFix avec Plan...",
+      "launchplan": "Lancement d'AutoFix avec Plan...",
       "what": "Et ensuite ?",
-      "title": "Operation terminee",
-      "nohtml": "Aucun rapport HTML a ouvrir.",
+      "title": "Opération terminée",
+      "nohtml": "Aucun rapport HTML à ouvrir.",
       "foldopen": "Dossier ouvert",
-      "copied": "Copie dans le presse-papiers",
+      "copied": "Copié dans le presse-papiers",
       "copyerr": "Impossible de copier dans le presse-papiers",
       "openerr": "Impossible d'ouvrir le fichier",
       "folderr": "Impossible d'ouvrir le dossier",

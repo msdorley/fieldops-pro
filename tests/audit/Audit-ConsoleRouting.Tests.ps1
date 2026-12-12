@@ -12,9 +12,18 @@
       7.2a  Invoke-ComplianceDiff.ps1                     complianceDiff.*
       7.2b  Register-FieldOpsProtocol.ps1 and
             Invoke-FieldOpsHandler.ps1                    protocol.*
-      7.2b  FieldOps-Launcher.ps1: no unrouted text and no missing keys. Its
-            English defaults differ from en.json in ten places and two bar.*
-            keys have no reader; both predate 7.2 and are left to 7.2c.
+      7.2b  FieldOps-Launcher.ps1                         launcher.*
+            (fully checked from 7.2c, once its defaults matched en.json and
+            the two bar.* keys gained a reader)
+      7.2c  Invoke-SecurityScan.ps1                       securityScan.*
+      7.2c  Invoke-NetRepair.ps1                          netRepair.*
+
+    The two engines route their own console text: banner, section headers,
+    summary and remediation menu. The check names, values and findings they
+    print stay English on purpose: the same strings go to the HTML report,
+    the JSON sidecar and the compliance evaluators, which match on their
+    wording (see Audit-SecurityScanContract). They are not Write-Host
+    literals, so this audit does not see them.
 
     Invoke-FieldOpsHandler's Write-Log lines stay English on purpose: they go
     to LOGS\protocol-handler.log, a record read in support threads, and are
@@ -66,7 +75,11 @@ BeforeDiscovery {
            Scripts = @('SCRIPTS\Core\Register-FieldOpsProtocol.ps1', 'SCRIPTS\Core\Invoke-FieldOpsHandler.ps1');
            CheckDefaults = $true; CheckOrphans = $true; MinCalls = 30 }
         @{ Name = 'launcher'; Prefix = 'launcher.'; Scripts = @('SCRIPTS\FieldOps-Launcher.ps1');
-           CheckDefaults = $false; CheckOrphans = $false; MinCalls = 50 }
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 50 }
+        @{ Name = 'security scan'; Prefix = 'securityScan.'; Scripts = @('SCRIPTS\Security\Invoke-SecurityScan.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 40 }
+        @{ Name = 'network repair'; Prefix = 'netRepair.'; Scripts = @('SCRIPTS\Network\Invoke-NetRepair.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 30 }
     )
 }
 

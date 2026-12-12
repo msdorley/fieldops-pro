@@ -100,7 +100,7 @@ $localeAvailable = $false
 if (Test-Path $_localeMod) {
     try {
         Import-Module $_localeMod -Force -DisableNameChecking -ErrorAction Stop
-        Initialize-Locale -Language $Language -ConfigDir $configDir
+        $null = Initialize-Locale -Language $Language -ConfigDir $configDir
         $localeAvailable = $true
     } catch {
         Write-Warning "FieldOps-Locale.psm1 import failed: $_ -- falling back to English."

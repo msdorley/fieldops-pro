@@ -95,7 +95,7 @@ try {
         $localeModPath = Join-Path $scriptDir 'FieldOps-Locale.psm1'
         if (Test-Path $localeModPath) {
             Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
-            Initialize-Locale -Language $Language -ConfigDir $configDir
+            $null = Initialize-Locale -Language $Language -ConfigDir $configDir
             $script:CdLocaleReady = $true
         }
     }
