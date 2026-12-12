@@ -611,7 +611,7 @@ function Show-PostOpPrompt {
         Write-Host ('  (' + $kb + ' KB)') -ForegroundColor DarkGray
     }
     if ($allNew.Count -gt 5) {
-        Write-Host ('    ... and ' + ($allNew.Count - 5) + ' more') -ForegroundColor DarkGray
+        Write-Host ('    ' + (L 'launcher.postop.more' '... and {count} more' @{ count = ($allNew.Count - 5) })) -ForegroundColor DarkGray
     }
 
     Nl
@@ -769,13 +769,13 @@ if (Test-Path $_fieldOpsTools) {
     try {
         . $_fieldOpsTools
     } catch {
-        Write-Host "  [!] FieldOps-Tools.ps1 failed to load: $_" -ForegroundColor Red
-        Write-Host '       [T] Portable Tools Menu will not be available.' -ForegroundColor Yellow
+        Write-Host ('  [!] ' + (L 'launcher.tools.loadFailed' 'FieldOps-Tools.ps1 failed to load: {error}' @{ error = $_ })) -ForegroundColor Red
+        Write-Host ('       [T] ' + (L 'launcher.tools.unavailable' 'Portable Tools Menu is unavailable -- FieldOps-Tools.ps1 was not loaded.')) -ForegroundColor Yellow
         Nl
     }
 } else {
-    Write-Host "  [!] FieldOps-Tools.ps1 not found at: $_fieldOpsTools" -ForegroundColor Red
-    Write-Host '       [T] Portable Tools Menu will not be available.' -ForegroundColor Yellow
+    Write-Host ('  [!] ' + (L 'launcher.tools.notFound' 'FieldOps-Tools.ps1 not found at: {path}' @{ path = $_fieldOpsTools })) -ForegroundColor Red
+    Write-Host ('       [T] ' + (L 'launcher.tools.unavailable' 'Portable Tools Menu is unavailable -- FieldOps-Tools.ps1 was not loaded.')) -ForegroundColor Yellow
     Nl
 }
 

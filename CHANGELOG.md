@@ -30,12 +30,21 @@ only lists additions is a marketing document.
   wording per count is what lets it be translated
 - The cleanup confirmation accepts `O` as well as `Y`, because the French
   prompt asks `(O/N)`
+- **The protocol handler and its setup script speak the operator's language
+  too.** `Register-FieldOpsProtocol.ps1` and `Invoke-FieldOpsHandler.ps1` read
+  their console text from the `protocol` keys, which had no reader either. The
+  handler's log lines stay English on purpose: `protocol-handler.log` is a
+  record for support, and three keys that translated those log lines are
+  removed. The launcher's last five literal lines are routed as well
 
 ### Added
 
-- An audit that the compliance-diff console reads all of its text from the
-  bundle and that the bundle carries no `complianceDiff` key the tool does not
-  read. Shown failing against the previous version before it was committed
+- `Audit-ConsoleRouting`, an audit that each routed tool reads all of its
+  console text from the bundle, that every key it asks for exists in both
+  languages, and that the bundle carries no key under its prefix the tool does
+  not read. It also fails on French with stripped accents. Shown failing
+  against the previous version before it was committed. The table of routed
+  tools grows with each 7.2 change
 
 ---
 

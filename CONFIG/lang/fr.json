@@ -391,20 +391,43 @@
     "registerProtocol": "Enregistrer fieldops:// (executer une fois en tant qu'admin)"
   },
   "protocol": {
-    "title": "CONFIGURATION DU PROTOCOLE",
+    "title": "CONFIGURATION DU GESTIONNAIRE DE PROTOCOLE",
     "registering": "Enregistrement du protocole fieldops://...",
-    "registered": "Protocole enregistre avec succes",
+    "registered": "Protocole enregistré avec succès",
     "unregistering": "Suppression du protocole fieldops://...",
-    "unregistered": "Protocole supprime",
+    "unregistered": "Protocole supprimé de {key}",
     "handlerTitle": "GESTIONNAIRE DE PROTOCOLE",
-    "received": "URL recue : {url}",
-    "launching": "Lancement : {path}",
-    "launched": "Processus demarre avec succes",
-    "setupComplete": "CONFIGURATION TERMINEE",
-    "setupSteps": "Prochaines etapes :",
-    "step1": "Ouvrez le tableau de bord : .\\Invoke-Dashboard.ps1 -OpenDashboard",
-    "step2": "Cliquez sur un bouton de commande -- le navigateur demandera la permission",
-    "step3": "Le script s'execute dans une nouvelle fenetre PowerShell."
+    "setupComplete": "CONFIGURATION TERMINÉE",
+    "setupSteps": "Étapes suivantes :",
+    "step1": "Ouvrez le tableau de bord : {cmd}",
+    "step2": "Cliquez sur un bouton de commande -- le navigateur demandera l'autorisation",
+    "step3": "Le script s'exécute dans une nouvelle fenêtre PowerShell.",
+    "usbRoot": "Racine USB",
+    "scriptsDir": "Dossier scripts",
+    "handler": "Gestionnaire",
+    "errNotAdmin": "Ce script doit être exécuté en tant qu'administrateur.",
+    "runAsAdminHint": "Faites un clic droit sur PowerShell et choisissez « Exécuter en tant qu'administrateur ».",
+    "notRegistered": "Le protocole n'était pas enregistré.",
+    "errUnregister": "Échec de la suppression : {error}",
+    "errHandlerMissing": "Script gestionnaire introuvable : {path}",
+    "handlerHint": "Vérifiez que Invoke-FieldOpsHandler.ps1 se trouve dans le même dossier que ce script.",
+    "commandLine": "Ligne de commande : {cmd}",
+    "testIt": "Pour tester :",
+    "step2b": "la première fois. Cochez « Toujours autoriser » pour des clics directs.",
+    "toRemove": "Pour supprimer :",
+    "errRegister": "Échec de l'enregistrement : {error}",
+    "avHint": "Il peut être nécessaire de désactiver temporairement l'antivirus s'il bloque l'écriture dans le registre.",
+    "pressAnyKey": "Appuyez sur une touche pour fermer...",
+    "scriptLabel": "Script",
+    "folderLabel": "Dossier",
+    "argsLabel": "Args",
+    "openingWindow": "Ouverture dans une nouvelle fenêtre PowerShell...",
+    "validVerbs": "Verbes valides :",
+    "verbRun": "lancer un script depuis {dir}",
+    "verbDoc": "ouvrir un document depuis {dir}",
+    "verbOpen": "ouvrir un fichier ou un dossier sous la racine USB",
+    "verbPlaybook": "lancer un playbook depuis {dir}",
+    "opFailed": "L'opération a échoué. Consultez le journal pour le détail :"
   },
   "reportTypes": {
     "health": "Sante",
@@ -518,7 +541,9 @@
       "title": "QUITTER FIELDOPS PRO"
     },
     "tools": {
-      "unavailable": "Menu des Outils Portables indisponible -- FieldOps-Tools.ps1 n'a pas ete charge."
+      "unavailable": "Menu des Outils Portables indisponible -- FieldOps-Tools.ps1 n'a pas ete charge.",
+      "loadFailed": "Échec du chargement de FieldOps-Tools.ps1 : {error}",
+      "notFound": "FieldOps-Tools.ps1 introuvable : {path}"
     },
     "common": {
       "anykey": "Appuyez sur une touche pour revenir..."
@@ -541,7 +566,8 @@
       "openerr": "Impossible d'ouvrir le fichier",
       "folderr": "Impossible d'ouvrir le dossier",
       "opened": "Ouvert",
-      "choice": "Choix"
+      "choice": "Choix",
+      "more": "... et {count} de plus"
     }
   },
   "autofixplan": {
