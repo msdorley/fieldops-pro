@@ -51,6 +51,52 @@ $ProjectRoot = Split-Path (Split-Path $ScriptRoot -Parent) -Parent
 $ReportsPath = Join-Path $ProjectRoot 'REPORTS'
 $LogsPath    = Join-Path $ProjectRoot 'LOGS'
 $ConfigPath  = Join-Path $ProjectRoot 'CONFIG'
+
+# ============================================================
+# CONSOLE LANGUAGE (7.2d)
+# ============================================================
+# Console text comes from CONFIG\lang through L. Check names, values and
+# findings stay English on purpose: they feed the HTML report and the JSON
+# sidecar. Run from the launcher, the locale module is already loaded with
+# the operator's language; re-importing it with -Force would detect the
+# language again, so a loaded module is used as it stands.
+$script:IrLocaleReady = $false
+try {
+    if (Get-Module -Name 'FieldOps-Locale') {
+        $script:IrLocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $ProjectRoot 'SCRIPTS\Core\FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $null = Initialize-Locale -ConfigDir $ConfigPath
+            $script:IrLocaleReady = $true
+        }
+    }
+} catch {
+    Write-Host "  [WARN] Locale module unavailable, using English: $_" -ForegroundColor Yellow
+}
+# French needs UTF-8 output when this runs on its own rather than from the
+# launcher, which sets the same thing.
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default. {name} tokens are substituted
+    # here, literally, rather than by Get-LocaleString: its -replace treats a
+    # '$' in a value (a path, an error message) as a regex group reference.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:IrLocaleReady) -and $script:IrLocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
 $HistoryDir  = Join-Path $ReportsPath 'History'
 
 @($ReportsPath, $LogsPath) | ForEach-Object {
@@ -103,20 +149,20 @@ try {
 # ============================================================
 Write-Host ''
 Write-Host '============================================================' -ForegroundColor White
-Write-Host '  FieldOps Pro - Incident Report Generator' -ForegroundColor White
+Write-Host ('  ' + (L 'incidentReport.fieldopsProIncidentReport' 'FieldOps Pro - Incident Report Generator')) -ForegroundColor White
 Write-Host '============================================================' -ForegroundColor White
 Write-Host ''
-Write-Host "  Technician : $($tech.Name)$(if($tech.EmployeeId){" | $($tech.EmployeeId)"})" -ForegroundColor Cyan
-Write-Host "  Machine    : $Hostname ($($machine.Manufacturer) $($machine.Model))" -ForegroundColor Cyan
-Write-Host "  Date       : $DateHuman" -ForegroundColor Gray
-if ($IncidentId) { Write-Host "  Incident   : $IncidentId" -ForegroundColor Yellow }
-if ($Category)   { Write-Host "  Category   : $Category" -ForegroundColor Gray }
+Write-Host ('  ' + (L 'incidentReport.technician' 'Technician : {name}' @{ name = $tech.Name }) + $(if($tech.EmployeeId){" | $($tech.EmployeeId)"})) -ForegroundColor Cyan
+Write-Host ('  ' + (L 'incidentReport.machine' 'Machine    : {hostname} ({manufacturer} {model})' @{ hostname = $Hostname; manufacturer = $machine.Manufacturer; model = $machine.Model })) -ForegroundColor Cyan
+Write-Host ('  ' + (L 'incidentReport.date' 'Date       : {dateHuman}' @{ dateHuman = $DateHuman })) -ForegroundColor Gray
+if ($IncidentId) { Write-Host ('  ' + (L 'incidentReport.incident' 'Incident   : {incidentId}' @{ incidentId = $IncidentId })) -ForegroundColor Yellow }
+if ($Category)   { Write-Host ('  ' + (L 'incidentReport.category' 'Category   : {category}' @{ category = $Category })) -ForegroundColor Gray }
 Write-Host ''
 
 # ============================================================
 # DISCOVER ENGINE REPORTS
 # ============================================================
-Write-Host '  Discovering engine reports...' -ForegroundColor Gray
+Write-Host ('  ' + (L 'incidentReport.discoveringEngineReports' 'Discovering engine reports...')) -ForegroundColor Gray
 
 $enginePatterns = @(
     @{Name='PCHealth';      Pattern="PCHealth_${Hostname}_*";     Domain='Hardware';  Color='#2196f3'; Weight=1.0}
@@ -187,7 +233,7 @@ foreach ($ep in $enginePatterns) {
         $null = $discoveredReports.Add([PSCustomObject]$reportData)
         Write-Host "  [FOUND] $($ep.Name) : $($reportData.Grade) ($($reportData.Pct)%) | $($reportData.Time)" -ForegroundColor Green
     } else {
-        Write-Host "  [----] $($ep.Name) : No recent report (since $($Since.ToString('yyyy-MM-dd HH:mm')))" -ForegroundColor DarkGray
+        Write-Host ('  [----] ' + (L 'incidentReport.noRecentReportSince' '{name} : No recent report (since {mm})' @{ name = $ep.Name; mm = ($Since.ToString('yyyy-MM-dd HH:mm')) })) -ForegroundColor DarkGray
     }
 }
 
@@ -195,12 +241,12 @@ $engineReports = @($discoveredReports | Where-Object { $_.Domain -ne 'Master' })
 $masterReport  = $discoveredReports | Where-Object { $_.Domain -eq 'Master' } | Select-Object -First 1
 
 Write-Host ''
-Write-Host "  Found $($engineReports.Count) engine report(s) and $(if($masterReport){'1 master report'}else{'no master report'})" -ForegroundColor White
+Write-Host ('  ' + $(if($masterReport){L 'incidentReport.foundWithMaster' 'Found {count} engine report(s) and 1 master report' @{ count = $engineReports.Count }}else{L 'incidentReport.foundNoMaster' 'Found {count} engine report(s) and no master report' @{ count = $engineReports.Count }})) -ForegroundColor White
 
 # ============================================================
 # DISCOVER SESSION LOGS
 # ============================================================
-Write-Host '  Discovering session data...' -ForegroundColor Gray
+Write-Host ('  ' + (L 'incidentReport.discoveringSessionData' 'Discovering session data...')) -ForegroundColor Gray
 
 $sessionFiles = @(Get-ChildItem $LogsPath -Filter "*.json" -EA SilentlyContinue |
     Where-Object { $_.LastWriteTime -ge $Since -and $_.Name -match $Hostname } |
@@ -219,7 +265,7 @@ $unifiedGrade = if ($latestHistory -and $latestHistory.Grade) { $latestHistory.G
 $unifiedPct   = if ($latestHistory -and $latestHistory.Pct)   { $latestHistory.Pct } else { 0 }
 $riskLevel    = if ($latestHistory -and $latestHistory.Risk)   { $latestHistory.Risk } else { 'Unknown' }
 
-Write-Host "  Latest unified: $unifiedGrade ($unifiedPct%) | Risk: $riskLevel" -ForegroundColor $(if($unifiedPct -ge 80){'Green'}elseif($unifiedPct -ge 60){'Yellow'}else{'Red'})
+Write-Host ('  ' + (L 'incidentReport.latestUnifiedRisk' 'Latest unified: {unifiedGrade} ({unifiedPct}%) | Risk: {riskLevel}' @{ unifiedGrade = $unifiedGrade; unifiedPct = $unifiedPct; riskLevel = $riskLevel })) -ForegroundColor $(if($unifiedPct -ge 80){'Green'}elseif($unifiedPct -ge 60){'Yellow'}else{'Red'})
 
 # ============================================================
 # COMPUTE INCIDENT METRICS
@@ -264,13 +310,13 @@ if (-not $Recommendations -and $allFindings.Count -gt 0) {
 # INTERACTIVE PROMPTS (if fields missing)
 # ============================================================
 if (-not $IncidentId) {
-    $IncidentId = Read-Host '  Incident/Ticket ID (or press Enter to skip)'
+    $IncidentId = Read-Host ('  ' + (L 'incidentReport.incidentTicketIdOr' 'Incident/Ticket ID (or press Enter to skip)'))
     if (-not $IncidentId) { $IncidentId = "FR-$($Timestamp.Substring(0,8))-$($Hostname)" }
 }
 
 if (-not $Actions) {
     Write-Host ''
-    Write-Host '  Describe actions taken (or press Enter for auto-summary):' -ForegroundColor Yellow
+    Write-Host ('  ' + (L 'incidentReport.describeActionsTakenOr' 'Describe actions taken (or press Enter for auto-summary):')) -ForegroundColor Yellow
     $Actions = Read-Host '  '
     if (-not $Actions) {
         $actionParts = [System.Collections.ArrayList]::new()
@@ -285,7 +331,7 @@ if (-not $Actions) {
 # GENERATE HTML INCIDENT REPORT
 # ============================================================
 Write-Host ''
-Write-Host '  Generating incident report...' -ForegroundColor Gray
+Write-Host ('  ' + (L 'incidentReport.generatingIncidentReport' 'Generating incident report...')) -ForegroundColor Gray
 
 $ReportFile = Join-Path $ReportsPath "IncidentReport_${Hostname}_${Timestamp}.html"
 
@@ -534,14 +580,14 @@ $(if($linkedReportsHtml){@"
 "@
 
 $Html | Out-File -FilePath $ReportFile -Encoding UTF8 -Force
-Write-Host "  Report: $ReportFile" -ForegroundColor Green
+Write-Host ('  ' + (L 'incidentReport.report' 'Report: {reportFile}' @{ reportFile = $ReportFile })) -ForegroundColor Green
 
 # ============================================================
 # EXPORT SESSION PACKAGE (ZIP)
 # ============================================================
 if ($ExportZip) {
     Write-Host ''
-    Write-Host '  Creating session package...' -ForegroundColor Gray
+    Write-Host ('  ' + (L 'incidentReport.creatingSessionPackage' 'Creating session package...')) -ForegroundColor Gray
 
     $zipName = "FieldOps_${Hostname}_${Timestamp}.zip"
     $zipPath = Join-Path $ReportsPath $zipName
@@ -593,13 +639,13 @@ if ($ExportZip) {
         Compress-Archive -Path "$tempStaging\*" -DestinationPath $zipPath -Force
         $zipSize = [math]::Round((Get-Item $zipPath).Length / 1KB, 1)
 
-        Write-Host "  Package: $zipPath ($zipSize KB)" -ForegroundColor Green
-        Write-Host "  Contains $(@(Get-ChildItem $tempStaging -File).Count) files" -ForegroundColor Gray
+        Write-Host ('  ' + (L 'incidentReport.packageKb' 'Package: {zipPath} ({zipSize} KB)' @{ zipPath = $zipPath; zipSize = $zipSize })) -ForegroundColor Green
+        Write-Host ('  ' + (L 'incidentReport.containsFiles' 'Contains {count} files' @{ count = (@(Get-ChildItem $tempStaging -File).Count) })) -ForegroundColor Gray
 
         # Cleanup staging
         Remove-Item $tempStaging -Recurse -Force -EA SilentlyContinue
     } catch {
-        Write-Host "  ZIP export failed: $($_.Exception.Message)" -ForegroundColor Red
+        Write-Host ('  ' + (L 'incidentReport.zipExportFailed' 'ZIP export failed: {message}' @{ message = $_.Exception.Message })) -ForegroundColor Red
     }
 }
 
@@ -608,14 +654,14 @@ if ($ExportZip) {
 # ============================================================
 Write-Host ''
 Write-Host '============================================================' -ForegroundColor White
-Write-Host '  INCIDENT REPORT COMPLETE' -ForegroundColor White
+Write-Host ('  ' + (L 'incidentReport.incidentReportComplete' 'INCIDENT REPORT COMPLETE')) -ForegroundColor White
 Write-Host '============================================================' -ForegroundColor White
 Write-Host ''
-Write-Host "  Incident  : $IncidentId" -ForegroundColor Yellow
-Write-Host "  Grade     : $unifiedGrade ($unifiedPct%) | Risk: $riskLevel" -ForegroundColor $(if($unifiedPct -ge 80){'Green'}elseif($unifiedPct -ge 60){'Yellow'}else{'Red'})
-Write-Host "  Engines   : $($engineReports.Count) | Checks: $totalChecks | Findings: $($allFindings.Count)" -ForegroundColor Gray
-Write-Host "  Report    : $ReportFile" -ForegroundColor Cyan
-if ($ExportZip) { Write-Host "  Package   : $zipPath" -ForegroundColor Cyan }
+Write-Host ('  ' + (L 'incidentReport.incident2' 'Incident  : {incidentId}' @{ incidentId = $IncidentId })) -ForegroundColor Yellow
+Write-Host ('  ' + (L 'incidentReport.gradeRisk' 'Grade     : {unifiedGrade} ({unifiedPct}%) | Risk: {riskLevel}' @{ unifiedGrade = $unifiedGrade; unifiedPct = $unifiedPct; riskLevel = $riskLevel })) -ForegroundColor $(if($unifiedPct -ge 80){'Green'}elseif($unifiedPct -ge 60){'Yellow'}else{'Red'})
+Write-Host ('  ' + (L 'incidentReport.enginesChecksFindings' 'Engines   : {count} | Checks: {totalChecks} | Findings: {count2}' @{ count = $engineReports.Count; totalChecks = $totalChecks; count2 = $allFindings.Count })) -ForegroundColor Gray
+Write-Host ('  ' + (L 'incidentReport.report2' 'Report    : {reportFile}' @{ reportFile = $ReportFile })) -ForegroundColor Cyan
+if ($ExportZip) { Write-Host ('  ' + (L 'incidentReport.package' 'Package   : {zipPath}' @{ zipPath = $zipPath })) -ForegroundColor Cyan }
 Write-Host ''
 Write-Host "  Start-Process `"$ReportFile`"" -ForegroundColor DarkGray
 Write-Host ''

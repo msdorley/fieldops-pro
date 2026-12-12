@@ -36,6 +36,52 @@ $reportsDir = Join-Path $usbRoot 'REPORTS'
 $historyDir = Join-Path $reportsDir 'History'
 $configDir  = Join-Path $usbRoot 'CONFIG'
 
+# ============================================================
+# CONSOLE LANGUAGE (7.2d)
+# ============================================================
+# Console text comes from CONFIG\lang through L. Check names, values and
+# findings stay English on purpose: they feed the HTML report and the JSON
+# sidecar. Run from the launcher, the locale module is already loaded with
+# the operator's language; re-importing it with -Force would detect the
+# language again, so a loaded module is used as it stands.
+$script:FrLocaleReady = $false
+try {
+    if (Get-Module -Name 'FieldOps-Locale') {
+        $script:FrLocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $scriptDir 'FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $null = Initialize-Locale -ConfigDir $configDir
+            $script:FrLocaleReady = $true
+        }
+    }
+} catch {
+    Write-Host "  [WARN] Locale module unavailable, using English: $_" -ForegroundColor Yellow
+}
+# French needs UTF-8 output when this runs on its own rather than from the
+# launcher, which sets the same thing.
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default. {name} tokens are substituted
+    # here, literally, rather than by Get-LocaleString: its -replace treats a
+    # '$' in a value (a path, an error message) as a regex group reference.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:FrLocaleReady) -and $script:FrLocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
+
 # ==============================================================
 # CONFIG
 # ==============================================================
@@ -86,11 +132,11 @@ $REPORT_PATH = Join-Path $reportsDir $REPORT_NAME
 # ==============================================================
 function Write-Banner {
     Write-Host ('=' * $W) -ForegroundColor Cyan
-    Write-Host "  FIELDOPS PRO -- FLEET INTELLIGENCE DASHBOARD v$VERSION" -ForegroundColor White
+    Write-Host ('  ' + (L 'fleetReport.fieldopsProFleetIntelligence' 'FIELDOPS PRO -- FLEET INTELLIGENCE DASHBOARD v{version}' @{ version = $VERSION })) -ForegroundColor White
     Write-Host ('=' * $W) -ForegroundColor Cyan
-    Write-Host "  Technician : $techName"
-    Write-Host "  Since      : $($Since.ToString('yyyy-MM-dd'))"
-    Write-Host "  Date       : $($NOW.ToString('yyyy-MM-dd HH:mm:ss'))"
+    Write-Host ('  ' + (L 'fleetReport.technician' 'Technician : {techName}' @{ techName = $techName }))
+    Write-Host ('  ' + (L 'fleetReport.since' 'Since      : {dd}' @{ dd = ($Since.ToString('yyyy-MM-dd')) }))
+    Write-Host ('  ' + (L 'fleetReport.date' 'Date       : {time}' @{ time = ($NOW.ToString('yyyy-MM-dd HH:mm:ss')) }))
     Write-Host ('-' * $W) -ForegroundColor DarkGray
 }
 
@@ -395,7 +441,7 @@ function ConvertTo-ScanRecord {
         }
     }
     catch {
-        Write-Host "    [ERROR] Failed parsing $([IO.Path]::GetFileName($FilePath)): $_" -ForegroundColor Red
+        Write-Host ('    [ERROR] ' + (L 'fleetReport.failedParsing' 'Failed parsing {filePath}: {error}' @{ filePath = ([IO.Path]::GetFileName($FilePath)); error = $_ })) -ForegroundColor Red
         return $null
     }
 }
@@ -1370,21 +1416,21 @@ Write-Banner
 
 # Validate history directory
 if (-not (Test-Path $historyDir)) {
-    Write-Host "  [ERROR] History directory not found: $historyDir" -ForegroundColor Red
-    Write-Host "  Run Invoke-FieldOps.ps1 on at least one machine first." -ForegroundColor Yellow
+    Write-Host ('  [ERROR] ' + (L 'fleetReport.historyDirectoryNotFound' 'History directory not found: {historyDir}' @{ historyDir = $historyDir })) -ForegroundColor Red
+    Write-Host ('  ' + (L 'fleetReport.runInvokeFieldopsPs' 'Run Invoke-FieldOps.ps1 on at least one machine first.')) -ForegroundColor Yellow
     exit 1
 }
 
-Write-Section 'LOADING FLEET HISTORY'
-Write-Step "History path : $historyDir"
-Write-Step "Date range   : $($Since.ToString('yyyy-MM-dd')) to $($NOW.ToString('yyyy-MM-dd'))"
+Write-Section (L 'fleetReport.loadingFleetHistory' 'LOADING FLEET HISTORY')
+Write-Step (L 'fleetReport.historyPath' 'History path : {historyDir}' @{ historyDir = $historyDir })
+Write-Step (L 'fleetReport.dateRangeTo' 'Date range   : {dd} to {dd2}' @{ dd = ($Since.ToString('yyyy-MM-dd')); dd2 = ($NOW.ToString('yyyy-MM-dd')) })
 
 $jsonFiles = @(Get-ChildItem -Path $historyDir -Filter '*.json' -ErrorAction SilentlyContinue)
-Write-Step "Found $($jsonFiles.Count) history file(s) on USB"
+Write-Step (L 'fleetReport.foundHistoryFileS' 'Found {count} history file(s) on USB' @{ count = $jsonFiles.Count })
 
 if ($jsonFiles.Count -eq 0) {
     Write-Host ''
-    Write-Host "  [WARN] No history files found. Run FieldOps engines and re-try." -ForegroundColor Yellow
+    Write-Host ('  [WARN] ' + (L 'fleetReport.noHistoryFilesFound' 'No history files found. Run FieldOps engines and re-try.')) -ForegroundColor Yellow
     exit 0
 }
 
@@ -1403,22 +1449,22 @@ foreach ($f in $jsonFiles) {
         } else { $skipped++ }
     }
     catch {
-        Write-Step "  FAIL $($f.Name): $_" 'Red'
+        Write-Step ('  ' + (L 'fleetReport.fail' 'FAIL {name}: {error}' @{ name = $f.Name; error = $_ })) 'Red'
         $skipped++
     }
 }
 
 $scanArr = @($allScans)
-Write-Step "Loaded $($scanArr.Count) scan record(s) in range ($skipped skipped)" `
+Write-Step (L 'fleetReport.loadedScanRecordS' 'Loaded {count} scan record(s) in range ({skipped} skipped)' @{ count = $scanArr.Count; skipped = $skipped }) `
            $(if ($skipped -gt 0) { 'Yellow' } else { 'Gray' })
 
 if ($scanArr.Count -eq 0) {
-    Write-Host "  No records in specified date range. Try -Since (Get-Date).AddDays(-180)" -ForegroundColor Yellow
+    Write-Host ('  ' + (L 'fleetReport.noRecordsInSpecified' 'No records in specified date range. Try -Since (Get-Date).AddDays(-180)')) -ForegroundColor Yellow
     exit 0
 }
 
 # Group by hostname -> build machine profiles
-Write-Section 'BUILDING MACHINE PROFILES'
+Write-Section (L 'fleetReport.buildingMachineProfiles' 'BUILDING MACHINE PROFILES')
 $machineTable = @{}
 foreach ($scan in $scanArr) {
     if (-not $machineTable.ContainsKey($scan.Hostname)) {
@@ -1481,27 +1527,27 @@ foreach ($hostname in ($machineTable.Keys | Sort-Object)) {
     Write-Step "$hostname : $($mobj.Grade) ($($mobj.LatestScore)%) | $($mobj.Risk) | $trend $tStr | $cnt scan(s) | $($id.Manufacturer) $($id.Model)"
 }
 
-Write-Step "Profiled $($machines.Count) unique machine(s)" 'Green'
+Write-Step (L 'fleetReport.profiledUniqueMachineS' 'Profiled {count} unique machine(s)' @{ count = $machines.Count }) 'Green'
 
 # Aggregate fleet statistics
-Write-Section 'COMPUTING FLEET INTELLIGENCE'
+Write-Section (L 'fleetReport.computingFleetIntelligence' 'COMPUTING FLEET INTELLIGENCE')
 $machArr    = @($machines)
 $stats      = Build-FleetStats $machArr
 $fleetRecs  = Get-FleetRecommendations $stats $machArr
 $gradeDist  = Get-GradeDistribution $machArr
 
-Write-Step "Fleet size     : $($stats.TotalMachines) machines | $($stats.TotalScans) total scans"
-Write-Step "Avg grade      : $($stats.AvgGrade) ($($stats.AvgScore)%)"
-Write-Step "Compliance     : $($stats.ComplianceRate)% (B-grade threshold)"
-Write-Step "Risk           : CRIT=$($stats.CriticalCount) HIGH=$($stats.HighRiskCount) MED=$($stats.MediumCount) LOW=$($stats.LowCount) MIN=$($stats.MinimalCount)"
-Write-Step "Trends         : Improving=$($stats.ImprovingCount) Stable=$($stats.StableCount) Degrading=$($stats.DegradingCount)"
+Write-Step (L 'fleetReport.fleetSizeMachinesTotal' 'Fleet size     : {totalMachines} machines | {totalScans} total scans' @{ totalMachines = $stats.TotalMachines; totalScans = $stats.TotalScans })
+Write-Step (L 'fleetReport.avgGrade' 'Avg grade      : {avgGrade} ({avgScore}%)' @{ avgGrade = $stats.AvgGrade; avgScore = $stats.AvgScore })
+Write-Step (L 'fleetReport.complianceBGradeThreshold' 'Compliance     : {complianceRate}% (B-grade threshold)' @{ complianceRate = $stats.ComplianceRate })
+Write-Step (L 'fleetReport.riskCritHighMed' 'Risk           : CRIT={criticalCount} HIGH={highRiskCount} MED={mediumCount} LOW={lowCount} MIN={minimalCount}' @{ criticalCount = $stats.CriticalCount; highRiskCount = $stats.HighRiskCount; mediumCount = $stats.MediumCount; lowCount = $stats.LowCount; minimalCount = $stats.MinimalCount })
+Write-Step (L 'fleetReport.trendsImprovingStableDegrading' 'Trends         : Improving={improvingCount} Stable={stableCount} Degrading={degradingCount}' @{ improvingCount = $stats.ImprovingCount; stableCount = $stats.StableCount; degradingCount = $stats.DegradingCount })
 if ($stats.AvgEngineScores.Count -gt 0) {
     $engSummary = ($stats.AvgEngineScores.Keys | Sort-Object | ForEach-Object { "$_=$($stats.AvgEngineScores[$_])%" }) -join '  '
-    Write-Step "Engine avgs    : $engSummary"
+    Write-Step (L 'fleetReport.engineAvgs' 'Engine avgs    : {engSummary}' @{ engSummary = $engSummary })
 }
 
 # Generate report
-Write-Section 'GENERATING FLEET DASHBOARD'
+Write-Section (L 'fleetReport.generatingFleetDashboard' 'GENERATING FLEET DASHBOARD')
 if (-not (Test-Path $reportsDir)) {
     New-Item -ItemType Directory -Path $reportsDir -Force | Out-Null
 }
@@ -1511,16 +1557,16 @@ $html | Set-Content -Path $REPORT_PATH -Encoding UTF8
 
 Write-Host ''
 Write-Host ('=' * $W) -ForegroundColor Cyan
-Write-Host '  FLEET INTELLIGENCE COMPLETE' -ForegroundColor Green
+Write-Host ('  ' + (L 'fleetReport.fleetIntelligenceComplete' 'FLEET INTELLIGENCE COMPLETE')) -ForegroundColor Green
 Write-Host ('=' * $W) -ForegroundColor Cyan
-Write-Host "  Machines analyzed : $($stats.TotalMachines)"
-Write-Host "  Scans processed   : $($stats.TotalScans)"
-Write-Host "  Fleet avg grade   : $($stats.AvgGrade) ($($stats.AvgScore)%)"
-Write-Host "  Compliance rate   : $($stats.ComplianceRate)% (B-grade threshold)"
-Write-Host "  Security rate     : $($stats.SecCompliance)% (SecurityScan >= 80%)"
-Write-Host "  High-risk count   : $($stats.CriticalCount + $stats.HighRiskCount)"
-Write-Host "  Fleet recs        : $(@($fleetRecs).Count) action item(s)"
-Write-Host "  Report            : $REPORT_PATH"
+Write-Host ('  ' + (L 'fleetReport.machinesAnalyzed' 'Machines analyzed : {totalMachines}' @{ totalMachines = $stats.TotalMachines }))
+Write-Host ('  ' + (L 'fleetReport.scansProcessed' 'Scans processed   : {totalScans}' @{ totalScans = $stats.TotalScans }))
+Write-Host ('  ' + (L 'fleetReport.fleetAvgGrade' 'Fleet avg grade   : {avgGrade} ({avgScore}%)' @{ avgGrade = $stats.AvgGrade; avgScore = $stats.AvgScore }))
+Write-Host ('  ' + (L 'fleetReport.complianceRateBGrade' 'Compliance rate   : {complianceRate}% (B-grade threshold)' @{ complianceRate = $stats.ComplianceRate }))
+Write-Host ('  ' + (L 'fleetReport.securityRateSecurityscan' 'Security rate     : {secCompliance}% (SecurityScan >= 80%)' @{ secCompliance = $stats.SecCompliance }))
+Write-Host ('  ' + (L 'fleetReport.highRiskCount' 'High-risk count   : {highRiskCount}' @{ highRiskCount = ($stats.CriticalCount + $stats.HighRiskCount) }))
+Write-Host ('  ' + (L 'fleetReport.fleetRecsActionItem' 'Fleet recs        : {count} action item(s)' @{ count = (@($fleetRecs).Count) }))
+Write-Host ('  ' + (L 'fleetReport.report' 'Report            : {reportPath}' @{ reportPath = $REPORT_PATH }))
 Write-Host ('=' * $W) -ForegroundColor Cyan
 Write-Host "  Start-Process ""$REPORT_PATH"""
 
