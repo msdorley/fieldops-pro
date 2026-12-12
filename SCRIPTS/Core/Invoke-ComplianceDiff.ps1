@@ -2024,7 +2024,7 @@ function Invoke-FullDiff {
         foreach ($c in $wmiBindingChanges)  { $null = $allChanges.Add($c) }
         Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = ($wmiFilterChanges.Count + $wmiConsumerChanges.Count + $wmiBindingChanges.Count) })) 'DarkGray'
     } else {
-        Write-Step ('  ' + (L 'complianceDiff.skippedSchema' '(skipped -- Before snapshot predates v1.1.0 schema)')) 'DarkGray'
+        Write-Step ('  ' + (L 'complianceDiff.skippedSchema' '(skipped -- Before snapshot predates {schema} schema)' @{ schema = 'v1.1.0' })) 'DarkGray'
     }
 
     # Hosts File
@@ -2061,7 +2061,7 @@ function Invoke-FullDiff {
             Write-Step ('  ' + (L 'complianceDiff.hostsUnchanged' 'Hosts file unchanged')) 'DarkGray'
         }
     } else {
-        Write-Step ('  ' + (L 'complianceDiff.skippedSchema' '(skipped -- Before snapshot predates v1.1.0 schema)')) 'DarkGray'
+        Write-Step ('  ' + (L 'complianceDiff.skippedSchema' '(skipped -- Before snapshot predates {schema} schema)' @{ schema = 'v1.1.0' })) 'DarkGray'
     }
 
     # Environment Variables
@@ -2071,7 +2071,7 @@ function Invoke-FullDiff {
         foreach ($c in $envChanges) { $null = $allChanges.Add($c) }
         Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = $envChanges.Count })) 'DarkGray'
     } else {
-        Write-Step ('  ' + (L 'complianceDiff.skippedSchema' '(skipped -- Before snapshot predates v1.1.0 schema)')) 'DarkGray'
+        Write-Step ('  ' + (L 'complianceDiff.skippedSchema' '(skipped -- Before snapshot predates {schema} schema)' @{ schema = 'v1.1.0' })) 'DarkGray'
     }
 
     # Kernel Drivers
@@ -2081,7 +2081,7 @@ function Invoke-FullDiff {
         foreach ($c in $drvChanges) { $null = $allChanges.Add($c) }
         Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = $drvChanges.Count })) 'DarkGray'
     } else {
-        Write-Step ('  ' + (L 'complianceDiff.skippedSchema' '(skipped -- Before snapshot predates v1.1.0 schema)')) 'DarkGray'
+        Write-Step ('  ' + (L 'complianceDiff.skippedSchema' '(skipped -- Before snapshot predates {schema} schema)' @{ schema = 'v1.1.0' })) 'DarkGray'
     }
 
     Write-Host ''
@@ -2697,7 +2697,7 @@ switch ($effectiveMode) {
         if ($bIntegrity.HasStamp) {
             Write-Step (L 'complianceDiff.beforeStamp' 'Before snapshot stamp: {by} @ {at} (tool v{version})' @{ by = $bIntegrity.StampedBy; at = $bIntegrity.StampedAt; version = $bIntegrity.ToolVersion }) 'DarkGray'
         } else {
-            Write-Step (L 'complianceDiff.beforeNoStamp' 'Before snapshot has no integrity stamp (pre-v1.1.0 format)') 'DarkGray'
+            Write-Step (L 'complianceDiff.beforeNoStamp' 'Before snapshot has no integrity stamp (pre-{schema} format)' @{ schema = 'v1.1.0' }) 'DarkGray'
         }
 
         $afterSnap   = New-Snapshot 'After'
