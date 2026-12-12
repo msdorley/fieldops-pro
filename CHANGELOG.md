@@ -12,11 +12,20 @@ only lists additions is a marketing document.
 
 ---
 
-## [0.6.1] - unreleased
+## [Unreleased]
+
+Nothing yet.
+
+---
+
+## [0.6.1] - 2026-12-12
 
 Truth, and then the report. Stream 7.0 makes true or withdraws the things the
 product claimed and did not do. Stream 7.1 rebuilds the deliverable those claims
 are about.
+
+723 tests: 722 pass and 1 is skipped on purpose (A8, with its reason recorded).
+The suite now runs in CI on every pull request.
 
 ### Added
 
@@ -47,6 +56,34 @@ are about.
   configuration in `CONFIG/brand.json`
 - **PDF identity**: document metadata and a bookmark outline, appended as an
   incremental update so the rendered bytes are not rewritten
+- **A guard that an English render contains no French.** All 42 evaluators
+  already emitted findings per locale, but nothing would have noticed if they
+  stopped. The guard renders in English and fails on French diacritics or
+  French-only vocabulary in visible text, using the wordlist the template audit
+  uses, so the two cannot disagree on what counts as French (#50)
+- **"Could not determine" is a status, not a sentence.** `Test-Observed`, which
+  22 of the 42 rules call to decide `cv` versus `pv`, used to pattern-match the
+  free text `Cannot query`; rewording one catch block would have flipped 22
+  verdicts to *verified*. Seven checks now carry an explicit `Undetermined`
+  status, and the same discipline now runs through SecurityScan, PCHealth and
+  NetRepair rather than compliance alone. Reports already on sticks keep their
+  meaning (#50, #51)
+- **Continuous integration.** The full suite runs on every pull request and
+  every push to `main`, under Windows PowerShell 5.1 -- the runtime customers
+  have, not PowerShell 7. The workflow is itself guarded against the three
+  edits that would quietly neuter it (#52)
+- **A bilingual pilot pack**, `DOCS/PILOT-FR.md` and `DOCS/PILOT-EN.md`, with an
+  audit that keeps the two structurally parallel (#50)
+- **Visual identity in `BRAND.md`**: the mark, the palette, and the rule that
+  brand colour never touches a verdict (#49)
+
+### Changed
+
+- **The documentation describes the toolkit, not one module of it.** `README`
+  said of the ANSSI module "This is the product." Compliance is 3 scripts of 28
+  and one launcher entry of sixteen. The docs now describe a portable Windows
+  field toolkit with compliance as one module and ANSSI as its first rule set
+  (#50)
 
 ### Fixed
 
@@ -103,6 +140,35 @@ are about.
   defect class as the AI configuration line fixed in #43
 - Three console boxes rendered crooked, their text one to five characters
   narrower than the rule above them
+- **PCHealth reported a failed probe as a pass.** When `Get-LocalGroupMember`
+  threw, the report said the machine had no local administrators -- not merely
+  a wrong verdict but a reassuring one. It now reports `Undetermined` and says
+  to re-run with administrator rights. SecurityScan had the same defect with
+  Defender: could-not-look was reported as failed (#50, #51)
+- **NetRepair recommended a Winsock reset and a reboot on healthy networking**,
+  because the gateway did not answer ICMP, which hardened routers often don't.
+  The finding now waits for the whole chain and is only Critical when the rest
+  of the chain failed too. A missing latency or MTU measurement is no longer
+  scored as a bad one (#51)
+- The compliance POC printed PowerShell's unapproved-verb warning mid-run,
+  where a technician reads it as an error (#51)
+- **The test bootstrap's installed-Pester path had never worked.** It looked
+  for `Pester\5.9.0\5.9.0\Pester.psd1`. Every local machine fell through to the
+  offline bundle, so nothing noticed until CI took that path on its first run
+  (#53)
+- The demo fleet was monolingual: it wrote rule detail in one language, while
+  the collector it stands in for writes both (#50)
+
+### Known issues
+
+- Letter-spaced headings break the PDF text layer: `ATTESTATION` extracts as
+  `AT T E S TAT I O N`, so searching the PDF for it finds nothing. Fixing it
+  changes typography chosen on purpose, so it waits for a deliberate decision
+- PCHealth gives three answers on gateway severity: the line prints
+  `[CRITICAL]`, the summary counts zero critical, and Issues Found lists a
+  warning
+- Generic HID drivers dated 2006 are flagged as 20 years old on every Windows
+  machine. True and harmless, but noise
 
 ---
 
@@ -289,7 +355,8 @@ Initial release.
 
 ---
 
-[0.6.1]: https://github.com/msdorley/fieldops-pro/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/msdorley/fieldops-pro/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/msdorley/fieldops-pro/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/msdorley/fieldops-pro/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/msdorley/fieldops-pro/releases/tag/v0.5.2
 [0.4.1]: https://github.com/msdorley/fieldops-pro/releases/tag/v0.4.1
