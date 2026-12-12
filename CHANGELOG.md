@@ -14,7 +14,28 @@ only lists additions is a marketing document.
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- **The compliance-diff console speaks the operator's language.** Launched
+  from a French launcher, the compliance-diff engine answered in English: the
+  bundle held 90 translated `complianceDiff` keys and nothing read them. Every
+  line it prints now comes from the bundle, 237 keys in both languages, with
+  the English text as the fallback when the bundle cannot be read. The French
+  that shipped had every accent stripped; it has been rewritten. Seven keys
+  describing a per-model test loop that no longer exists are removed. A new
+  `-Language` parameter overrides the language; left empty, the tool keeps
+  whatever the launcher chose
+- Under a diff category, the change count now reads `12 changes` rather than
+  `12 service changes`: the line above already names the category, and one
+  wording per count is what lets it be translated
+- The cleanup confirmation accepts `O` as well as `Y`, because the French
+  prompt asks `(O/N)`
+
+### Added
+
+- An audit that the compliance-diff console reads all of its text from the
+  bundle and that the bundle carries no `complianceDiff` key the tool does not
+  read. Shown failing against the previous version before it was committed
 
 ---
 
