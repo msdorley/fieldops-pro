@@ -47,13 +47,17 @@ if (Test-Path $UtilsPath) { Import-Module $UtilsPath -Force -DisableNameChecking
 # again, so a loaded module is used as it stands.
 $script:NrLocaleReady = $false
 try {
-    if (Get-Module -Name 'FieldOps-Locale') {
+    # Invoke-FieldOps runs this engine headless and reads its console output
+    # (Grade:, Pass: | Warn: ...). It pins that run to English through
+    # FIELDOPS_CONSOLE_LANGUAGE, which wins over every other source.
+    $consoleLang = if ($env:FIELDOPS_CONSOLE_LANGUAGE) { [string]$env:FIELDOPS_CONSOLE_LANGUAGE } else { '' }
+    if ((Get-Module -Name 'FieldOps-Locale') -and $consoleLang -eq '') {
         $script:NrLocaleReady = $true
     } else {
         $localeModPath = Join-Path $CorePath 'FieldOps-Locale.psm1'
         if (Test-Path $localeModPath) {
             Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
-            $null = Initialize-Locale -ConfigDir (Join-Path $ProjectRoot 'CONFIG')
+            $null = Initialize-Locale -Language $consoleLang -ConfigDir (Join-Path $ProjectRoot 'CONFIG')
             $script:NrLocaleReady = $true
         }
     }

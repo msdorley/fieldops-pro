@@ -50,6 +50,10 @@ only lists additions is a marketing document.
   from the bundle, and its English fallbacks match the bundle
 - Run on their own, the routed tools no longer print the detected language
   code on their first line
+- A full run (`Invoke-FieldOps.ps1`) pins the engines it runs to English
+  through `FIELDOPS_CONSOLE_LANGUAGE`. It reads each engine's grade and counts
+  from the console text, so a French console would have left a French full
+  run without grades. Audited
 
 ### Added
 

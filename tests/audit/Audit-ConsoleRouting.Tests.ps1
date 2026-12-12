@@ -239,3 +239,31 @@ Describe 'Console routes through the bundle: <Name> (7.2-D1, 7.2-D2)' -ForEach $
         $bad | Should -BeNullOrEmpty -Because "accent stripped: $($bad -join '; ')"
     }
 }
+
+Describe 'Engines whose console Invoke-FieldOps reads stay English there (7.2-D1)' -Tag 'Slow' {
+
+    # Invoke-FieldOps runs each engine headless and takes its grade and counts
+    # from the console text, by matching 'Grade: B (77%)' and
+    # 'Pass: 3 | Warn: 1 | Fail: 0 | Info: 2'. Routing that text through the
+    # bundle would have left a French full run with no grades at all, so the
+    # run pins its engines to English and the engines honour the pin.
+
+    BeforeAll {
+        $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+        $script:FieldOpsSrc = Get-Content -LiteralPath (Join-Path $script:RepoRoot 'SCRIPTS\Core\Invoke-FieldOps.ps1') -Raw
+    }
+
+    It 'Invoke-FieldOps pins the engines it runs to English' {
+        $script:FieldOpsSrc | Should -Match ([regex]::Escape("EnvironmentVariables['FIELDOPS_CONSOLE_LANGUAGE'] = 'en'"))
+    }
+
+    It 'Invoke-FieldOps still reads the English grade line' {
+        $script:FieldOpsSrc | Should -Match ([regex]::Escape("'Grade:\s*([A-F][+-]?)\s*\((\d+)%\)'"))
+    }
+
+    It '<_> honours the pin' -ForEach @('SCRIPTS\Security\Invoke-SecurityScan.ps1', 'SCRIPTS\Network\Invoke-NetRepair.ps1') {
+        $src = Get-Content -LiteralPath (Join-Path $script:RepoRoot $_) -Raw
+        $src | Should -Match ([regex]::Escape('$env:FIELDOPS_CONSOLE_LANGUAGE'))
+        $src | Should -Match ([regex]::Escape('Initialize-Locale -Language $consoleLang'))
+    }
+}
