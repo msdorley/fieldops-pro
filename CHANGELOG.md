@@ -14,6 +14,19 @@ only lists additions is a marketing document.
 
 ## [Unreleased]
 
+Nothing yet.
+
+---
+
+## [0.7.0] - 2026-12-12
+
+Every console the launcher opens now speaks the operator's language (Stream
+7.2). This is a MINOR release because it adds options: `-Language` on the
+compliance diff, and `FIELDOPS_CONSOLE_LANGUAGE`, which a full run uses to keep
+its engines in English. Reports, JSON and compliance verdicts are unchanged.
+
+856 tests: 855 pass and 1 is skipped on purpose (A8, with its reason recorded).
+
 ### Changed
 
 - **The compliance-diff console speaks the operator's language.** Launched

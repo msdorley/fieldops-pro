@@ -245,6 +245,11 @@ contradicts the open-core boundary already published.
               v0.7.0
 ```
 
+As released: 7.1 shipped in v0.6.1 and 7.2 in v0.7.0 (2026-12-12). The
+console work added options, which VERSIONING.md counts as MINOR, and 7.3 waits
+on business decisions (signing certificate, white-label tier), so 7.3 ships in
+its own release.
+
 Only after 7.1 is "bilingual report" defensible. Only after 7.2 is "full
 parity" defensible. Only after 7.3 does the product stop asking customers to
 disable a security control to run it.
