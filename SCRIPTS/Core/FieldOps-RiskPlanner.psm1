@@ -14,8 +14,8 @@
         - Reboot requirement and downtime expectation
         - Recommendation rating for THIS specific machine
 
-    Uses Anthropic Claude API as primary planner with three-tier fallback:
-        Tier 1: Real Claude API call (Sonnet 4.6 by default)
+    Uses the AI client (Anthropic API) as primary planner with three-tier fallback:
+        Tier 1: Live API call (Narration tier by default)
         Tier 2: Cached previous result for same fix-id (skips API on warm runs)
         Tier 3: Local rule-based mock plan (offline-safe, always works)
 
@@ -93,7 +93,7 @@ function Initialize-RiskPlanner {
     #   Tier 0: Windows Credential Manager target 'FieldOpsPro:Anthropic'
     #           (or whatever target name is configured in technician.json
     #           under ai.credentialTarget - useful for orgs with naming
-    #           conventions like 'MyOrg:Claude')
+    #           conventions like 'MyOrg:AI')
     #   Tier 1: Environment variable ANTHROPIC_API_KEY (CI/scripted use)
     #   Tier 2: None -- fall back to local mock plan in Get-FixRiskPlan
     # ----------------------------------------------------------------
@@ -511,7 +511,7 @@ function Show-FixRiskPlan {
 
     # Source indicator
     $srcText = switch ($Plan.source) {
-        'anthropic_api' { if ($isFr) { "Analyse IA (Claude $($Plan.model))" } else { "AI analysis (Claude $($Plan.model))" } }
+        'anthropic_api' { if ($isFr) { "Analyse IA ($($Plan.model))" } else { "AI analysis ($($Plan.model))" } }
         'local_mock'    { if ($isFr) { "Analyse locale (mode hors-ligne)" }    else { "Local rules (offline mode)" } }
         default         { if ($isFr) { "Analyse" }                              else { "Analysis" } }
     }

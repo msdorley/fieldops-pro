@@ -17,7 +17,7 @@
         - Per-machine recommendation
 
     The operator approves each fix individually after reviewing its plan.
-    Three-tier fallback (real Claude API > cache > local rules) means it
+    Three-tier fallback (live API > cache > local rules) means it
     works online and offline.
 
     This script does NOT modify the original Invoke-AutoFix.ps1. It loads

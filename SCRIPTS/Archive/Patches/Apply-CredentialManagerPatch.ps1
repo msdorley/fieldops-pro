@@ -99,7 +99,7 @@ $newBlock = @'
     #   Tier 0: Windows Credential Manager target 'FieldOpsPro:Anthropic'
     #           (or whatever target name is configured in technician.json
     #           under ai.credentialTarget - useful for orgs with naming
-    #           conventions like 'MyOrg:Claude')
+    #           conventions like 'MyOrg:AI')
     #   Tier 1: Environment variable ANTHROPIC_API_KEY (CI/scripted use)
     #   Tier 2: None -- fall back to local mock plan in Get-FixRiskPlan
     # ----------------------------------------------------------------
@@ -182,4 +182,4 @@ Write-Host "       New 'Credential Manager' lookup present: $hasNewMarker" -Fore
 Write-Host "       Old 'Walk all common field names' removed: $(-not $hasOldMarker)" -ForegroundColor $(if (-not $hasOldMarker) {'Green'} else {'Red'})
 Write-Host ""
 Write-Host "  Now re-run: .\SCRIPTS\Core\Invoke-AutoFixPlan.ps1 -DryRun -FixId SEC-012" -ForegroundColor Cyan
-Write-Host "  The plan source line should now read 'AI analysis (Claude claude-sonnet-4-6)'." -ForegroundColor Cyan
+Write-Host "  The plan source line should now read 'AI analysis (claude-sonnet-4-6)'." -ForegroundColor Cyan

@@ -29,7 +29,7 @@
 
 Phase 6 transitions FieldOps Pro from a working personal IT toolkit into a defensible, commercially viable enterprise product calibrated for forty years of relevance. Six work streams, executed in the verified-foundation-first order **6.6 → 6.1 → 6.5 → 6.2 → 6.3 → 6.4**, deliver the following capabilities to v0.6.0:
 
-A tested foundation (Stream 6.6) under which all subsequent work is verifiable rather than hopeful; complete internationalization (6.1) closing Phase 5.2's deferred rich-text routing and Block 3 work; production-grade AI integration (6.5) with cost ceilings, audit logging, severity classification, remediation-playbook validation, and tiered-model selection across Claude Opus 4.7, Opus 4.6, Sonnet 4.6, and Haiku 4.5 — prerequisites for offering AI-augmented capabilities in customer hands at fleet scale; four-framework compliance coverage (6.2) mapping technical findings to ANSSI's Guide d'hygiène informatique [ANSSI-Hyg], NIS2 Directive Article 21 with concrete entity-type detail from Implementing Regulation (EU) 2024/2690 [NIS2-Dir, NIS2-IR], ISO/IEC 27001:2022 Annex A [ISO27001-2022], and RGS v2.0 [RGS-v2] — the latter scoped honestly to French public-sector entities and positioned as a Public Sector Edition differentiator; AI-narrated fleet drift dashboarding (6.3) — a capability no incumbent USB toolkit offers; and commercial packaging (6.4) with dual licensing, brand separation, customer-facing documentation, anonymized demo dataset, and a v0.6.0 GitHub Release.
+A tested foundation (Stream 6.6) under which all subsequent work is verifiable rather than hopeful; complete internationalization (6.1) closing Phase 5.2's deferred rich-text routing and Block 3 work; production-grade AI integration (6.5) with cost ceilings, audit logging, severity classification, remediation-playbook validation, and tiered-model selection across Opus 4.7, Opus 4.6, Sonnet 4.6, and Haiku 4.5 — prerequisites for offering AI-augmented capabilities in customer hands at fleet scale; four-framework compliance coverage (6.2) mapping technical findings to ANSSI's Guide d'hygiène informatique [ANSSI-Hyg], NIS2 Directive Article 21 with concrete entity-type detail from Implementing Regulation (EU) 2024/2690 [NIS2-Dir, NIS2-IR], ISO/IEC 27001:2022 Annex A [ISO27001-2022], and RGS v2.0 [RGS-v2] — the latter scoped honestly to French public-sector entities and positioned as a Public Sector Edition differentiator; AI-narrated fleet drift dashboarding (6.3) — a capability no incumbent USB toolkit offers; and commercial packaging (6.4) with dual licensing, brand separation, customer-facing documentation, anonymized demo dataset, and a v0.6.0 GitHub Release.
 
 Total engineering investment: **~220 risk-adjusted hours** (5.5 weeks full-time, 9 calendar weeks with realistic contingency). On delivery, FieldOps Pro will hold a defensible position on three axes the incumbents (MediCat USB, Hiren's BootCD PE, NHV Boot) cannot reach without rebuilding their architectures: framework-mapped compliance reporting traceable to primary authority, AI-narrated fleet drift detection bounded by per-invocation and per-fleet cost ceilings, and production-grade audit logging suitable for compliance demonstration.
 
@@ -805,9 +805,9 @@ Return shape (success):
 
 | TaskTier | Default model | Price (in/out per MTok) | Rationale |
 |----------|---------------|--------------------------:|-----------|
-| Classification | Claude Haiku 4.5 | $1.00 / $5.00 | Severity classification, format checks |
-| Narration | Claude Sonnet 4.6 | $3.00 / $15.00 | Executive summaries, drift commentary |
-| Reasoning | Claude Opus 4.7 | $5.00 / $25.00 | Compliance-diff interpretation, complex analysis |
+| Classification | Haiku 4.5 | $1.00 / $5.00 | Severity classification, format checks |
+| Narration | Sonnet 4.6 | $3.00 / $15.00 | Executive summaries, drift commentary |
+| Reasoning | Opus 4.7 | $5.00 / $25.00 | Compliance-diff interpretation, complex analysis |
 
 **Cost-saving math.** Workload of 100 daily calls at 2000 input + 500 output tokens:
 
@@ -1550,7 +1550,7 @@ Competitive significance: none of the three incumbents have any notion of "fleet
 | 6.3-R1 | **Scan history store.** Per-machine scans persist in structured store on USB or designated share, queryable by machine identity + time range. JSON files indexed by machine ID hash and scan timestamp. |
 | 6.3-R2 | **Fleet aggregation across time.** Aggregate metrics over N machines and time window: compliance score over time, machines drifting, controls regressing, new findings, silent/decommissioned machines. |
 | 6.3-R3 | **Per-machine drift detection.** Findings added, resolved, regressed; status changes per control per framework. |
-| 6.3-R4 | **AI-narrated executive summary.** Claude (Narration tier - Sonnet 4.6) generates 200-400 word summary suitable for stakeholder email. Per-call ceiling default USD 1.00. |
+| 6.3-R4 | **AI-narrated executive summary.** The AI client (Narration tier - Sonnet 4.6) generates 200-400 word summary suitable for stakeholder email. Per-call ceiling default USD 1.00. |
 | 6.3-R5 | **Per-framework drift view.** Drift presented per framework using 6.2 data. |
 | 6.3-R6 | **Self-contained HTML.** No external CDN dependencies; viewable offline; printable to PDF. |
 | 6.3-R7 | **Privacy-preserving fleet identifiers.** Machines referenced by stable hashed identifiers in exportable artifacts. |
@@ -1994,7 +1994,7 @@ Highest risk drivers: SVG chart library (9h), HTML template (7h), scan history s
 | 6.3-OQ-2 | Email/Slack/Teams notification when drift crosses threshold? | **No.** Notification is separate concern; dashboard is artifact, delivery is operator's choice. |
 | 6.3-OQ-3 | Allow marking machines as `decommissioned`? | **Yes.** Implemented per R14. |
 | 6.3-OQ-4 | Export to CSV/Parquet/Splunk/ELK? | **No, not in 6.3.** JSON Lines audit log is already usable export. |
-| 6.3-OQ-5 | Use Claude prompt caching (90% input discount)? | **Yes.** Folded into Stream 6.5 (+1-2h, absorbed by 6.5 buffer). |
+| 6.3-OQ-5 | Use API prompt caching (90% input discount)? | **Yes.** Folded into Stream 6.5 (+1-2h, absorbed by 6.5 buffer). |
 
 ## 6.3.11 Traceability Mini-Matrix
 
@@ -2766,7 +2766,7 @@ All primary-authority references cited in this document, with publication date, 
 | [SPDX] | Linux Foundation, *SPDX License List*. Continuously maintained. | https://spdx.org/licenses/ | SPDX | 2026-05-25 |
 | [Pester] | Pester Team, *Pester 5.7.1*. PowerShell test and mock framework. PSGallery. | https://www.powershellgallery.com/packages/Pester/5.7.1 | Pester-5.7.1 | 2026-05-25 |
 | [Ventoy] | Hailong Sun (longpanda), *Ventoy 1.1.12*. Bootable USB solution. Released 23 April 2026. | https://www.ventoy.net | Ventoy-1.1.12 | 2026-05-25 |
-| [Anthropic-Pricing] | Anthropic, *Claude API Pricing*. May 2026 snapshot: Opus 4.7 at $5/$25 per MTok; Opus 4.6 at $5/$25; Sonnet 4.6 at $3/$15; Haiku 4.5 at $1/$5. | https://www.anthropic.com/pricing | Anthropic-Pricing-2026-05 | 2026-05-25 |
+| [Anthropic-Pricing] | Anthropic, *API Pricing*. May 2026 snapshot: Opus 4.7 at $5/$25 per MTok; Opus 4.6 at $5/$25; Sonnet 4.6 at $3/$15; Haiku 4.5 at $1/$5. | https://www.anthropic.com/pricing | Anthropic-Pricing-2026-05 | 2026-05-25 |
 | [MediCat] | MediCat USB project. Bootable USB toolkit for technician use. | https://www.medicatusb.com | MediCat | 2026-05-25 |
 | [Hirens] | Hiren's BootCD PE. Windows PE based bootable rescue media. | https://www.hirensbootcd.org | Hirens-PE | 2026-05-25 |
 | [NHV] | NHV Boot project. Multi-purpose bootable USB. | (project documentation) | NHV-Boot | 2026-05-25 |
