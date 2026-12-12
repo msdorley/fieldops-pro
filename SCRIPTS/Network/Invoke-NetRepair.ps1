@@ -37,6 +37,69 @@ $UtilsPath = Join-Path $CorePath 'Utils.psm1'
 if (Test-Path $UtilsPath) { Import-Module $UtilsPath -Force -DisableNameChecking }
 
 # ============================================================
+# CONSOLE LANGUAGE (7.2c)
+# ============================================================
+# Console text comes from CONFIG\lang through L. Check names, values and
+# findings stay English on purpose: they feed the HTML report, the JSON
+# sidecar and the compliance evaluators, which match on their wording.
+# Run from the launcher, the locale module is already loaded with the
+# operator's language; re-importing it with -Force would detect the language
+# again, so a loaded module is used as it stands.
+$script:NrLocaleReady = $false
+try {
+    # Invoke-FieldOps runs this engine headless and reads its console output
+    # (Grade:, Pass: | Warn: ...). It pins that run to English through
+    # FIELDOPS_CONSOLE_LANGUAGE, which wins over every other source.
+    $consoleLang = if ($env:FIELDOPS_CONSOLE_LANGUAGE) { [string]$env:FIELDOPS_CONSOLE_LANGUAGE } else { '' }
+    if ((Get-Module -Name 'FieldOps-Locale') -and $consoleLang -eq '') {
+        $script:NrLocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $CorePath 'FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $null = Initialize-Locale -Language $consoleLang -ConfigDir (Join-Path $ProjectRoot 'CONFIG')
+            $script:NrLocaleReady = $true
+        }
+    }
+} catch {
+    Write-Host "  [WARN] Locale module unavailable, using English: $_" -ForegroundColor Yellow
+}
+# French needs UTF-8 output when this runs on its own rather than from the
+# launcher, which sets the same thing.
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default. {name} tokens are substituted
+    # here, literally, rather than by Get-LocaleString: its -replace treats a
+    # '$' in a value (a path, an error message) as a regex group reference.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:NrLocaleReady) -and $script:NrLocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
+
+function Get-SeverityLabel {
+    # 'Critical', 'Warning' and 'Info' are identifiers in findings, the report
+    # and the remediation script. This is only how the menu displays them.
+    param([string]$Severity)
+    switch ($Severity) {
+        'Critical' { return (L 'netRepair.severity.critical' 'CRITICAL') }
+        'Warning'  { return (L 'netRepair.severity.warning' 'WARNING') }
+        'Info'     { return (L 'netRepair.severity.info' 'INFO') }
+        default    { return $Severity.ToUpper() }
+    }
+}
+
+# ============================================================
 # CONFIGURATION
 # ============================================================
 $Config = @{
@@ -107,8 +170,8 @@ $DateHuman = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
 
 Write-Host ''
 Write-Host '============================================================' -ForegroundColor Cyan
-Write-Host '  FieldOps Pro - Network Diagnostic & Repair Engine' -ForegroundColor Cyan
-Write-Host "  Host: $Hostname | $DateHuman" -ForegroundColor Gray
+Write-Host ('  ' + (L 'netRepair.banner.title' 'FieldOps Pro - Network Diagnostic & Repair Engine')) -ForegroundColor Cyan
+Write-Host ('  ' + (L 'netRepair.banner.host' 'Host: {host} | {date}' @{ host = $Hostname; date = $DateHuman })) -ForegroundColor Gray
 Write-Host '============================================================' -ForegroundColor Cyan
 Write-Host ''
 
@@ -130,7 +193,7 @@ try {
 # ============================================================
 # SECTION 1: NETWORK PROFILE & IDENTITY
 # ============================================================
-Write-Host '[Section 1/12] Network Profile' -ForegroundColor White
+Write-Host ('[Section 1/12] ' + (L 'netRepair.section.profile' 'Network Profile')) -ForegroundColor White
 $script:ProfileData = [System.Collections.ArrayList]::new()
 try {
     $profiles = @(Get-NetConnectionProfile -ErrorAction Stop)
@@ -166,7 +229,7 @@ try {
 # SECTION 2: WINDOWS FIREWALL STATUS
 # ============================================================
 Write-Host ''
-Write-Host '[Section 2/12] Windows Firewall' -ForegroundColor White
+Write-Host ('[Section 2/12] ' + (L 'netRepair.section.firewall' 'Windows Firewall')) -ForegroundColor White
 $script:FirewallData = [System.Collections.ArrayList]::new()
 try {
     $fwProfiles = @(Get-NetFirewallProfile -ErrorAction Stop)
@@ -199,7 +262,7 @@ try {
 # SECTION 3: ADAPTER INVENTORY (context-aware)
 # ============================================================
 Write-Host ''
-Write-Host '[Section 3/12] Adapter Inventory' -ForegroundColor White
+Write-Host ('[Section 3/12] ' + (L 'netRepair.section.adapters' 'Adapter Inventory')) -ForegroundColor White
 $script:AdapterData = [System.Collections.ArrayList]::new()
 try {
     $adapters = @(Get-NetAdapter -ErrorAction Stop | Where-Object { $_.Virtual -eq $false -or $_.InterfaceDescription -match 'VPN|Pangp|GlobalProtect' } | Sort-Object Status)
@@ -242,7 +305,7 @@ try {
 # SECTION 4: IP CONFIGURATION (context-aware)
 # ============================================================
 Write-Host ''
-Write-Host '[Section 4/12] IP Configuration' -ForegroundColor White
+Write-Host ('[Section 4/12] ' + (L 'netRepair.section.ipConfig' 'IP Configuration')) -ForegroundColor White
 $script:IPConfigData = [System.Collections.ArrayList]::new()
 try {
     $activeAdapters = @(Get-NetAdapter -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' })
@@ -284,7 +347,7 @@ try {
 # SECTION 5: CONNECTIVITY CHAIN
 # ============================================================
 Write-Host ''
-Write-Host '[Section 5/12] Connectivity Chain' -ForegroundColor White
+Write-Host ('[Section 5/12] ' + (L 'netRepair.section.connectivity' 'Connectivity Chain')) -ForegroundColor White
 $script:ConnChain = [System.Collections.ArrayList]::new()
 # Assigned on both paths below, because the read after the chain is
 # unconditional and this file runs under Set-StrictMode -Version Latest.
@@ -374,7 +437,7 @@ if (-not $internetOk) {
 # SECTION 6: DNS HEALTH
 # ============================================================
 Write-Host ''
-Write-Host '[Section 6/12] DNS Health' -ForegroundColor White
+Write-Host ('[Section 6/12] ' + (L 'netRepair.section.dns' 'DNS Health')) -ForegroundColor White
 $script:DnsData = [System.Collections.ArrayList]::new()
 
 $dnsTests = @(
@@ -432,7 +495,7 @@ try {
 # SECTION 7: DHCP (filtered)
 # ============================================================
 Write-Host ''
-Write-Host '[Section 7/12] DHCP Lease' -ForegroundColor White
+Write-Host ('[Section 7/12] ' + (L 'netRepair.section.dhcp' 'DHCP Lease')) -ForegroundColor White
 try {
     $dhcpAddrs = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop | Where-Object {$_.PrefixOrigin -eq 'Dhcp' -and $_.IPAddress -notmatch '^169\.254\.'})
     foreach ($da in $dhcpAddrs) {
@@ -466,7 +529,7 @@ try {
 # SECTION 8: WIFI (French+English)
 # ============================================================
 Write-Host ''
-Write-Host '[Section 8/12] WiFi Diagnostics' -ForegroundColor White
+Write-Host ('[Section 8/12] ' + (L 'netRepair.section.wifi' 'WiFi Diagnostics')) -ForegroundColor White
 $script:WiFiData = $null
 try {
     $wifiAd = Get-NetAdapter -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' -and $_.InterfaceDescription -match 'Wi-Fi|WiFi|Wireless|WLAN|802\.11' } | Select-Object -First 1
@@ -508,7 +571,7 @@ try {
 # SECTION 9: VPN STATUS (GP from registry)
 # ============================================================
 Write-Host ''
-Write-Host '[Section 9/12] VPN Status' -ForegroundColor White
+Write-Host ('[Section 9/12] ' + (L 'netRepair.section.vpn' 'VPN Status')) -ForegroundColor White
 $script:VpnData = [System.Collections.ArrayList]::new()
 $gpPortal = $null
 
@@ -573,7 +636,7 @@ try {
 # SECTION 10: PROXY
 # ============================================================
 Write-Host ''
-Write-Host '[Section 10/12] Proxy & WPAD' -ForegroundColor White
+Write-Host ('[Section 10/12] ' + (L 'netRepair.section.proxy' 'Proxy & WPAD')) -ForegroundColor White
 $proxyEnabled=$false;$proxySrv='None';$pac='None'
 try {
     $rp='HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
@@ -596,7 +659,7 @@ try {
 # SECTION 11: PORT REACHABILITY
 # ============================================================
 Write-Host ''
-Write-Host '[Section 11/12] Port Reachability' -ForegroundColor White
+Write-Host ('[Section 11/12] ' + (L 'netRepair.section.ports' 'Port Reachability')) -ForegroundColor White
 $script:PortData = [System.Collections.ArrayList]::new()
 
 # Build port list dynamically: add actual GP portal if found
@@ -635,7 +698,7 @@ foreach ($pt in $portTests) {
 # SECTION 12: PERFORMANCE + MTU
 # ============================================================
 Write-Host ''
-Write-Host '[Section 12/12] Performance & MTU' -ForegroundColor White
+Write-Host ('[Section 12/12] ' + (L 'netRepair.section.performance' 'Performance & MTU')) -ForegroundColor White
 $script:PerfData = [System.Collections.ArrayList]::new()
 
 $perfTargets = @(@{Name='Gateway';Target=$defaultGW},@{Name='Google DNS';Target='8.8.8.8'},@{Name='Microsoft';Target='www.microsoft.com'})
@@ -657,7 +720,7 @@ foreach ($pf in $perfTargets) {
 }
 
 # MTU Path Discovery
-Write-Host '  Testing MTU...' -ForegroundColor Gray
+Write-Host ('  ' + (L 'netRepair.mtu.testing' 'Testing MTU...')) -ForegroundColor Gray
 $mtuOk = $false; $effectiveMtu = 0
 foreach ($size in $Config.MtuTestSizes) {
     try {
@@ -721,9 +784,9 @@ foreach ($cat in $categories) {
 
 Write-Host ''
 Write-Host '============================================================' -ForegroundColor Cyan
-Write-Host "  NETWORK ANALYSIS COMPLETE" -ForegroundColor Cyan
-Write-Host "  Grade: $grade ($scorePct%) | $($script:CheckCount) checks in $ElapsedSec sec" -ForegroundColor $(if ($scorePct -ge 80){'Green'}elseif($scorePct -ge 60){'Yellow'}else{'Red'})
-Write-Host "  Pass: $passCount | Warn: $warnCount | Fail: $failCount | Info: $infoCount" -ForegroundColor Gray
+Write-Host ('  ' + (L 'netRepair.summary.complete' 'NETWORK ANALYSIS COMPLETE')) -ForegroundColor Cyan
+Write-Host ('  ' + (L 'netRepair.summary.grade' 'Grade: {grade} ({pct}%) | {count} checks in {sec} sec' @{ grade = $grade; pct = $scorePct; count = $script:CheckCount; sec = $ElapsedSec })) -ForegroundColor $(if ($scorePct -ge 80){'Green'}elseif($scorePct -ge 60){'Yellow'}else{'Red'})
+Write-Host ('  ' + (L 'netRepair.summary.counts' 'Pass: {pass} | Warn: {warn} | Fail: {fail} | Info: {info}' @{ pass = $passCount; warn = $warnCount; fail = $failCount; info = $infoCount })) -ForegroundColor Gray
 Write-Host '============================================================' -ForegroundColor Cyan
 
 # Executive Summary
@@ -746,8 +809,8 @@ if ($actionableFindings.Count -gt 0) {
 
     Write-Host ''
     Write-Host '============================================================' -ForegroundColor Yellow
-    Write-Host '  INTERACTIVE REMEDIATION MENU' -ForegroundColor Yellow
-    Write-Host "  $($sortedFindings.Count) finding(s) | Sorted: critical first, quick wins first" -ForegroundColor Gray
+    Write-Host ('  ' + (L 'netRepair.menu.title' 'INTERACTIVE REMEDIATION MENU')) -ForegroundColor Yellow
+    Write-Host ('  ' + (L 'netRepair.menu.count' '{count} finding(s) | Sorted: critical first, quick wins first' @{ count = $sortedFindings.Count })) -ForegroundColor Gray
     Write-Host '============================================================' -ForegroundColor Yellow
     Write-Host ''
 
@@ -755,22 +818,24 @@ if ($actionableFindings.Count -gt 0) {
     foreach ($af in $sortedFindings) {
         $fixIndex++
         $sevColor = switch ($af.Severity) {'Critical'{'Red'}'Warning'{'Yellow'}default{'Cyan'}}
-        $timeTag = if ($af.FixMinutes -le 2) {' [QUICK FIX]'} else {''}
-        Write-Host "  [$fixIndex] $($af.Severity.ToUpper()): $($af.Title)$timeTag" -ForegroundColor $sevColor
+        $timeTag = if ($af.FixMinutes -le 2) {' [' + (L 'netRepair.menu.quick' 'QUICK FIX') + ']'} else {''}
+        Write-Host "  [$fixIndex] $(Get-SeverityLabel $af.Severity): $($af.Title)$timeTag" -ForegroundColor $sevColor
         Write-Host "      $($af.Detail)" -ForegroundColor Gray
         $ci = 0; foreach ($fc in $af.FixCommands) { $ci++; Write-Host "      ${fixIndex}.${ci} - $($fc.Desc)" -ForegroundColor DarkCyan }
         Write-Host ''
     }
 
-    Write-Host '  fix# (e.g. 1.2) | ALL (generate script) | SKIP' -ForegroundColor Gray
+    Write-Host ('  ' + (L 'netRepair.menu.help' 'fix# (e.g. 1.2) | ALL (generate script) | SKIP')) -ForegroundColor Gray
     Write-Host ''
 
     $keepAsking = $true
     while ($keepAsking) {
-        $choice = Read-Host '  Enter choice'
+        $choice = Read-Host ('  ' + (L 'netRepair.menu.prompt' 'Enter choice'))
         $ct = $choice.Trim().ToUpper()
-        if ($ct -eq 'SKIP' -or $ct -eq '') { $keepAsking = $false }
-        elseif ($ct -eq 'ALL') {
+        # TOUT and PASSER are what the French help line offers; both words work in
+        # either language.
+        if ($ct -eq 'SKIP' -or $ct -eq 'PASSER' -or $ct -eq '') { $keepAsking = $false }
+        elseif ($ct -eq 'ALL' -or $ct -eq 'TOUT') {
             $rp2 = Join-Path $ReportsPath "NetRemediation_${Hostname}_${Timestamp}.ps1"
             $lns = [System.Collections.ArrayList]::new()
             $null = $lns.Add("# FieldOps Pro - Network Remediation | $DateHuman | $Hostname")
@@ -778,25 +843,25 @@ if ($actionableFindings.Count -gt 0) {
             $fi2 = 0; foreach ($af in $sortedFindings) { $fi2++; $null = $lns.Add("# === [$fi2] $($af.Severity.ToUpper()): $($af.Title) ===")
                 foreach ($fc in $af.FixCommands) { $null = $lns.Add("`n# $($fc.Desc)"); $null = $lns.Add($fc.Cmd) }; $null = $lns.Add("") }
             ($lns -join "`r`n") | Out-File -FilePath $rp2 -Encoding UTF8 -Force
-            Write-Host "  Saved: $rp2" -ForegroundColor Green; $keepAsking = $false
+            Write-Host ('  ' + (L 'netRepair.menu.saved' 'Saved: {path}' @{ path = $rp2 })) -ForegroundColor Green; $keepAsking = $false
         }
         elseif ($ct -match '^(\d+)\.(\d+)$') {
             $fN=[int]$Matches[1]; $cN=[int]$Matches[2]
             if ($fN -ge 1 -and $fN -le $sortedFindings.Count) {
                 $tf2=$sortedFindings[$fN-1]
                 if ($cN -ge 1 -and $cN -le $tf2.FixCommands.Count) {
-                    $tc2=$tf2.FixCommands[$cN-1]; Write-Host "  Running: $($tc2.Desc)" -ForegroundColor Yellow
-                    $cf=Read-Host '  Execute? (Y/N)'; if($cf.Trim().ToUpper() -eq 'Y'){try{Invoke-Expression $tc2.Cmd;Write-Host '  Done.' -ForegroundColor Green}catch{Write-Host "  Error: $($_.Exception.Message)" -ForegroundColor Red}}; Write-Host ''
-                } else {Write-Host '  Invalid cmd#' -ForegroundColor Red}
-            } else {Write-Host '  Invalid fix#' -ForegroundColor Red}
-        } else {Write-Host '  Use: 1.2, ALL, or SKIP' -ForegroundColor Red}
+                    $tc2=$tf2.FixCommands[$cN-1]; Write-Host ('  ' + (L 'netRepair.menu.running' 'Running: {desc}' @{ desc = $tc2.Desc })) -ForegroundColor Yellow
+                    $cf=Read-Host ('  ' + (L 'netRepair.menu.confirm' 'Execute? (Y/N)')); if($cf.Trim() -match '^[YyOo]'){try{Invoke-Expression $tc2.Cmd;Write-Host ('  ' + (L 'netRepair.menu.done' 'Done.')) -ForegroundColor Green}catch{Write-Host ('  ' + (L 'netRepair.menu.error' 'Error: {message}' @{ message = $_.Exception.Message })) -ForegroundColor Red}}; Write-Host ''
+                } else {Write-Host ('  ' + (L 'netRepair.menu.invalidCmd' 'Invalid cmd#')) -ForegroundColor Red}
+            } else {Write-Host ('  ' + (L 'netRepair.menu.invalidFix' 'Invalid fix#')) -ForegroundColor Red}
+        } else {Write-Host ('  ' + (L 'netRepair.menu.usage' 'Use: 1.2, ALL, or SKIP')) -ForegroundColor Red}
     }
 }
 
 # ============================================================
 # HTML REPORT v2.0
 # ============================================================
-Write-Host ''; Write-Host 'Generating HTML report...' -ForegroundColor Gray
+Write-Host ''; Write-Host (L 'netRepair.report.generating' 'Generating HTML report...') -ForegroundColor Gray
 $ReportFile = Join-Path $ReportsPath "NetRepair_${Hostname}_${Timestamp}.html"
 
 # --- Connectivity Chain SVG ---
@@ -964,8 +1029,8 @@ try {
     $reportData | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $jsonFile -Encoding UTF8 -Force
     Write-Host "  JSON  : $jsonFile" -ForegroundColor DarkGray
 } catch {
-    Write-Host "  [WARN] JSON sidecar failed: $($_.Exception.Message)" -ForegroundColor Yellow
+    Write-Host ('  [WARN] ' + (L 'netRepair.report.jsonFailed' 'JSON sidecar failed: {message}' @{ message = $_.Exception.Message })) -ForegroundColor Yellow
 }
-Write-Host "  Report: $ReportFile" -ForegroundColor Green
+Write-Host ('  ' + (L 'netRepair.report.path' 'Report: {path}' @{ path = $ReportFile })) -ForegroundColor Green
 Write-Host "  Start-Process `"$ReportFile`"" -ForegroundColor Yellow
 Write-Host ''

@@ -34,6 +34,52 @@ $usbRoot     = Split-Path $scriptsRoot  -Parent        # E:\
 $toolsPath   = Join-Path $usbRoot 'TOOLS'
 $deployPath  = Join-Path $toolsPath 'Deploy'
 
+# ============================================================
+# CONSOLE LANGUAGE (7.2d)
+# ============================================================
+# Console text comes from CONFIG\lang through L. Check names, values and
+# findings stay English on purpose: they feed the HTML report and the JSON
+# sidecar. Run from the launcher, the locale module is already loaded with
+# the operator's language; re-importing it with -Force would detect the
+# language again, so a loaded module is used as it stands.
+$script:VsLocaleReady = $false
+try {
+    if (Get-Module -Name 'FieldOps-Locale') {
+        $script:VsLocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $scriptsRoot 'Core\FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $null = Initialize-Locale -ConfigDir (Join-Path $usbRoot 'CONFIG')
+            $script:VsLocaleReady = $true
+        }
+    }
+} catch {
+    Write-Host "  [WARN] Locale module unavailable, using English: $_" -ForegroundColor Yellow
+}
+# French needs UTF-8 output when this runs on its own rather than from the
+# launcher, which sets the same thing.
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default. {name} tokens are substituted
+    # here, literally, rather than by Get-LocaleString: its -replace treats a
+    # '$' in a value (a path, an error message) as a regex group reference.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:VsLocaleReady) -and $script:VsLocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
+
 # ==============================================================================
 # RESILIENT GLOBALPROTECT INSTALLER FINDER
 # Checks multiple explicit paths first, then falls back to USB-wide scan.
@@ -86,7 +132,7 @@ function SafeLog {
 
 function SafePause {
     try { Pause-Script } catch {
-        cn '  Press any key to continue...' DarkGray
+        cn ('  ' + (L 'vpnSetup.pressAnyKeyTo' 'Press any key to continue...')) DarkGray
         $null = $HOST.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
     }
 }
@@ -98,8 +144,8 @@ function Install-GlobalProtect {
     $installer = Find-GPInstaller
 
     if ($isWinPE) {
-        cn '  [WARN] Cannot install GlobalProtect in WinPE.' Yellow
-        cn '         Boot into Windows first, then run this script.' DarkGray
+        cn ('  [WARN] ' + (L 'vpnSetup.cannotInstallGlobalprotectIn' 'Cannot install GlobalProtect in WinPE.')) Yellow
+        cn ('         ' + (L 'vpnSetup.bootIntoWindowsFirst' 'Boot into Windows first, then run this script.')) DarkGray
         SafeLog 'GP_INSTALL' 'Skipped - WinPE' 'WARN'
         return $false
     }
@@ -116,28 +162,28 @@ function Install-GlobalProtect {
 
     if ($gpReg) {
         $ver = $gpReg.DisplayVersion
-        cn "  [OK] GlobalProtect already installed: v$ver" Green
+        cn ('  [OK] ' + (L 'vpnSetup.globalprotectAlreadyInstalledV' 'GlobalProtect already installed: v{ver}' @{ ver = $ver })) Green
         SafeLog 'GP_INSTALLED' "Already installed v$ver" 'OK'
         return $true
     }
 
     if (-not $installer) {
         nl
-        cn '  [ERROR] GlobalProtect installer not found on USB.' Red
-        cn '  Searched all of these locations:' DarkGray
+        cn ('  [ERROR] ' + (L 'vpnSetup.globalprotectInstallerNotFound' 'GlobalProtect installer not found on USB.')) Red
+        cn ('  ' + (L 'vpnSetup.searchedAllOfThese' 'Searched all of these locations:')) DarkGray
         cn "    $deployPath\GlobalProtect\GlobalProtect64*.msi" DarkGray
-        cn "    Entire USB scanned for GlobalProtect*.msi / *.exe" DarkGray
+        cn ('    ' + (L 'vpnSetup.entireUsbScannedFor' 'Entire USB scanned for GlobalProtect*.msi / *.exe')) DarkGray
         nl
-        cn '  Options:' Yellow
-        cn '    1. Copy installer to: ' DarkGray
+        cn ('  ' + (L 'vpnSetup.options' 'Options:')) Yellow
+        cn ('    ' + (L 'vpnSetup.copyInstallerTo' '1. Copy installer to:') + ' ') DarkGray
         cn "       $deployPath\GlobalProtect\" Yellow
-        cn '    2. Download from: https://support.paloaltonetworks.com' DarkGray
+        cn ('    ' + (L 'vpnSetup.downloadFromHttpsSupport' '2. Download from: https://support.paloaltonetworks.com')) DarkGray
         nl
         SafeLog 'GP_INSTALL_MISSING' 'No installer found on USB' 'ERROR'
         return $false
     }
 
-    cn "  Installing from: $installer" DarkGray
+    cn ('  ' + (L 'vpnSetup.installingFrom' 'Installing from: {installer}' @{ installer = $installer })) DarkGray
     SafeLog 'GP_INSTALL_START' "Using: $installer" 'INFO'
 
     try {
@@ -152,19 +198,19 @@ function Install-GlobalProtect {
         }
 
         if ($proc.ExitCode -in @(0, 3010, 1641)) {
-            cn '  [OK] GlobalProtect installed successfully.' Green
+            cn ('  [OK] ' + (L 'vpnSetup.globalprotectInstalledSuccessfully' 'GlobalProtect installed successfully.')) Green
             SafeLog 'GP_INSTALL_OK' "Exit code: $($proc.ExitCode)" 'OK'
             if ($proc.ExitCode -in @(3010, 1641)) {
-                cn '  [INFO] A reboot is required to complete installation.' Yellow
+                cn ('  [INFO] ' + (L 'vpnSetup.aRebootIsRequired' 'A reboot is required to complete installation.')) Yellow
             }
             return $true
         } else {
-            cn "  [WARN] Installer exited with code: $($proc.ExitCode)" Yellow
+            cn ('  [WARN] ' + (L 'vpnSetup.installerExitedWithCode' 'Installer exited with code: {exitCode}' @{ exitCode = $proc.ExitCode })) Yellow
             SafeLog 'GP_INSTALL_WARN' "Exit code: $($proc.ExitCode)" 'WARN'
             return $false
         }
     } catch {
-        cn "  [ERROR] Installation error: $_" Red
+        cn ('  [ERROR] ' + (L 'vpnSetup.installationError' 'Installation error: {error}' @{ error = $_ })) Red
         SafeLog 'GP_INSTALL_FAIL' "$_" 'ERROR'
         return $false
     }
@@ -174,23 +220,23 @@ function Install-GlobalProtect {
 # GP CONFIGURE FUNCTION
 # ==============================================================================
 function Configure-GlobalProtect {
-    nl; cn '  GlobalProtect Configuration' Cyan; sep
+    nl; cn ('  ' + (L 'vpnSetup.globalprotectConfiguration' 'GlobalProtect Configuration')) Cyan; sep
 
     # Portal: try config file first, then ask
     $portal = ''
     if ($config -and $config.GPPortal -and -not [string]::IsNullOrWhiteSpace($config.GPPortal)) {
         $portal = $config.GPPortal
-        cn "  Portal from Config.psd1: $portal" DarkGray
-        c  '  Press Enter to use this, or type a new address: ' DarkGray
+        cn ('  ' + (L 'vpnSetup.portalFromConfigPsd' 'Portal from Config.psd1: {portal}' @{ portal = $portal })) DarkGray
+        c  ('  ' + (L 'vpnSetup.pressEnterToUse' 'Press Enter to use this, or type a new address:') + ' ') DarkGray
         $override = Read-Host
         if (-not [string]::IsNullOrWhiteSpace($override)) { $portal = $override.Trim() }
     } else {
-        c '  GlobalProtect portal address (e.g. vpn.company.com): ' DarkGray
+        c ('  ' + (L 'vpnSetup.globalprotectPortalAddressE' 'GlobalProtect portal address (e.g. vpn.company.com):') + ' ') DarkGray
         $portal = (Read-Host).Trim()
     }
 
     if ([string]::IsNullOrWhiteSpace($portal)) {
-        cn '  [ERROR] Portal address is required.' Red
+        cn ('  [ERROR] ' + (L 'vpnSetup.portalAddressIsRequired' 'Portal address is required.')) Red
         SafeLog 'GP_CONFIG' 'No portal provided' 'ERROR'
         return
     }
@@ -203,56 +249,56 @@ function Configure-GlobalProtect {
         if (-not (Test-Path $regPath)) { New-Item $regPath -Force | Out-Null }
         Set-ItemProperty $regPath -Name 'Portal'    -Value $portal -Type String -Force
         Set-ItemProperty $regPath -Name 'Prelogon'  -Value 0       -Type DWord  -Force
-        cn "  [OK] Portal configured: $portal" Green
+        cn ('  [OK] ' + (L 'vpnSetup.portalConfigured' 'Portal configured: {portal}' @{ portal = $portal })) Green
         SafeLog 'GP_REG_OK' "Portal: $portal" 'OK'
     } catch {
-        cn "  [WARN] Registry write failed: $_" Yellow
+        cn ('  [WARN] ' + (L 'vpnSetup.registryWriteFailed' 'Registry write failed: {error}' @{ error = $_ })) Yellow
         SafeLog 'GP_REG_FAIL' "$_" 'WARN'
     }
 
     # Test portal connectivity
-    cn '  Testing portal connectivity on port 443...' Yellow
+    cn ('  ' + (L 'vpnSetup.testingPortalConnectivityOn' 'Testing portal connectivity on port 443...')) Yellow
     try {
         $tcp  = New-Object System.Net.Sockets.TcpClient
         $conn = $tcp.BeginConnect($portal, 443, $null, $null)
         $ok   = $conn.AsyncWaitHandle.WaitOne(5000, $false)
         $tcp.Close()
         if ($ok) {
-            cn "  [OK] $portal`:443 reachable." Green
+            cn ('  [OK] ' + (L 'vpnSetup.portalReachable' '{portal}:443 reachable.' @{ portal = $portal })) Green
             SafeLog 'GP_PORTAL_TEST' "$portal`:443 OK" 'OK'
         } else {
-            cn "  [WARN] $portal`:443 unreachable. Check network/firewall." Yellow
+            cn ('  [WARN] ' + (L 'vpnSetup.portalUnreachable' '{portal}:443 unreachable. Check network/firewall.' @{ portal = $portal })) Yellow
             SafeLog 'GP_PORTAL_TEST' "$portal`:443 unreachable" 'WARN'
         }
     } catch {
-        cn '  [WARN] Connectivity test failed.' Yellow
+        cn ('  [WARN] ' + (L 'vpnSetup.connectivityTestFailed' 'Connectivity test failed.')) Yellow
     }
 
     # Start PanGPS service
-    cn '  Starting PanGPS service...' Yellow
+    cn ('  ' + (L 'vpnSetup.startingPangpsService' 'Starting PanGPS service...')) Yellow
     try {
         $svc = Get-Service 'PanGPS' -EA Stop
         if ($svc.Status -ne 'Running') {
             Start-Service 'PanGPS' -EA Stop
-            cn '  [OK] PanGPS service started.' Green
+            cn ('  [OK] ' + (L 'vpnSetup.pangpsServiceStarted' 'PanGPS service started.')) Green
         } else {
-            cn '  [OK] PanGPS service already running.' Green
+            cn ('  [OK] ' + (L 'vpnSetup.pangpsServiceAlreadyRunning' 'PanGPS service already running.')) Green
         }
         SafeLog 'GP_SERVICE' 'PanGPS running' 'OK'
     } catch {
-        cn '  [WARN] PanGPS service not found -- may need reboot after install.' Yellow
+        cn ('  [WARN] ' + (L 'vpnSetup.pangpsServiceNotFound' 'PanGPS service not found -- may need reboot after install.')) Yellow
         SafeLog 'GP_SERVICE' 'PanGPS not found' 'WARN'
     }
 
     # Launch GP UI
     $gpUI = 'C:\Program Files\Palo Alto Networks\GlobalProtect\PanGP.exe'
     if (Test-Path $gpUI) {
-        cn '  Launching GlobalProtect UI...' Yellow
+        cn ('  ' + (L 'vpnSetup.launchingGlobalprotectUi' 'Launching GlobalProtect UI...')) Yellow
         Start-Process $gpUI -EA SilentlyContinue
-        cn '  [OK] GlobalProtect UI launched.' Green
+        cn ('  [OK] ' + (L 'vpnSetup.globalprotectUiLaunched' 'GlobalProtect UI launched.')) Green
     }
 
-    nl; cn "  [DONE] GlobalProtect configured for portal: $portal" Green
+    nl; cn ('  [DONE] ' + (L 'vpnSetup.globalprotectConfiguredForPortal' 'GlobalProtect configured for portal: {portal}' @{ portal = $portal })) Green
     SafeLog 'GP_COMPLETE' "Portal: $portal" 'OK'
 }
 
@@ -262,25 +308,25 @@ function Configure-GlobalProtect {
 Clear-Host
 nl
 cn '  ================================================================' Cyan
-cn '     VPN SETUP & CONFIGURATION' Cyan
+cn ('     ' + (L 'vpnSetup.vpnSetupConfiguration' 'VPN SETUP & CONFIGURATION')) Cyan
 cn '  ================================================================' Cyan
 nl
 
 $gpInstaller = Find-GPInstaller
-c  '  GlobalProtect installer: ' DarkGray
+c  ('  ' + (L 'vpnSetup.globalprotectInstaller' 'GlobalProtect installer:') + ' ') DarkGray
 if ($gpInstaller) { cn "[FOUND] $gpInstaller" Green }
-else              { cn '[NOT FOUND on USB]' DarkGray }
+else              { cn (L 'vpnSetup.notFoundOnUsb' '[NOT FOUND on USB]') DarkGray }
 nl
 
-cn '  [1]  GlobalProtect (Palo Alto) -- Install + Configure' Green
-cn '  [2]  GlobalProtect -- Configure only (already installed)' Green
-cn '  [3]  Windows Built-in VPN (L2TP / IKEv2 / SSTP)' Cyan
-cn '  [4]  Always-On VPN (Device tunnel)' Cyan
-cn '  [5]  Check VPN status' Yellow
-cn '  [6]  Remove all VPN connections' Red
-cn '  [Q]  Return to main menu' Red
+cn ('  [1]  ' + (L 'vpnSetup.globalprotectPaloAltoInstall' 'GlobalProtect (Palo Alto) -- Install + Configure')) Green
+cn ('  [2]  ' + (L 'vpnSetup.globalprotectConfigureOnlyAlready' 'GlobalProtect -- Configure only (already installed)')) Green
+cn ('  [3]  ' + (L 'vpnSetup.windowsBuiltInVpn' 'Windows Built-in VPN (L2TP / IKEv2 / SSTP)')) Cyan
+cn ('  [4]  ' + (L 'vpnSetup.alwaysOnVpnDevice' 'Always-On VPN (Device tunnel)')) Cyan
+cn ('  [5]  ' + (L 'vpnSetup.checkVpnStatus' 'Check VPN status')) Yellow
+cn ('  [6]  ' + (L 'vpnSetup.removeAllVpnConnections' 'Remove all VPN connections')) Red
+cn ('  [Q]  ' + (L 'vpnSetup.returnToMainMenu' 'Return to main menu')) Red
 nl
-c '  Select option: ' DarkGray
+c ('  ' + (L 'vpnSetup.selectOption' 'Select option:') + ' ') DarkGray
 
 $vpnChoice = (Read-Host).Trim().ToUpper()
 
@@ -290,10 +336,10 @@ switch ($vpnChoice) {
     # 1 -- GLOBALPROTECT INSTALL + CONFIGURE
     # ==========================================================================
     '1' {
-        nl; cn '  [1/2] Installing GlobalProtect...' Yellow
+        nl; cn ('  [1/2] ' + (L 'vpnSetup.section.installingGlobalprotect' 'Installing GlobalProtect...')) Yellow
         $installed = Install-GlobalProtect
         if ($installed) {
-            nl; cn '  [2/2] Configuring GlobalProtect...' Yellow
+            nl; cn ('  [2/2] ' + (L 'vpnSetup.section.configuringGlobalprotect' 'Configuring GlobalProtect...')) Yellow
             Configure-GlobalProtect
         } else {
             SafePause
@@ -311,20 +357,20 @@ switch ($vpnChoice) {
     # 3 -- WINDOWS BUILT-IN VPN
     # ==========================================================================
     '3' {
-        nl; cn '  Windows Built-in VPN Setup' Cyan
+        nl; cn ('  ' + (L 'vpnSetup.windowsBuiltInVpn2' 'Windows Built-in VPN Setup')) Cyan
 
         if ($isWinPE) {
-            cn '  [WARN] VPN profiles cannot be configured in WinPE.' Yellow
+            cn ('  [WARN] ' + (L 'vpnSetup.vpnProfilesCannotBe' 'VPN profiles cannot be configured in WinPE.')) Yellow
             SafePause; return
         }
 
-        c '  Connection name (e.g. Company VPN): ' DarkGray
+        c ('  ' + (L 'vpnSetup.connectionNameEG' 'Connection name (e.g. Company VPN):') + ' ') DarkGray
         $vpnName   = (Read-Host).Trim()
-        c '  VPN server address: ' DarkGray
+        c ('  ' + (L 'vpnSetup.vpnServerAddress' 'VPN server address:') + ' ') DarkGray
         $vpnServer = (Read-Host).Trim()
 
-        cn '  VPN type: [1] IKEv2  [2] L2TP/IPsec  [3] SSTP  [4] PPTP' DarkGray
-        c '  Select type: ' DarkGray
+        cn ('  ' + (L 'vpnSetup.vpnTypeIkevL' 'VPN type: [1] IKEv2  [2] L2TP/IPsec  [3] SSTP  [4] PPTP')) DarkGray
+        c ('  ' + (L 'vpnSetup.selectType' 'Select type:') + ' ') DarkGray
         $vpnType = switch ((Read-Host).Trim()) {
             '1' { 'IKEv2' }
             '2' { 'L2tp'  }
@@ -335,15 +381,15 @@ switch ($vpnChoice) {
 
         $useL2tpPSK = $false; $psk = ''
         if ($vpnType -eq 'L2tp') {
-            c '  Use pre-shared key? (Y/N): ' DarkGray
-            if ((Read-Host).Trim().ToUpper() -eq 'Y') {
-                c '  Pre-shared key: ' DarkGray
+            c ('  ' + (L 'vpnSetup.usePreSharedKey' 'Use pre-shared key? (Y/N):') + ' ') DarkGray
+            if ((Read-Host).Trim() -match '^[YyOo]') {
+                c ('  ' + (L 'vpnSetup.preSharedKey' 'Pre-shared key:') + ' ') DarkGray
                 $psk = (Read-Host).Trim()
                 $useL2tpPSK = $true
             }
         }
 
-        nl; cn "  Creating VPN connection '$vpnName'..." Yellow
+        nl; cn ('  ' + (L 'vpnSetup.creatingVpnConnection' 'Creating VPN connection ''{vpnName}''...' @{ vpnName = $vpnName })) Yellow
         try {
             Get-VpnConnection -Name $vpnName -EA SilentlyContinue | Remove-VpnConnection -Force -EA SilentlyContinue
 
@@ -363,21 +409,21 @@ switch ($vpnChoice) {
             }
 
             Add-VpnConnection @params -EA Stop | Out-Null
-            cn "  [OK] VPN '$vpnName' created." Green
+            cn ('  [OK] ' + (L 'vpnSetup.vpnCreated' 'VPN ''{vpnName}'' created.' @{ vpnName = $vpnName })) Green
             SafeLog 'VPN_CREATED' "$vpnName | $vpnServer | $vpnType" 'OK'
 
-            c '  Add private range split-tunnel routes? (Y/N): ' DarkGray
-            if ((Read-Host).Trim().ToUpper() -eq 'Y') {
+            c ('  ' + (L 'vpnSetup.addPrivateRangeSplit' 'Add private range split-tunnel routes? (Y/N):') + ' ') DarkGray
+            if ((Read-Host).Trim() -match '^[YyOo]') {
                 foreach ($r in @('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')) {
                     try {
                         Add-VpnConnectionRoute -ConnectionName $vpnName -DestinationPrefix $r -EA SilentlyContinue
-                        cn "  [OK] Route added: $r" Green
+                        cn ('  [OK] ' + (L 'vpnSetup.routeAdded' 'Route added: {r}' @{ r = $r })) Green
                     } catch {}
                 }
                 Set-VpnConnection -Name $vpnName -SplitTunneling $true -EA SilentlyContinue
             }
         } catch {
-            cn "  [ERROR] VPN creation failed: $_" Red
+            cn ('  [ERROR] ' + (L 'vpnSetup.vpnCreationFailed' 'VPN creation failed: {error}' @{ error = $_ })) Red
             SafeLog 'VPN_FAIL' "$_" 'ERROR'
         }
     }
@@ -386,20 +432,20 @@ switch ($vpnChoice) {
     # 4 -- ALWAYS-ON VPN (DEVICE TUNNEL)
     # ==========================================================================
     '4' {
-        nl; cn '  Always-On VPN (Device Tunnel)' Cyan
-        cn '  Requires: Windows 10 1709+ Enterprise, domain or AAD joined.' DarkGray
+        nl; cn ('  ' + (L 'vpnSetup.alwaysOnVpnDevice2' 'Always-On VPN (Device Tunnel)')) Cyan
+        cn ('  ' + (L 'vpnSetup.requiresWindowsEnterpriseDomain' 'Requires: Windows 10 1709+ Enterprise, domain or AAD joined.')) DarkGray
 
         if ($isWinPE) {
-            cn '  [ERROR] Cannot configure in WinPE.' Red
+            cn ('  [ERROR] ' + (L 'vpnSetup.cannotConfigureInWinpe' 'Cannot configure in WinPE.')) Red
             SafePause; return
         }
 
-        c '  Device tunnel name (e.g. CorpDeviceTunnel): ' DarkGray
+        c ('  ' + (L 'vpnSetup.deviceTunnelNameE' 'Device tunnel name (e.g. CorpDeviceTunnel):') + ' ') DarkGray
         $vpnName   = (Read-Host).Trim()
-        c '  VPN server address: ' DarkGray
+        c ('  ' + (L 'vpnSetup.vpnServerAddress' 'VPN server address:') + ' ') DarkGray
         $vpnServer = (Read-Host).Trim()
 
-        nl; cn "  Creating Always-On device tunnel '$vpnName'..." Yellow
+        nl; cn ('  ' + (L 'vpnSetup.creatingAlwaysOnDevice' 'Creating Always-On device tunnel ''{vpnName}''...' @{ vpnName = $vpnName })) Yellow
         try {
             Get-VpnConnection -Name $vpnName -AllUserConnection -EA SilentlyContinue |
                 Remove-VpnConnection -Force -AllUserConnection -EA SilentlyContinue
@@ -411,11 +457,11 @@ switch ($vpnChoice) {
 
             Set-VpnConnection -Name $vpnName -DeviceTunnel $true -AllUserConnection $true -EA SilentlyContinue
 
-            cn "  [OK] Device tunnel created: $vpnName" Green
-            cn '  [INFO] Machine certificates must be deployed via Intune/GPO.' Cyan
+            cn ('  [OK] ' + (L 'vpnSetup.deviceTunnelCreated' 'Device tunnel created: {vpnName}' @{ vpnName = $vpnName })) Green
+            cn ('  [INFO] ' + (L 'vpnSetup.machineCertificatesMustBe' 'Machine certificates must be deployed via Intune/GPO.')) Cyan
             SafeLog 'AON_VPN_OK' "$vpnName | $vpnServer" 'OK'
         } catch {
-            cn "  [ERROR] Always-On VPN failed: $_" Red
+            cn ('  [ERROR] ' + (L 'vpnSetup.alwaysOnVpnFailed' 'Always-On VPN failed: {error}' @{ error = $_ })) Red
             SafeLog 'AON_VPN_FAIL' "$_" 'ERROR'
         }
     }
@@ -424,10 +470,10 @@ switch ($vpnChoice) {
     # 5 -- VPN STATUS
     # ==========================================================================
     '5' {
-        nl; cn '  VPN Status Check' Cyan; sep
+        nl; cn ('  ' + (L 'vpnSetup.vpnStatusCheck' 'VPN Status Check')) Cyan; sep
 
         # Windows VPN connections
-        nl; cn '  Windows VPN connections:' Yellow
+        nl; cn ('  ' + (L 'vpnSetup.windowsVpnConnections' 'Windows VPN connections:')) Yellow
         try {
             $vpns = Get-VpnConnection -EA Stop
             if ($vpns) {
@@ -439,17 +485,17 @@ switch ($vpnChoice) {
                     SafeLog 'VPN_STATUS' "$($v.Name) | $($v.ConnectionStatus)" 'INFO'
                 }
             } else {
-                cn '  No Windows VPN connections configured.' DarkGray
+                cn ('  ' + (L 'vpnSetup.noWindowsVpnConnections' 'No Windows VPN connections configured.')) DarkGray
             }
         } catch {
-            cn '  Get-VpnConnection unavailable (WinPE or missing module).' DarkGray
+            cn ('  ' + (L 'vpnSetup.getVpnconnectionUnavailableWinpe' 'Get-VpnConnection unavailable (WinPE or missing module).')) DarkGray
         }
 
         # All-user connections
         try {
             $vpnsAll = Get-VpnConnection -AllUserConnection -EA SilentlyContinue
             if ($vpnsAll) {
-                nl; cn '  All-user (device tunnel) connections:' Yellow
+                nl; cn ('  ' + (L 'vpnSetup.allUserDeviceTunnel' 'All-user (device tunnel) connections:')) Yellow
                 foreach ($v in $vpnsAll) {
                     c ('  ' + $v.Name.PadRight(30)) Cyan; cn $v.ConnectionStatus White
                 }
@@ -457,18 +503,18 @@ switch ($vpnChoice) {
         } catch {}
 
         # GlobalProtect service
-        nl; cn '  GlobalProtect service:' Yellow
+        nl; cn ('  ' + (L 'vpnSetup.globalprotectService' 'GlobalProtect service:')) Yellow
         try {
             $gp = Get-Service 'PanGPS' -EA Stop
             $sc = if ($gp.Status -eq 'Running') { 'Green' } else { 'Red' }
-            c '  PanGPS: ' DarkGray; cn $gp.Status $sc
+            c ('  ' + (L 'vpnSetup.pangps' 'PanGPS:') + ' ') DarkGray; cn $gp.Status $sc
             SafeLog 'GP_STATUS' "PanGPS: $($gp.Status)" $(if($gp.Status -eq 'Running'){'OK'}else{'WARN'})
         } catch {
-            cn '  GlobalProtect not installed.' DarkGray
+            cn ('  ' + (L 'vpnSetup.globalprotectNotInstalled' 'GlobalProtect not installed.')) DarkGray
         }
 
         # Active VPN-port connections
-        nl; cn '  Active connections on VPN ports (443/500/4500/1701):' Yellow
+        nl; cn ('  ' + (L 'vpnSetup.activeConnectionsOnVpn' 'Active connections on VPN ports (443/500/4500/1701):')) Yellow
         try {
             $vpnConns = Get-NetTCPConnection -State Established -EA Stop |
                         Where-Object { $_.RemotePort -in @(443, 1194, 500, 4500, 1701, 1723) }
@@ -477,7 +523,7 @@ switch ($vpnChoice) {
                     cn "  $($c2.RemoteAddress):$($c2.RemotePort)" Cyan
                 }
             } else {
-                cn '  No active VPN-related connections.' DarkGray
+                cn ('  ' + (L 'vpnSetup.noActiveVpnRelated' 'No active VPN-related connections.')) DarkGray
             }
         } catch {}
     }
@@ -486,25 +532,25 @@ switch ($vpnChoice) {
     # 6 -- REMOVE ALL VPN CONNECTIONS
     # ==========================================================================
     '6' {
-        nl; cn '  [WARN] This will remove ALL VPN connections!' Red
-        c '  Type YES to confirm: ' Yellow
-        if ((Read-Host).Trim() -eq 'YES') {
+        nl; cn ('  [WARN] ' + (L 'vpnSetup.thisWillRemoveAll' 'This will remove ALL VPN connections!')) Red
+        c ('  ' + (L 'vpnSetup.typeYesToConfirm' 'Type YES to confirm:') + ' ') Yellow
+        if ((Read-Host).Trim().ToUpper() -in @('YES', 'OUI')) {
             try {
                 Get-VpnConnection -EA SilentlyContinue | ForEach-Object {
                     Remove-VpnConnection -Name $_.Name -Force -EA SilentlyContinue
-                    cn "  Removed: $($_.Name)" Yellow
+                    cn ('  ' + (L 'vpnSetup.removed' 'Removed: {name}' @{ name = $_.Name })) Yellow
                     SafeLog 'VPN_REMOVED' $_.Name 'INFO'
                 }
                 Get-VpnConnection -AllUserConnection -EA SilentlyContinue | ForEach-Object {
                     Remove-VpnConnection -Name $_.Name -Force -AllUserConnection -EA SilentlyContinue
-                    cn "  Removed (all-user): $($_.Name)" Yellow
+                    cn ('  ' + (L 'vpnSetup.removedAllUser' 'Removed (all-user): {name}' @{ name = $_.Name })) Yellow
                 }
-                cn '  [OK] All VPN connections removed.' Green
+                cn ('  [OK] ' + (L 'vpnSetup.allVpnConnectionsRemoved' 'All VPN connections removed.')) Green
             } catch {
                 cn "  [ERROR] $_" Red
             }
         } else {
-            cn '  Cancelled.' DarkGray
+            cn ('  ' + (L 'vpnSetup.cancelled' 'Cancelled.')) DarkGray
         }
     }
 
@@ -514,12 +560,12 @@ switch ($vpnChoice) {
     }
 
     default {
-        cn '  [!] Invalid option.' Red
+        cn ('  [!] ' + (L 'vpnSetup.invalidOption' 'Invalid option.')) Red
     }
 }
 
 nl; cn '  ================================================================' Green
-cn '     VPN SETUP COMPLETE' Green
+cn ('     ' + (L 'vpnSetup.vpnSetupComplete' 'VPN SETUP COMPLETE')) Green
 cn '  ================================================================' Green
 
 try { Close-Log -Result 'COMPLETED' } catch {}

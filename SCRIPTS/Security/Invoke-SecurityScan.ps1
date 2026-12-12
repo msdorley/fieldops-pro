@@ -40,6 +40,69 @@ $UtilsPath = Join-Path $CorePath 'Utils.psm1'
 if (Test-Path $UtilsPath) { Import-Module $UtilsPath -Force -DisableNameChecking }
 
 # ============================================================
+# CONSOLE LANGUAGE (7.2c)
+# ============================================================
+# Console text comes from CONFIG\lang through L. Check names, values and
+# findings stay English on purpose: they feed the HTML report, the JSON
+# sidecar and the compliance evaluators, which match on their wording.
+# Run from the launcher, the locale module is already loaded with the
+# operator's language; re-importing it with -Force would detect the language
+# again, so a loaded module is used as it stands.
+$script:SsLocaleReady = $false
+try {
+    # Invoke-FieldOps runs this engine headless and reads its console output
+    # (Grade:, Pass: | Warn: ...). It pins that run to English through
+    # FIELDOPS_CONSOLE_LANGUAGE, which wins over every other source.
+    $consoleLang = if ($env:FIELDOPS_CONSOLE_LANGUAGE) { [string]$env:FIELDOPS_CONSOLE_LANGUAGE } else { '' }
+    if ((Get-Module -Name 'FieldOps-Locale') -and $consoleLang -eq '') {
+        $script:SsLocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $CorePath 'FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $null = Initialize-Locale -Language $consoleLang -ConfigDir (Join-Path $ProjectRoot 'CONFIG')
+            $script:SsLocaleReady = $true
+        }
+    }
+} catch {
+    Write-Host "  [WARN] Locale module unavailable, using English: $_" -ForegroundColor Yellow
+}
+# French needs UTF-8 output when this runs on its own rather than from the
+# launcher, which sets the same thing.
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default. {name} tokens are substituted
+    # here, literally, rather than by Get-LocaleString: its -replace treats a
+    # '$' in a value (a path, an error message) as a regex group reference.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:SsLocaleReady) -and $script:SsLocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
+
+function Get-SeverityLabel {
+    # 'Critical', 'Warning' and 'Info' are identifiers in findings, the report
+    # and the remediation script. This is only how the menu displays them.
+    param([string]$Severity)
+    switch ($Severity) {
+        'Critical' { return (L 'securityScan.severity.critical' 'CRITICAL') }
+        'Warning'  { return (L 'securityScan.severity.warning' 'WARNING') }
+        'Info'     { return (L 'securityScan.severity.info' 'INFO') }
+        default    { return $Severity.ToUpper() }
+    }
+}
+
+# ============================================================
 # RESULTS ENGINE
 # ============================================================
 $script:Results    = [System.Collections.ArrayList]::new()
@@ -84,16 +147,16 @@ $DateHuman = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
 
 Write-Host ''
 Write-Host '============================================================' -ForegroundColor Magenta
-Write-Host '  FieldOps Pro - Enterprise Security Posture Engine' -ForegroundColor Magenta
-Write-Host "  Host: $Hostname | $DateHuman" -ForegroundColor Gray
-if (-not $script:IsAdmin) { Write-Host '  WARNING: Not running as Administrator. Some checks limited.' -ForegroundColor Yellow }
+Write-Host ('  ' + (L 'securityScan.banner.title' 'FieldOps Pro - Enterprise Security Posture Engine')) -ForegroundColor Magenta
+Write-Host ('  ' + (L 'securityScan.banner.host' 'Host: {host} | {date}' @{ host = $Hostname; date = $DateHuman })) -ForegroundColor Gray
+if (-not $script:IsAdmin) { Write-Host ('  ' + (L 'securityScan.banner.notAdmin' 'WARNING: Not running as Administrator. Some checks limited.')) -ForegroundColor Yellow }
 Write-Host '============================================================' -ForegroundColor Magenta
 Write-Host ''
 
 # ============================================================
 # [1/15] FIRMWARE & SYSTEM INTEGRITY
 # ============================================================
-Write-Host '[1/15] Firmware & System Integrity' -ForegroundColor White
+Write-Host ('[1/15] ' + (L 'securityScan.section.firmware' 'Firmware & System Integrity')) -ForegroundColor White
 
 # Secure Boot
 try {
@@ -174,7 +237,7 @@ Save-SectionScore -Section 'Firmware' -Category 'Firmware'
 # [2/15] WINDOWS DEFENDER DEEP AUDIT
 # ============================================================
 Write-Host ''
-Write-Host '[2/15] Windows Defender Deep Audit' -ForegroundColor White
+Write-Host ('[2/15] ' + (L 'securityScan.section.defender' 'Windows Defender Deep Audit')) -ForegroundColor White
 
 try {
     $mpStatus = Get-MpComputerStatus -ErrorAction Stop
@@ -268,7 +331,7 @@ Save-SectionScore -Section 'Defender' -Category 'Defender'
 # [3/15] ASR RULES (Attack Surface Reduction)
 # ============================================================
 Write-Host ''
-Write-Host '[3/15] Attack Surface Reduction Rules' -ForegroundColor White
+Write-Host ('[3/15] ' + (L 'securityScan.section.asr' 'Attack Surface Reduction Rules')) -ForegroundColor White
 
 $asrRuleNames = @{
     '56a863a9-875e-4185-98a7-b882c64b5ce5' = 'Block abuse of exploited vulnerable signed drivers'
@@ -329,7 +392,7 @@ Save-SectionScore -Section 'ASR' -Category 'ASR'
 # [4/15] IDENTITY & ACCESS CONTROL
 # ============================================================
 Write-Host ''
-Write-Host '[4/15] Identity & Access Control' -ForegroundColor White
+Write-Host ('[4/15] ' + (L 'securityScan.section.identity' 'Identity & Access Control')) -ForegroundColor White
 
 # Local administrators
 try {
@@ -415,7 +478,7 @@ Save-SectionScore -Section 'Identity' -Category 'Identity'
 # [5/15] PRIVILEGE ESCALATION VECTORS
 # ============================================================
 Write-Host ''
-Write-Host '[5/15] Privilege Escalation Vectors' -ForegroundColor White
+Write-Host ('[5/15] ' + (L 'securityScan.section.privilege' 'Privilege Escalation Vectors')) -ForegroundColor White
 
 # UAC Level
 try {
@@ -474,7 +537,7 @@ Save-SectionScore -Section 'PrivEsc' -Category 'PrivEsc'
 # [6/15] PERSISTENCE MECHANISMS
 # ============================================================
 Write-Host ''
-Write-Host '[6/15] Persistence Mechanism Audit' -ForegroundColor White
+Write-Host ('[6/15] ' + (L 'securityScan.section.persistence' 'Persistence Mechanism Audit')) -ForegroundColor White
 
 # Scheduled Tasks (non-Microsoft)
 $script:SuspiciousTasks = [System.Collections.ArrayList]::new()
@@ -560,7 +623,7 @@ Save-SectionScore -Section 'Persistence' -Category 'Persistence'
 # [7/15] ATTACK SURFACE
 # ============================================================
 Write-Host ''
-Write-Host '[7/15] Attack Surface Analysis' -ForegroundColor White
+Write-Host ('[7/15] ' + (L 'securityScan.section.attackSurface' 'Attack Surface Analysis')) -ForegroundColor White
 
 # SMBv1
 try {
@@ -626,7 +689,7 @@ Save-SectionScore -Section 'Surface' -Category 'Surface'
 # [8/15] ENCRYPTION
 # ============================================================
 Write-Host ''
-Write-Host '[8/15] Encryption Status' -ForegroundColor White
+Write-Host ('[8/15] ' + (L 'securityScan.section.encryption' 'Encryption Status')) -ForegroundColor White
 try {
     $null = Get-Command Get-BitLockerVolume -ErrorAction Stop
     $blVols = @(Get-BitLockerVolume -ErrorAction Stop)
@@ -659,7 +722,7 @@ Save-SectionScore -Section 'Encryption' -Category 'Encryption'
 # [9/15] PATCH COMPLIANCE
 # ============================================================
 Write-Host ''
-Write-Host '[9/15] Patch Compliance' -ForegroundColor White
+Write-Host ('[9/15] ' + (L 'securityScan.section.patches' 'Patch Compliance')) -ForegroundColor White
 
 # OS Build / Version
 try {
@@ -707,7 +770,7 @@ Save-SectionScore -Section 'Patching' -Category 'Patching'
 # [10/15] NETWORK SECURITY
 # ============================================================
 Write-Host ''
-Write-Host '[10/15] Network Security' -ForegroundColor White
+Write-Host ('[10/15] ' + (L 'securityScan.section.network' 'Network Security')) -ForegroundColor White
 
 # Firewall
 try {
@@ -747,7 +810,7 @@ Save-SectionScore -Section 'NetSec' -Category 'NetSec'
 # [11/15] BROWSER SECURITY
 # ============================================================
 Write-Host ''
-Write-Host '[11/15] Browser Security' -ForegroundColor White
+Write-Host ('[11/15] ' + (L 'securityScan.section.browser' 'Browser Security')) -ForegroundColor White
 
 # Edge SmartScreen
 try {
@@ -780,7 +843,7 @@ Save-SectionScore -Section 'Browser' -Category 'Browser'
 # [12/15] POWERSHELL SECURITY
 # ============================================================
 Write-Host ''
-Write-Host '[12/15] PowerShell Security' -ForegroundColor White
+Write-Host ('[12/15] ' + (L 'securityScan.section.powershell' 'PowerShell Security')) -ForegroundColor White
 
 # Script Block Logging
 try {
@@ -829,7 +892,7 @@ Save-SectionScore -Section 'PSSecurity' -Category 'PSSecurity'
 # [13/15] THREAT INDICATORS
 # ============================================================
 Write-Host ''
-Write-Host '[13/15] Threat Indicators' -ForegroundColor White
+Write-Host ('[13/15] ' + (L 'securityScan.section.threats' 'Threat Indicators')) -ForegroundColor White
 
 # Suspicious processes
 $suspProcs = [System.Collections.ArrayList]::new()
@@ -880,7 +943,7 @@ Save-SectionScore -Section 'Threats' -Category 'Threats'
 # [14/15] WINDOWS SECURITY FEATURES
 # ============================================================
 Write-Host ''
-Write-Host '[14/15] Windows Security Features' -ForegroundColor White
+Write-Host ('[14/15] ' + (L 'securityScan.section.features' 'Windows Security Features')) -ForegroundColor White
 
 # Windows Hello
 try {
@@ -915,7 +978,7 @@ Save-SectionScore -Section 'WinSec' -Category 'WinSec'
 # [15/15] SECURITY RISK SCORE
 # ============================================================
 Write-Host ''
-Write-Host '[15/15] Computing Security Risk Score...' -ForegroundColor White
+Write-Host ('[15/15] ' + (L 'securityScan.section.riskScore' 'Computing Security Risk Score...')) -ForegroundColor White
 
 $script:Stopwatch.Stop()
 $ElapsedSec = [math]::Round($script:Stopwatch.Elapsed.TotalSeconds, 1)
@@ -939,12 +1002,19 @@ $riskColor = switch ($riskLevel) {'CRITICAL'{'#f44336'}'HIGH'{'#ff5722'}'MEDIUM'
 
 Write-Host ''
 Write-Host '============================================================' -ForegroundColor Magenta
-Write-Host "  SECURITY POSTURE ASSESSMENT COMPLETE" -ForegroundColor Magenta
-Write-Host "  Grade: $grade ($scorePct%) | Risk: $riskLevel" -ForegroundColor $(if($scorePct -ge 80){'Green'}elseif($scorePct -ge 60){'Yellow'}else{'Red'})
-Write-Host "  $($script:CheckCount) checks in $ElapsedSec sec" -ForegroundColor Gray
-Write-Host "  $($script:CheckCount) checks: $passCount confirmed, $undetCount could not be determined, $($warnCount + $failCount) need attention, $infoCount informational" -ForegroundColor Gray
-Write-Host "  Pass: $passCount | Warn: $warnCount | Fail: $failCount | Undetermined: $undetCount | Info: $infoCount" -ForegroundColor Gray
-Write-Host "  Critical findings: $critCount" -ForegroundColor $(if($critCount -eq 0){'Green'}else{'Red'})
+Write-Host ('  ' + (L 'securityScan.summary.complete' 'SECURITY POSTURE ASSESSMENT COMPLETE')) -ForegroundColor Magenta
+$riskLabel = switch ($riskLevel) {
+    'CRITICAL' { L 'securityScan.risk.critical' 'CRITICAL' }
+    'HIGH'     { L 'securityScan.risk.high' 'HIGH' }
+    'MEDIUM'   { L 'securityScan.risk.medium' 'MEDIUM' }
+    'LOW'      { L 'securityScan.risk.low' 'LOW' }
+    default    { L 'securityScan.risk.minimal' 'MINIMAL' }
+}
+Write-Host ('  ' + (L 'securityScan.summary.grade' 'Grade: {grade} ({pct}%) | Risk: {risk}' @{ grade = $grade; pct = $scorePct; risk = $riskLabel })) -ForegroundColor $(if($scorePct -ge 80){'Green'}elseif($scorePct -ge 60){'Yellow'}else{'Red'})
+Write-Host ('  ' + (L 'securityScan.summary.elapsed' '{count} checks in {sec} sec' @{ count = $script:CheckCount; sec = $ElapsedSec })) -ForegroundColor Gray
+Write-Host ('  ' + (L 'securityScan.summary.breakdown' '{count} checks: {pass} confirmed, {undet} could not be determined, {attention} need attention, {info} informational' @{ count = $script:CheckCount; pass = $passCount; undet = $undetCount; attention = ($warnCount + $failCount); info = $infoCount })) -ForegroundColor Gray
+Write-Host ('  ' + (L 'securityScan.summary.counts' 'Pass: {pass} | Warn: {warn} | Fail: {fail} | Undetermined: {undet} | Info: {info}' @{ pass = $passCount; warn = $warnCount; fail = $failCount; undet = $undetCount; info = $infoCount })) -ForegroundColor Gray
+Write-Host ('  ' + (L 'securityScan.summary.critical' 'Critical findings: {count}' @{ count = $critCount })) -ForegroundColor $(if($critCount -eq 0){'Green'}else{'Red'})
 Write-Host '============================================================' -ForegroundColor Magenta
 
 # Executive Summary
@@ -962,8 +1032,8 @@ $actionableFindings = @($script:Findings | Where-Object {$_.FixCommands -and $_.
 if ($actionableFindings.Count -gt 0) {
     Write-Host ''
     Write-Host '============================================================' -ForegroundColor Yellow
-    Write-Host '  SECURITY HARDENING MENU' -ForegroundColor Yellow
-    Write-Host "  $($actionableFindings.Count) finding(s) | Critical first, quick wins first" -ForegroundColor Gray
+    Write-Host ('  ' + (L 'securityScan.menu.title' 'SECURITY HARDENING MENU')) -ForegroundColor Yellow
+    Write-Host ('  ' + (L 'securityScan.menu.count' '{count} finding(s) | Critical first, quick wins first' @{ count = $actionableFindings.Count })) -ForegroundColor Gray
     Write-Host '============================================================' -ForegroundColor Yellow
     Write-Host ''
 
@@ -971,20 +1041,22 @@ if ($actionableFindings.Count -gt 0) {
     foreach ($af in $actionableFindings) {
         $fixIndex++
         $sevColor = switch ($af.Severity) {'Critical'{'Red'}'Warning'{'Yellow'}default{'Cyan'}}
-        $tags = "$(if($af.FixMinutes -le 2){' [QUICK]'}else{''})$(if($af.CIS){" [$($af.CIS)]"})"
-        Write-Host "  [$fixIndex] $($af.Severity.ToUpper()): $($af.Title)$tags" -ForegroundColor $sevColor
+        $tags = "$(if($af.FixMinutes -le 2){' [' + (L 'securityScan.menu.quick' 'QUICK') + ']'}else{''})$(if($af.CIS){" [$($af.CIS)]"})"
+        Write-Host "  [$fixIndex] $(Get-SeverityLabel $af.Severity): $($af.Title)$tags" -ForegroundColor $sevColor
         Write-Host "      $($af.Detail)" -ForegroundColor Gray
         $ci = 0; foreach ($fc in $af.FixCommands) { $ci++; Write-Host "      ${fixIndex}.${ci} - $($fc.Desc)" -ForegroundColor DarkCyan }
         Write-Host ''
     }
-    Write-Host '  fix# (e.g. 1.2) | ALL (hardening script) | SKIP' -ForegroundColor Gray; Write-Host ''
+    Write-Host ('  ' + (L 'securityScan.menu.help' 'fix# (e.g. 1.2) | ALL (hardening script) | SKIP')) -ForegroundColor Gray; Write-Host ''
 
     $keepAsking = $true
     while ($keepAsking) {
-        $choice = Read-Host '  Enter choice'
+        $choice = Read-Host ('  ' + (L 'securityScan.menu.prompt' 'Enter choice'))
         $ct = $choice.Trim().ToUpper()
-        if ($ct -eq 'SKIP' -or $ct -eq '') { $keepAsking = $false }
-        elseif ($ct -eq 'ALL') {
+        # TOUT and PASSER are what the French help line offers; both words work in
+        # either language.
+        if ($ct -eq 'SKIP' -or $ct -eq 'PASSER' -or $ct -eq '') { $keepAsking = $false }
+        elseif ($ct -eq 'ALL' -or $ct -eq 'TOUT') {
             $rp = Join-Path $ReportsPath "SecurityHarden_${Hostname}_${Timestamp}.ps1"
             $lns = [System.Collections.ArrayList]::new()
             $null = $lns.Add("# FieldOps Pro - Security Hardening Script | $DateHuman | $Hostname")
@@ -994,26 +1066,26 @@ if ($actionableFindings.Count -gt 0) {
                 $null = $lns.Add("# === [$fi] $($af.Severity.ToUpper()): $($af.Title) $(if($af.CIS){"[$($af.CIS)]"}) ===")
                 foreach ($fc in $af.FixCommands) { $null = $lns.Add("`n# $($fc.Desc)"); $null = $lns.Add($fc.Cmd) }; $null = $lns.Add("") }
             ($lns -join "`r`n") | Out-File -FilePath $rp -Encoding UTF8 -Force
-            Write-Host "  Hardening script: $rp" -ForegroundColor Green; $keepAsking = $false
+            Write-Host ('  ' + (L 'securityScan.menu.saved' 'Hardening script: {path}' @{ path = $rp })) -ForegroundColor Green; $keepAsking = $false
         }
         elseif ($ct -match '^(\d+)\.(\d+)$') {
             $fN=[int]$Matches[1]; $cN=[int]$Matches[2]
             if ($fN -ge 1 -and $fN -le $actionableFindings.Count) {
                 $tf=$actionableFindings[$fN-1]
                 if ($cN -ge 1 -and $cN -le $tf.FixCommands.Count) {
-                    $tc=$tf.FixCommands[$cN-1]; Write-Host "  Running: $($tc.Desc)" -ForegroundColor Yellow
-                    $cf=Read-Host '  Execute? (Y/N)'
-                    if($cf.Trim().ToUpper() -eq 'Y'){try{Invoke-Expression $tc.Cmd;Write-Host '  Done.' -ForegroundColor Green}catch{Write-Host "  Error: $($_.Exception.Message)" -ForegroundColor Red}}; Write-Host ''
-                } else {Write-Host '  Invalid cmd#' -ForegroundColor Red}
-            } else {Write-Host '  Invalid fix#' -ForegroundColor Red}
-        } else {Write-Host '  Use: 1.2, ALL, or SKIP' -ForegroundColor Red}
+                    $tc=$tf.FixCommands[$cN-1]; Write-Host ('  ' + (L 'securityScan.menu.running' 'Running: {desc}' @{ desc = $tc.Desc })) -ForegroundColor Yellow
+                    $cf=Read-Host ('  ' + (L 'securityScan.menu.confirm' 'Execute? (Y/N)'))
+                    if($cf.Trim() -match '^[YyOo]'){try{Invoke-Expression $tc.Cmd;Write-Host ('  ' + (L 'securityScan.menu.done' 'Done.')) -ForegroundColor Green}catch{Write-Host ('  ' + (L 'securityScan.menu.error' 'Error: {message}' @{ message = $_.Exception.Message })) -ForegroundColor Red}}; Write-Host ''
+                } else {Write-Host ('  ' + (L 'securityScan.menu.invalidCmd' 'Invalid cmd#')) -ForegroundColor Red}
+            } else {Write-Host ('  ' + (L 'securityScan.menu.invalidFix' 'Invalid fix#')) -ForegroundColor Red}
+        } else {Write-Host ('  ' + (L 'securityScan.menu.usage' 'Use: 1.2, ALL, or SKIP')) -ForegroundColor Red}
     }
 }
 
 # ============================================================
 # HTML REPORT
 # ============================================================
-Write-Host ''; Write-Host 'Generating HTML report...' -ForegroundColor Gray
+Write-Host ''; Write-Host (L 'securityScan.report.generating' 'Generating HTML report...') -ForegroundColor Gray
 $ReportFile = Join-Path $ReportsPath "SecurityScan_${Hostname}_${Timestamp}.html"
 
 # Section score bars
@@ -1103,8 +1175,8 @@ try {
     $reportData | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $jsonFile -Encoding UTF8 -Force
     Write-Host "  JSON  : $jsonFile" -ForegroundColor DarkGray
 } catch {
-    Write-Host "  [WARN] JSON sidecar failed: $($_.Exception.Message)" -ForegroundColor Yellow
+    Write-Host ('  [WARN] ' + (L 'securityScan.report.jsonFailed' 'JSON sidecar failed: {message}' @{ message = $_.Exception.Message })) -ForegroundColor Yellow
 }
-Write-Host "  Report: $ReportFile" -ForegroundColor Green
+Write-Host ('  ' + (L 'securityScan.report.path' 'Report: {path}' @{ path = $ReportFile })) -ForegroundColor Green
 Write-Host "  Start-Process `"$ReportFile`"" -ForegroundColor Yellow
 Write-Host ''

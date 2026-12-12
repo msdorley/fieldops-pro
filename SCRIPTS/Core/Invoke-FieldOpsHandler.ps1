@@ -44,6 +44,45 @@ $logsDir    = Join-Path $usbRoot 'LOGS'
 $playbooksDir = Join-Path $usbRoot 'PLAYBOOKS'
 $docsDir    = Join-Path $usbRoot 'DOCS'
 $logFile    = Join-Path $logsDir 'protocol-handler.log'
+# ==============================================================
+# CONSOLE LANGUAGE (Phase 7, Stream 7.2-D1)
+# ==============================================================
+# Console text comes from CONFIG\lang through FieldOps-Locale, with the
+# English text as each call's default: a missing or unreadable bundle prints
+# exactly what this script printed before. An already-loaded module (the
+# launcher's) is used as it stands rather than re-imported and re-detected.
+$script:LocaleReady = $false
+try {
+    if (Get-Module -Name 'FieldOps-Locale') {
+        $script:LocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $scriptDir 'FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $null = Initialize-Locale -ConfigDir (Join-Path $usbRoot 'CONFIG')
+            $script:LocaleReady = $true
+        }
+    }
+} catch { }
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default; {name} tokens replaced literally.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:LocaleReady) -and $script:LocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
+
 
 if (-not (Test-Path $logsDir)) {
     try { $null = New-Item -ItemType Directory -Path $logsDir -Force } catch { }
@@ -68,7 +107,7 @@ function Write-Log {
 
 Write-Host ''
 Write-Host '  ======================================================================' -ForegroundColor Cyan
-Write-Host '  FIELDOPS PRO -- PROTOCOL HANDLER' -ForegroundColor Cyan
+Write-Host ('  FIELDOPS PRO -- ' + (L 'protocol.handlerTitle' 'PROTOCOL HANDLER')) -ForegroundColor Cyan
 Write-Host '  ======================================================================' -ForegroundColor Cyan
 Write-Host ''
 Write-Log 'INFO' "Received URL: $Url"
@@ -80,7 +119,7 @@ Write-Log 'INFO' "Received URL: $Url"
 if ($Url -notmatch '^fieldops://') {
     Write-Log 'ERROR' "URL does not start with fieldops://"
     Write-Host ''
-    Write-Host '  Press any key to close...' -ForegroundColor DarkGray
+    Write-Host ('  ' + (L 'protocol.pressAnyKey' 'Press any key to close...')) -ForegroundColor DarkGray
     $null = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
     exit 1
 }
@@ -184,13 +223,13 @@ switch ($verb) {
 
         Write-Log 'OK' "Launching: $resolvedPath $($argsList -join ' ')"
         Write-Host ''
-        Write-Host "  Script: $($found.Name)" -ForegroundColor Green
-        Write-Host "  Folder: $(Split-Path -Parent $resolvedPath)" -ForegroundColor DarkGray
+        Write-Host ("  {0,-7}: {1}" -f (L 'protocol.scriptLabel' 'Script'), $found.Name) -ForegroundColor Green
+        Write-Host ("  {0,-7}: {1}" -f (L 'protocol.folderLabel' 'Folder'), (Split-Path -Parent $resolvedPath)) -ForegroundColor DarkGray
         if ($argsList.Count -gt 0) {
-            Write-Host "  Args  : $($argsList -join ' ')" -ForegroundColor DarkGray
+            Write-Host ("  {0,-7}: {1}" -f (L 'protocol.argsLabel' 'Args'), ($argsList -join ' ')) -ForegroundColor DarkGray
         }
         Write-Host ''
-        Write-Host '  Opening in new PowerShell window...' -ForegroundColor Cyan
+        Write-Host ('  ' + (L 'protocol.openingWindow' 'Opening in new PowerShell window...')) -ForegroundColor Cyan
         Write-Host ''
 
         # Launch in a new PowerShell window so user can see output
@@ -281,19 +320,19 @@ switch ($verb) {
     default {
         Write-Log 'ERROR' "Unknown verb: '$verb'"
         Write-Host ''
-        Write-Host '  Valid verbs:' -ForegroundColor Yellow
-        Write-Host '    run      - launch a script from SCRIPTS\'
-        Write-Host '    doc      - open a doc from DOCS\'
-        Write-Host '    open     - open a file/folder under USB root'
-        Write-Host '    playbook - run a playbook from PLAYBOOKS\'
+        Write-Host ('  ' + (L 'protocol.validVerbs' 'Valid verbs:')) -ForegroundColor Yellow
+        Write-Host ('    run      - ' + (L 'protocol.verbRun' 'launch a script from {dir}' @{ dir = 'SCRIPTS\' }))
+        Write-Host ('    doc      - ' + (L 'protocol.verbDoc' 'open a doc from {dir}' @{ dir = 'DOCS\' }))
+        Write-Host ('    open     - ' + (L 'protocol.verbOpen' 'open a file/folder under USB root'))
+        Write-Host ('    playbook - ' + (L 'protocol.verbPlaybook' 'run a playbook from {dir}' @{ dir = 'PLAYBOOKS\' }))
     }
 }
 
 # Error path -- keep window open so user can read
 Write-Host ''
-Write-Host '  Operation failed. See log for details:' -ForegroundColor Red
+Write-Host ('  ' + (L 'protocol.opFailed' 'Operation failed. See log for details:')) -ForegroundColor Red
 Write-Host "  $logFile" -ForegroundColor DarkGray
 Write-Host ''
-Write-Host '  Press any key to close...' -ForegroundColor DarkGray
+Write-Host ('  ' + (L 'protocol.pressAnyKey' 'Press any key to close...')) -ForegroundColor DarkGray
 $null = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
 exit 1

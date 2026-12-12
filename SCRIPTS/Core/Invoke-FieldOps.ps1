@@ -169,6 +169,10 @@ function Run-Engine {
         $psi.RedirectStandardError  = $true
         $psi.UseShellExecute = $false
         $psi.CreateNoWindow  = $true
+        # The grade and counts below are read from the engine's console text,
+        # which follows the operator's language since 7.2c. Pin this run to
+        # English so 'Grade:' and 'Pass: | Warn:' are there to be read.
+        $psi.EnvironmentVariables['FIELDOPS_CONSOLE_LANGUAGE'] = 'en'
 
         $proc = [System.Diagnostics.Process]::Start($psi)
 

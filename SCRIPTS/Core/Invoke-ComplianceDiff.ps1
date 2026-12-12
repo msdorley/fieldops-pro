@@ -33,6 +33,9 @@
     Ticket reference attached to this diff report.
 .PARAMETER OpenReport
     Open the HTML report after generation.
+.PARAMETER Language
+    Console language ('en' or 'fr'). Empty inherits the language the launcher
+    already chose, or detects it the way the launcher does when run alone.
 .EXAMPLE
     .\Invoke-ComplianceDiff.ps1                          # Auto mode
     .\Invoke-ComplianceDiff.ps1 -Mode Before             # Force Before snapshot
@@ -52,7 +55,8 @@ param(
     [string]$IncidentId   = '',
     [switch]$OpenReport,
     [string]$Action       = '',           # v1.2: script to execute between Before/After in QuickDiff
-    [int]$KeepSnapshots   = 10            # v1.2: Cleanup keeps this many recent snapshots per host
+    [int]$KeepSnapshots   = 10,           # v1.2: Cleanup keeps this many recent snapshots per host
+    [string]$Language     = ''            # 7.2: 'en' or 'fr'; empty inherits the launcher's choice
 )
 
 $ErrorActionPreference = 'Continue'
@@ -70,6 +74,73 @@ $reportsDir   = Join-Path $usbRoot 'REPORTS'
 $snapshotDir  = Join-Path $reportsDir 'Snapshots'
 $configDir    = Join-Path $usbRoot 'CONFIG'
 $logsDir      = Join-Path $usbRoot 'LOGS'
+
+# ==============================================================
+# CONSOLE LANGUAGE (Phase 7, Stream 7.2-D1)
+# ==============================================================
+# Every line a technician reads comes from CONFIG\lang\<locale>.json through
+# FieldOps-Locale. The English text travels with each call as the default, so
+# a missing or unreadable bundle -- or a test that extracts these functions
+# without running this block -- prints exactly what this tool printed before.
+#
+# Launched from the menu, the launcher has already loaded the module and chosen
+# the language, possibly from its own -Language. Re-importing with -Force would
+# re-detect and could silently overrule that choice for the rest of the
+# session, so an already-loaded module is used as it stands.
+$script:CdLocaleReady = $false
+try {
+    if ((Get-Module -Name 'FieldOps-Locale') -and $Language -eq '') {
+        $script:CdLocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $scriptDir 'FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $null = Initialize-Locale -Language $Language -ConfigDir $configDir
+            $script:CdLocaleReady = $true
+        }
+    }
+} catch {
+    Write-Host "  [WARN] Locale module unavailable, using English: $_" -ForegroundColor Yellow
+}
+# French needs UTF-8 output when this runs on its own rather than from the
+# launcher, which sets the same thing.
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default. {name} tokens are substituted
+    # here, literally, rather than by Get-LocaleString: its -replace treats a
+    # '$' in a value (a path, an error message) as a regex group reference.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:CdLocaleReady) -and $script:CdLocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
+
+function Get-SnapshotTypeLabel {
+    # 'Before' and 'After' are identifiers in file names and parameters, and
+    # stay English there. This is only how they are displayed.
+    param([string]$Type)
+    switch ($Type) {
+        'Before' { return (L 'complianceDiff.modeBefore' 'Before') }
+        'After'  { return (L 'complianceDiff.modeAfter'  'After') }
+        default  { return $Type }
+    }
+}
+
+function Format-MenuItem {
+    # Pads the mode name so descriptions line up whatever the language.
+    param([string]$Label, [string]$Desc, [int]$Width)
+    return ($Label.PadRight($Width) + ' ' + $Desc)
+}
 
 # ==============================================================
 # CONFIG
@@ -175,7 +246,7 @@ if ($cfgFile) {
         $v = Find-ConfigValue -Obj $cfg -Aliases $modelAliases
         if ($v) { $script:cfgModel = $v }
     } catch {
-        Write-Host "  [WARN] Failed to parse config file '$cfgFile': $_" -ForegroundColor Yellow
+        Write-Host ('  [WARN] ' + (L 'complianceDiff.warnConfigParse' 'Failed to parse config file ''{file}'': {error}' @{ file = $cfgFile; error = $_ })) -ForegroundColor Yellow
     }
 }
 
@@ -227,7 +298,7 @@ try {
         $script:AIClientLoaded = $true
     }
 } catch {
-    Write-Host "  [WARN] AI client load failed (non-fatal): $_" -ForegroundColor Yellow
+    Write-Host ('  [WARN] ' + (L 'complianceDiff.warnAIClientLoad' 'AI client load failed (non-fatal): {error}' @{ error = $_ })) -ForegroundColor Yellow
 }
 
 # ==============================================================
@@ -235,16 +306,16 @@ try {
 # ==============================================================
 function Write-Banner {
     Write-Host ('=' * $W) -ForegroundColor Cyan
-    Write-Host "  FIELDOPS PRO -- AI COMPLIANCE DIFF ENGINE v$VERSION" -ForegroundColor White
+    Write-Host ("  FIELDOPS PRO -- " + (L 'complianceDiff.title' 'AI COMPLIANCE DIFF ENGINE') + " v$VERSION") -ForegroundColor White
     Write-Host ('=' * $W) -ForegroundColor Cyan
-    Write-Host "  Technician : $techName"
-    Write-Host "  Host       : $HOSTNAME"
-    Write-Host "  Date       : $($NOW.ToString('yyyy-MM-dd HH:mm:ss'))"
-    Write-Host "  Config     : $(if ($cfgSource) { $cfgSource } else { '(none found -- using defaults)' })"
+    Write-Host ("  {0,-11}: {1}" -f (L 'complianceDiff.bannerTechnician' 'Technician'), $techName)
+    Write-Host ("  {0,-11}: {1}" -f (L 'complianceDiff.bannerHost' 'Host'), $HOSTNAME)
+    Write-Host ("  {0,-11}: {1}" -f (L 'complianceDiff.bannerDate' 'Date'), $NOW.ToString('yyyy-MM-dd HH:mm:ss'))
+    Write-Host ("  {0,-11}: {1}" -f (L 'complianceDiff.bannerConfig' 'Config'), $(if ($cfgSource) { $cfgSource } else { (L 'complianceDiff.bannerConfigNone' '(none found -- using defaults)') }))
     $aiLine = if ($NoAI) {
-        'LOCAL RULES (-NoAI specified)'
+        (L 'complianceDiff.aiLineNoAI' 'LOCAL RULES (-NoAI specified)')
     } elseif ($apiKey -eq '') {
-        'LOCAL RULES (no API key found)'
+        (L 'complianceDiff.aiLineNoKey' 'LOCAL RULES (no API key found)')
     } else {
         # Two things this line used to claim and could not know.
         #
@@ -258,9 +329,9 @@ function Write-Banner {
         # is public rather than secret, but Test-Installation deliberately
         # prints nothing key-shaped, and one policy applied in one place and not
         # the other is how a habit erodes. Neither line prints it now.
-        'ENABLED (model resolved at call time)'
+        (L 'complianceDiff.aiLineEnabled' 'ENABLED (model resolved at call time)')
     }
-    Write-Host "  AI Engine  : $aiLine"
+    Write-Host ("  {0,-11}: {1}" -f (L 'complianceDiff.bannerAIEngine' 'AI Engine'), $aiLine)
     Write-Host ('=' * $W) -ForegroundColor Cyan
 }
 
@@ -275,7 +346,7 @@ function Write-Step { param([string]$M, [string]$C = 'Gray')
 }
 
 function Write-Category { param([string]$Name, [int]$Count)
-    Write-Host "    [+] $Name : $Count item(s) captured" -ForegroundColor DarkGray
+    Write-Host ("    [+] $Name : " + (L 'complianceDiff.itemsCaptured' '{count} item(s) captured' @{ count = $Count })) -ForegroundColor DarkGray
 }
 
 function Write-AIFailureGuidance {
@@ -299,50 +370,50 @@ function Write-AIFailureGuidance {
 
     switch ($reason) {
         'NoApiKey' {
-            Write-Step "[WARN] AI: no API key found in config or ANTHROPIC_API_KEY." 'Yellow'
+            Write-Step ('[WARN] ' + (L 'complianceDiff.aiWarnNoKey' 'AI: no API key found in config or ANTHROPIC_API_KEY.')) 'Yellow'
         }
         'PricingConfigUnavailable' {
             # Fail-closed by design: with no pricing table the client cannot
             # enforce a cost ceiling, so it refuses rather than spend blind.
-            Write-Step "[WARN] AI: pricing config unreadable -- cost ceiling cannot be enforced." 'Yellow'
-            Write-Step "  Check CONFIG\AIModelPricing.json" 'Yellow'
+            Write-Step ('[WARN] ' + (L 'complianceDiff.aiWarnPricing' 'AI: pricing config unreadable -- cost ceiling cannot be enforced.')) 'Yellow'
+            Write-Step ('  ' + (L 'complianceDiff.aiCheckPricing' 'Check CONFIG\AIModelPricing.json')) 'Yellow'
         }
         'EstimateExceedsCeiling' {
-            Write-Step "[WARN] AI: estimated cost exceeds the per-call ceiling. Prompt too large." 'Yellow'
+            Write-Step ('[WARN] ' + (L 'complianceDiff.aiWarnEstimate' 'AI: estimated cost exceeds the per-call ceiling. Prompt too large.')) 'Yellow'
         }
         'SessionCeilingExceeded' {
-            Write-Step "[WARN] AI: session cost ceiling reached. Further calls refused this run." 'Yellow'
+            Write-Step ('[WARN] ' + (L 'complianceDiff.aiWarnSession' 'AI: session cost ceiling reached. Further calls refused this run.')) 'Yellow'
         }
         'ModelUnavailable' {
-            Write-Step "[WARN] AI: no configured model is available on this plan." 'Yellow'
+            Write-Step ('[WARN] ' + (L 'complianceDiff.aiWarnModel' 'AI: no configured model is available on this plan.')) 'Yellow'
         }
         'TransientFailureRetriesExhausted' {
-            Write-Step "[WARN] AI: provider unavailable after retries (rate limit or overload)." 'Yellow'
-            Write-Step "  This usually clears on its own. Try again shortly." 'Yellow'
+            Write-Step ('[WARN] ' + (L 'complianceDiff.aiWarnTransient' 'AI: provider unavailable after retries (rate limit or overload).')) 'Yellow'
+            Write-Step ('  ' + (L 'complianceDiff.aiTransientHint' 'This usually clears on its own. Try again shortly.')) 'Yellow'
         }
         'MalformedResponse' {
-            Write-Step "[WARN] AI: provider returned an unexpected response shape." 'Yellow'
+            Write-Step ('[WARN] ' + (L 'complianceDiff.aiWarnMalformed' 'AI: provider returned an unexpected response shape.')) 'Yellow'
         }
         'UnknownTaskTier' {
-            Write-Step "[WARN] AI: unknown task tier requested -- configuration error." 'Yellow'
+            Write-Step ('[WARN] ' + (L 'complianceDiff.aiWarnTier' 'AI: unknown task tier requested -- configuration error.')) 'Yellow'
         }
         default {
-            Write-Step "[WARN] AI unavailable ($reason)." 'Yellow'
+            Write-Step ('[WARN] ' + (L 'complianceDiff.aiWarnDefault' 'AI unavailable ({reason}).' @{ reason = $reason })) 'Yellow'
         }
     }
 
     if ($detail) {
-        Write-Step "  Provider says: $detail" 'Yellow'
+        Write-Step ('  ' + (L 'complianceDiff.aiProviderSays' 'Provider says: {detail}' @{ detail = $detail })) 'Yellow'
 
         if ($detail -match 'credit balance|too low|billing|purchase credits') {
-            Write-Step "  Add credits: https://console.anthropic.com -> Plans & Billing (`$5 min)" 'Yellow'
+            Write-Step ('  ' + (L 'complianceDiff.aiAddCredits' 'Add credits: https://console.anthropic.com -> Plans & Billing ($5 min)')) 'Yellow'
         } elseif ($detail -match 'invalid.*key|authentication|x-api-key') {
-            Write-Step "  Get a fresh key: https://console.anthropic.com -> API Keys" 'Yellow'
+            Write-Step ('  ' + (L 'complianceDiff.aiFreshKey' 'Get a fresh key: https://console.anthropic.com -> API Keys')) 'Yellow'
         }
     }
 
     if ($Call.HttpStatus -and $Call.HttpStatus -ne 0) {
-        Write-Step "  HTTP status: $($Call.HttpStatus)" 'DarkGray'
+        Write-Step ('  ' + (L 'complianceDiff.aiHttpStatus' 'HTTP status: {status}' @{ status = $Call.HttpStatus })) 'DarkGray'
     }
 }
 
@@ -965,76 +1036,76 @@ function Get-DriversSnapshot {
 function New-Snapshot {
     param([string]$Type)
 
-    Write-Section "CAPTURING $Type SNAPSHOT"
+    Write-Section (L 'complianceDiff.capturing' 'CAPTURING {type} SNAPSHOT' @{ type = (Get-SnapshotTypeLabel $Type) })
     $cap = [ordered]@{}
 
-    Write-Step "Services..."
+    Write-Step ((L 'complianceDiff.services' 'Services') + '...')
     $cap['Services'] = @(Get-ServicesSnapshot)
-    Write-Category 'Services' $cap['Services'].Count
+    Write-Category (L 'complianceDiff.services' 'Services') $cap['Services'].Count
 
-    Write-Step "Registry (security keys)..."
+    Write-Step ((L 'complianceDiff.registry' 'Registry (security keys)') + '...')
     $cap['Registry'] = Get-RegistrySnapshot
     $rc = @($cap['Registry'].Keys).Count
-    Write-Category 'Registry keys' $rc
+    Write-Category (L 'complianceDiff.catRegistryKeys' 'Registry keys') $rc
 
-    Write-Step "Scheduled Tasks..."
+    Write-Step ((L 'complianceDiff.scheduledTasks' 'Scheduled Tasks') + '...')
     $cap['ScheduledTasks'] = @(Get-ScheduledTasksSnapshot)
-    Write-Category 'Scheduled Tasks' $cap['ScheduledTasks'].Count
+    Write-Category (L 'complianceDiff.scheduledTasks' 'Scheduled Tasks') $cap['ScheduledTasks'].Count
 
-    Write-Step "Firewall Rules..."
+    Write-Step ((L 'complianceDiff.firewallRules' 'Firewall Rules') + '...')
     $fw = Get-FirewallSnapshot
     $cap['Firewall'] = $fw
-    Write-Category 'Firewall rules (enabled)' $fw.Rules.Count
+    Write-Category (L 'complianceDiff.catFirewallEnabled' 'Firewall rules (enabled)') $fw.Rules.Count
 
-    Write-Step "Local Users and Groups..."
+    Write-Step ((L 'complianceDiff.localUsers' 'Local Users and Groups') + '...')
     $cap['LocalUsers'] = Get-LocalUsersSnapshot
-    Write-Category 'Users' $cap['LocalUsers'].Users.Count
+    Write-Category (L 'complianceDiff.catUsers' 'Users') $cap['LocalUsers'].Users.Count
 
-    Write-Step "Installed Software..."
+    Write-Step ((L 'complianceDiff.software' 'Installed Software') + '...')
     $cap['Software'] = @(Get-SoftwareSnapshot)
-    Write-Category 'Software packages' $cap['Software'].Count
+    Write-Category (L 'complianceDiff.catSoftware' 'Software packages') $cap['Software'].Count
 
-    Write-Step "Listening Ports..."
+    Write-Step ((L 'complianceDiff.listeningPorts' 'Listening Ports') + '...')
     $cap['Ports'] = @(Get-ListeningPortsSnapshot)
-    Write-Category 'Listening ports' $cap['Ports'].Count
+    Write-Category (L 'complianceDiff.catPorts' 'Listening ports') $cap['Ports'].Count
 
-    Write-Step "Certificates..."
+    Write-Step ((L 'complianceDiff.certificates' 'Certificates') + '...')
     $cap['Certificates'] = @(Get-CertificatesSnapshot)
-    Write-Category 'Certificates' $cap['Certificates'].Count
+    Write-Category (L 'complianceDiff.certificates' 'Certificates') $cap['Certificates'].Count
 
-    Write-Step "Startup Items..."
+    Write-Step ((L 'complianceDiff.startupItems' 'Startup Items') + '...')
     $cap['StartupItems'] = @(Get-StartupItemsSnapshot)
-    Write-Category 'Startup items' $cap['StartupItems'].Count
+    Write-Category (L 'complianceDiff.catStartup' 'Startup items') $cap['StartupItems'].Count
 
-    Write-Step "SMB Shares..."
+    Write-Step ((L 'complianceDiff.smbShares' 'SMB Shares') + '...')
     $cap['SmbShares'] = @(Get-SmbSharesSnapshot)
-    Write-Category 'SMB shares' $cap['SmbShares'].Count
+    Write-Category (L 'complianceDiff.catSmb' 'SMB shares') $cap['SmbShares'].Count
 
-    Write-Step "BitLocker..."
+    Write-Step ((L 'complianceDiff.bitlocker' 'BitLocker') + '...')
     $cap['BitLocker'] = Get-BitLockerSnapshot
-    Write-Category 'BitLocker volumes' @($cap['BitLocker'].Keys).Count
+    Write-Category (L 'complianceDiff.catBitLocker' 'BitLocker volumes') @($cap['BitLocker'].Keys).Count
 
-    Write-Step "Defender..."
+    Write-Step ((L 'complianceDiff.defender' 'Defender') + '...')
     $cap['Defender'] = Get-DefenderSnapshot
-    Write-Category 'Defender properties' @($cap['Defender'].Keys).Count
+    Write-Category (L 'complianceDiff.catDefender' 'Defender properties') @($cap['Defender'].Keys).Count
 
     # ---- v1.1.0 new APT-hunting categories ----
-    Write-Step "WMI Persistence (T1546.003)..."
+    Write-Step ((L 'complianceDiff.wmiPersistence' 'WMI Persistence (T1546.003)') + '...')
     $cap['WmiPersistence'] = Get-WmiPersistenceSnapshot
     $wmiCount = @($cap['WmiPersistence'].Filters).Count + @($cap['WmiPersistence'].Consumers).Count + @($cap['WmiPersistence'].Bindings).Count
-    Write-Category 'WMI persistence artifacts' $wmiCount
+    Write-Category (L 'complianceDiff.catWmi' 'WMI persistence artifacts') $wmiCount
 
-    Write-Step "Hosts File (T1565.001)..."
+    Write-Step ((L 'complianceDiff.hostsFile' 'Hosts File (T1565.001)') + '...')
     $cap['HostsFile'] = Get-HostsFileSnapshot
-    Write-Category 'Hosts file active lines' $cap['HostsFile'].LineCount
+    Write-Category (L 'complianceDiff.catHosts' 'Hosts file active lines') $cap['HostsFile'].LineCount
 
-    Write-Step "Environment Variables (T1574.007)..."
+    Write-Step ((L 'complianceDiff.envVars' 'Environment Variables (T1574.007)') + '...')
     $cap['Environment'] = Get-EnvironmentSnapshot
-    Write-Category 'Machine env vars' @($cap['Environment'].Keys).Count
+    Write-Category (L 'complianceDiff.catEnv' 'Machine env vars') @($cap['Environment'].Keys).Count
 
-    Write-Step "Kernel Drivers (T1014)..."
+    Write-Step ((L 'complianceDiff.kernelDrivers' 'Kernel Drivers (T1014)') + '...')
     $cap['Drivers'] = @(Get-DriversSnapshot)
-    Write-Category 'Running kernel drivers' $cap['Drivers'].Count
+    Write-Category (L 'complianceDiff.catDrivers' 'Running kernel drivers') $cap['Drivers'].Count
 
     $snapshot = [PSCustomObject]@{
         SnapshotId  = $SnapshotId
@@ -1047,7 +1118,7 @@ function New-Snapshot {
     }
 
     Write-Host ''
-    Write-Step "$Type snapshot complete." 'Green'
+    Write-Step (L 'complianceDiff.snapshotComplete' '{type} snapshot complete.' @{ type = (Get-SnapshotTypeLabel $Type) }) 'Green'
     return $snapshot
 }
 
@@ -1395,12 +1466,12 @@ function Invoke-AIAnalysis {
     param([System.Collections.Generic.List[PSCustomObject]]$Changes, $BeforeSnap, $AfterSnap)
 
     if ($NoAI -or $apiKey -eq '') {
-        Write-Step "AI analysis skipped (no API key or -NoAI specified)." 'DarkGray'
+        Write-Step (L 'complianceDiff.aiSkipped' 'AI analysis skipped (no API key or -NoAI specified).') 'DarkGray'
         return $null
     }
 
     $changeArr = @($Changes)
-    Write-Step "Preparing diff payload for AI analysis ($($changeArr.Count) changes)..." 'Cyan'
+    Write-Step (L 'complianceDiff.aiPreparing' 'Preparing diff payload for AI analysis ({count} changes)...' @{ count = $changeArr.Count }) 'Cyan'
 
     # v1.2.1: Aggressively trim the payload to stay within API token limits.
     # The old version sent 60 items with full Before/After JSON (200+ chars each),
@@ -1469,7 +1540,7 @@ Respond ONLY with a valid JSON object -- no markdown, no explanation outside JSO
 }
 "@
 
-    Write-Step "Prompt size: $($prompt.Length) chars, ~$([math]::Round($prompt.Length / 4)) tokens" 'DarkGray'
+    Write-Step (L 'complianceDiff.aiPromptSize' 'Prompt size: {chars} chars, ~{tokens} tokens' @{ chars = $prompt.Length; tokens = [math]::Round($prompt.Length / 4) }) 'DarkGray'
 
     # Everything that used to live here -- endpoint, headers, the model loop,
     # per-status error branching, and a private copy of the response-body
@@ -1478,24 +1549,24 @@ Respond ONLY with a valid JSON object -- no markdown, no explanation outside JSO
     # which this call site had before. What is left is what is genuinely local:
     # the prompt, the JSON fence strip, and the fallback contract.
     if (-not $script:AIClientLoaded) {
-        Write-Step "[WARN] AI client module unavailable. Falling back to local rules." 'Yellow'
+        Write-Step ('[WARN] ' + (L 'complianceDiff.aiClientUnavailable' 'AI client module unavailable. Falling back to local rules.')) 'Yellow'
         return $null
     }
 
-    Write-Step "Calling AI (Reasoning tier, $([math]::Round($prompt.Length / 1KB, 1)) KB prompt)..." 'Cyan'
+    Write-Step (L 'complianceDiff.aiCalling' 'Calling AI (Reasoning tier, {size} KB prompt)...' @{ size = [math]::Round($prompt.Length / 1KB, 1) }) 'Cyan'
 
     $call = Invoke-FieldOpsAI -Prompt $prompt -TaskTier 'Reasoning' -MaxTokens 4000 `
                 -CallingContext 'ComplianceDiff/Analysis'
 
     if (-not $call.Success) {
         Write-AIFailureGuidance -Call $call
-        Write-Step "Falling back to local rule-based classification." 'DarkGray'
+        Write-Step (L 'complianceDiff.aiFallback' 'Falling back to local rule-based classification.') 'DarkGray'
         return $null
     }
 
     $rawText = [string]$call.Response
     if (-not $rawText) {
-        Write-Step "[WARN] AI returned an empty response. Falling back to local rules." 'Yellow'
+        Write-Step ('[WARN] ' + (L 'complianceDiff.aiEmpty' 'AI returned an empty response. Falling back to local rules.')) 'Yellow'
         return $null
     }
 
@@ -1509,7 +1580,7 @@ Respond ONLY with a valid JSON object -- no markdown, no explanation outside JSO
     } catch {
         # A model that answers in prose instead of JSON is a bad response, not
         # a bad run: local rules still produce a complete report.
-        Write-Step "[WARN] AI response was not valid JSON. Falling back to local rules." 'Yellow'
+        Write-Step ('[WARN] ' + (L 'complianceDiff.aiNotJson' 'AI response was not valid JSON. Falling back to local rules.')) 'Yellow'
         return $null
     }
 
@@ -1517,7 +1588,7 @@ Respond ONLY with a valid JSON object -- no markdown, no explanation outside JSO
     # is not necessarily the one requested.
     $script:AI_MODEL = $call.Model
     $costNote = "{0:N4} USD" -f [double]$call.CostUSD
-    Write-Step "AI analysis complete ($($call.Model), $costNote). Assessment: $($aiResult.overallAssessment)" 'Green'
+    Write-Step (L 'complianceDiff.aiComplete' 'AI analysis complete ({model}, {cost}). Assessment: {assessment}' @{ model = $call.Model; cost = $costNote; assessment = $aiResult.overallAssessment }) 'Green'
     return $aiResult
 }
 
@@ -1840,33 +1911,33 @@ function Get-AiClass { param($AiResult, [string]$Item)
 function Invoke-FullDiff {
     param($BeforeSnap, $AfterSnap)
 
-    Write-Section 'RUNNING COMPLIANCE DIFF ENGINE'
+    Write-Section (L 'complianceDiff.diffRunning' 'RUNNING COMPLIANCE DIFF ENGINE')
 
     $allChanges = [System.Collections.Generic.List[PSCustomObject]]::new()
     $bData = $BeforeSnap.Data
     $aData = $AfterSnap.Data
 
     # Services
-    Write-Step "Diffing Services..."
+    Write-Step (L 'complianceDiff.diffing' 'Diffing {name}...' @{ name = (L 'complianceDiff.services' 'Services') })
     $svcChanges = @(Compare-Arrays $bData.Services $aData.Services 'Name' 'Services')
     foreach ($c in $svcChanges) { $null = $allChanges.Add($c) }
-    Write-Step "  $($svcChanges.Count) service changes" 'DarkGray'
+    Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = $svcChanges.Count })) 'DarkGray'
 
     # Registry
-    Write-Step "Diffing Registry..."
+    Write-Step (L 'complianceDiff.diffing' 'Diffing {name}...' @{ name = (L 'complianceDiff.diffRegistry' 'Registry') })
     $regChanges = @(Compare-OrderedDicts $bData.Registry $aData.Registry 'Registry')
     foreach ($c in $regChanges) { $null = $allChanges.Add($c) }
-    Write-Step "  $($regChanges.Count) registry changes" 'DarkGray'
+    Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = $regChanges.Count })) 'DarkGray'
 
     # Scheduled Tasks
-    Write-Step "Diffing Scheduled Tasks..."
+    Write-Step (L 'complianceDiff.diffing' 'Diffing {name}...' @{ name = (L 'complianceDiff.scheduledTasks' 'Scheduled Tasks') })
     $taskChanges = @(Compare-Arrays $bData.ScheduledTasks $aData.ScheduledTasks 'TaskName' 'ScheduledTasks')
     foreach ($c in $taskChanges) { $null = $allChanges.Add($c) }
-    Write-Step "  $($taskChanges.Count) task changes" 'DarkGray'
+    Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = $taskChanges.Count })) 'DarkGray'
 
     # Firewall profiles
     # FIX v1.0.1: flipped '-ne $null' to '$null -ne' per PS convention
-    Write-Step "Diffing Firewall..."
+    Write-Step (L 'complianceDiff.diffing' 'Diffing {name}...' @{ name = (L 'complianceDiff.diffFirewall' 'Firewall') })
     $fwFields = @('DomainEnabled','PrivateEnabled','PublicEnabled')
     foreach ($fld in $fwFields) {
         $bv = if ($null -ne $bData.Firewall.$fld) { "$($bData.Firewall.$fld)" } else { '(absent)' }
@@ -1880,57 +1951,57 @@ function Invoke-FullDiff {
     }
     $fwRuleChanges = @(Compare-Arrays $bData.Firewall.Rules $aData.Firewall.Rules 'Name' 'Firewall')
     foreach ($c in $fwRuleChanges) { $null = $allChanges.Add($c) }
-    Write-Step "  $(@($allChanges | Where-Object { $_.Category -eq 'Firewall' }).Count) firewall changes" 'DarkGray'
+    Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = @($allChanges | Where-Object { $_.Category -eq 'Firewall' }).Count })) 'DarkGray'
 
     # Local Users
-    Write-Step "Diffing Local Users..."
+    Write-Step (L 'complianceDiff.diffing' 'Diffing {name}...' @{ name = (L 'complianceDiff.diffLocalUsers' 'Local Users') })
     $userChanges = @(Compare-Arrays $bData.LocalUsers.Users $aData.LocalUsers.Users 'Name' 'Users')
     foreach ($c in $userChanges) { $null = $allChanges.Add($c) }
-    Write-Step "  $($userChanges.Count) user changes" 'DarkGray'
+    Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = $userChanges.Count })) 'DarkGray'
 
     # Software
-    Write-Step "Diffing Installed Software..."
+    Write-Step (L 'complianceDiff.diffing' 'Diffing {name}...' @{ name = (L 'complianceDiff.software' 'Installed Software') })
     $swChanges = @(Compare-Arrays $bData.Software $aData.Software 'Name' 'Software')
     foreach ($c in $swChanges) { $null = $allChanges.Add($c) }
-    Write-Step "  $($swChanges.Count) software changes" 'DarkGray'
+    Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = $swChanges.Count })) 'DarkGray'
 
     # Ports
-    Write-Step "Diffing Listening Ports..."
+    Write-Step (L 'complianceDiff.diffing' 'Diffing {name}...' @{ name = (L 'complianceDiff.listeningPorts' 'Listening Ports') })
     $portChanges = @(Compare-Arrays $bData.Ports $aData.Ports 'LocalPort' 'Ports')
     foreach ($c in $portChanges) { $null = $allChanges.Add($c) }
-    Write-Step "  $($portChanges.Count) port changes" 'DarkGray'
+    Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = $portChanges.Count })) 'DarkGray'
 
     # Certificates
-    Write-Step "Diffing Certificates..."
+    Write-Step (L 'complianceDiff.diffing' 'Diffing {name}...' @{ name = (L 'complianceDiff.certificates' 'Certificates') })
     $certChanges = @(Compare-Arrays $bData.Certificates $aData.Certificates 'Thumbprint' 'Certificates')
     foreach ($c in $certChanges) { $null = $allChanges.Add($c) }
-    Write-Step "  $($certChanges.Count) certificate changes" 'DarkGray'
+    Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = $certChanges.Count })) 'DarkGray'
 
     # Startup Items
-    Write-Step "Diffing Startup Items..."
+    Write-Step (L 'complianceDiff.diffing' 'Diffing {name}...' @{ name = (L 'complianceDiff.startupItems' 'Startup Items') })
     $startChanges = @(Compare-Arrays $bData.StartupItems $aData.StartupItems 'Name' 'StartupItems')
     foreach ($c in $startChanges) { $null = $allChanges.Add($c) }
-    Write-Step "  $($startChanges.Count) startup changes" 'DarkGray'
+    Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = $startChanges.Count })) 'DarkGray'
 
     # SMB Shares
-    Write-Step "Diffing SMB Shares..."
+    Write-Step (L 'complianceDiff.diffing' 'Diffing {name}...' @{ name = (L 'complianceDiff.smbShares' 'SMB Shares') })
     $smbChanges = @(Compare-Arrays $bData.SmbShares $aData.SmbShares 'Name' 'SmbShares')
     foreach ($c in $smbChanges) { $null = $allChanges.Add($c) }
-    Write-Step "  $($smbChanges.Count) SMB share changes" 'DarkGray'
+    Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = $smbChanges.Count })) 'DarkGray'
 
     # BitLocker
     # Note: when loaded from JSON, ordered dictionaries become PSCustomObject.
     # Compare-OrderedDicts handles both, so pass through as-is.
-    Write-Step "Diffing BitLocker..."
+    Write-Step (L 'complianceDiff.diffing' 'Diffing {name}...' @{ name = (L 'complianceDiff.bitlocker' 'BitLocker') })
     $blChanges = @(Compare-OrderedDicts $bData.BitLocker $aData.BitLocker 'BitLocker')
     foreach ($c in $blChanges) { $null = $allChanges.Add($c) }
-    Write-Step "  $($blChanges.Count) BitLocker changes" 'DarkGray'
+    Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = $blChanges.Count })) 'DarkGray'
 
     # Defender
-    Write-Step "Diffing Defender..."
+    Write-Step (L 'complianceDiff.diffing' 'Diffing {name}...' @{ name = (L 'complianceDiff.defender' 'Defender') })
     $defChanges = @(Compare-OrderedDicts $bData.Defender $aData.Defender 'Defender')
     foreach ($c in $defChanges) { $null = $allChanges.Add($c) }
-    Write-Step "  $($defChanges.Count) Defender changes" 'DarkGray'
+    Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = $defChanges.Count })) 'DarkGray'
 
     # ===== v1.1.0 new categories =====
     # Helper: is this category present on the Before snapshot? JSON-round-tripped
@@ -1943,7 +2014,7 @@ function Invoke-FullDiff {
     }
 
     # WMI Persistence
-    Write-Step "Diffing WMI Persistence..."
+    Write-Step (L 'complianceDiff.diffing' 'Diffing {name}...' @{ name = (L 'complianceDiff.diffWmi' 'WMI Persistence') })
     if (& $hasBeforeCategory 'WmiPersistence') {
         $wmiFilterChanges   = @(Compare-Arrays $bData.WmiPersistence.Filters   $aData.WmiPersistence.Filters   'Name' 'WmiPersistence')
         $wmiConsumerChanges = @(Compare-Arrays $bData.WmiPersistence.Consumers $aData.WmiPersistence.Consumers 'Name' 'WmiPersistence')
@@ -1951,13 +2022,13 @@ function Invoke-FullDiff {
         foreach ($c in $wmiFilterChanges)   { $null = $allChanges.Add($c) }
         foreach ($c in $wmiConsumerChanges) { $null = $allChanges.Add($c) }
         foreach ($c in $wmiBindingChanges)  { $null = $allChanges.Add($c) }
-        Write-Step "  $($wmiFilterChanges.Count + $wmiConsumerChanges.Count + $wmiBindingChanges.Count) WMI persistence changes" 'DarkGray'
+        Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = ($wmiFilterChanges.Count + $wmiConsumerChanges.Count + $wmiBindingChanges.Count) })) 'DarkGray'
     } else {
-        Write-Step "  (skipped -- Before snapshot predates v1.1.0 schema)" 'DarkGray'
+        Write-Step ('  ' + (L 'complianceDiff.skippedSchema' '(skipped -- Before snapshot predates {schema} schema)' @{ schema = 'v1.1.0' })) 'DarkGray'
     }
 
     # Hosts File
-    Write-Step "Diffing Hosts File..."
+    Write-Step (L 'complianceDiff.diffing' 'Diffing {name}...' @{ name = (L 'complianceDiff.diffHosts' 'Hosts File') })
     if (& $hasBeforeCategory 'HostsFile') {
         $bHash = "$($bData.HostsFile.SHA256)"
         $aHash = "$($aData.HostsFile.SHA256)"
@@ -1985,45 +2056,45 @@ function Invoke-FullDiff {
                     })
                 }
             }
-            Write-Step "  Hosts file modified (hash mismatch)" 'Yellow'
+            Write-Step ('  ' + (L 'complianceDiff.hostsModified' 'Hosts file modified (hash mismatch)')) 'Yellow'
         } else {
-            Write-Step "  Hosts file unchanged" 'DarkGray'
+            Write-Step ('  ' + (L 'complianceDiff.hostsUnchanged' 'Hosts file unchanged')) 'DarkGray'
         }
     } else {
-        Write-Step "  (skipped -- Before snapshot predates v1.1.0 schema)" 'DarkGray'
+        Write-Step ('  ' + (L 'complianceDiff.skippedSchema' '(skipped -- Before snapshot predates {schema} schema)' @{ schema = 'v1.1.0' })) 'DarkGray'
     }
 
     # Environment Variables
-    Write-Step "Diffing Environment Variables..."
+    Write-Step (L 'complianceDiff.diffing' 'Diffing {name}...' @{ name = (L 'complianceDiff.diffEnv' 'Environment Variables') })
     if (& $hasBeforeCategory 'Environment') {
         $envChanges = @(Compare-OrderedDicts $bData.Environment $aData.Environment 'Environment')
         foreach ($c in $envChanges) { $null = $allChanges.Add($c) }
-        Write-Step "  $($envChanges.Count) environment changes" 'DarkGray'
+        Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = $envChanges.Count })) 'DarkGray'
     } else {
-        Write-Step "  (skipped -- Before snapshot predates v1.1.0 schema)" 'DarkGray'
+        Write-Step ('  ' + (L 'complianceDiff.skippedSchema' '(skipped -- Before snapshot predates {schema} schema)' @{ schema = 'v1.1.0' })) 'DarkGray'
     }
 
     # Kernel Drivers
-    Write-Step "Diffing Kernel Drivers..."
+    Write-Step (L 'complianceDiff.diffing' 'Diffing {name}...' @{ name = (L 'complianceDiff.diffDrivers' 'Kernel Drivers') })
     if (& $hasBeforeCategory 'Drivers') {
         $drvChanges = @(Compare-Arrays $bData.Drivers $aData.Drivers 'Name' 'Drivers')
         foreach ($c in $drvChanges) { $null = $allChanges.Add($c) }
-        Write-Step "  $($drvChanges.Count) driver changes" 'DarkGray'
+        Write-Step ('  ' + (L 'complianceDiff.changesCount' '{count} changes' @{ count = $drvChanges.Count })) 'DarkGray'
     } else {
-        Write-Step "  (skipped -- Before snapshot predates v1.1.0 schema)" 'DarkGray'
+        Write-Step ('  ' + (L 'complianceDiff.skippedSchema' '(skipped -- Before snapshot predates {schema} schema)' @{ schema = 'v1.1.0' })) 'DarkGray'
     }
 
     Write-Host ''
-    Write-Step "Total changes detected: $($allChanges.Count)" 'Cyan'
+    Write-Step (L 'complianceDiff.totalChanges' 'Total changes detected: {count}' @{ count = $allChanges.Count }) 'Cyan'
 
     # Local classification pass
-    Write-Step "Applying local rule classification..."
+    Write-Step (L 'complianceDiff.applyingRules' 'Applying local rule classification...')
     Invoke-LocalClassification $allChanges
 
     $impr = @($allChanges | Where-Object { $_.LocalClass -eq 'Improvement' }).Count
     $regr = @($allChanges | Where-Object { $_.LocalClass -eq 'Regression' }).Count
     $susp = @($allChanges | Where-Object { $_.LocalClass -eq 'Suspicious' }).Count
-    Write-Step "Local rules: Improvements=$impr  Regressions=$regr  Suspicious=$susp" 'DarkGray'
+    Write-Step (L 'complianceDiff.localRulesTally' 'Local rules: Improvements={impr}  Regressions={regr}  Suspicious={susp}' @{ impr = $impr; regr = $regr; susp = $susp }) 'DarkGray'
 
     return $allChanges
 }
@@ -2045,7 +2116,7 @@ function Save-Snapshot {
     # v1.2.1: Save as .json.gz (GZip compressed). 39 MB -> ~3-4 MB.
     $path = Join-Path $snapshotDir "$HOSTNAME`_$Type`_$safe`_$ts.json.gz"
 
-    Write-Step "Saving $Type snapshot (chunked + gzip)..." 'DarkGray'
+    Write-Step (L 'complianceDiff.snapshotSaving' 'Saving {type} snapshot (chunked + gzip)...' @{ type = (Get-SnapshotTypeLabel $Type) }) 'DarkGray'
     $swTotal = [System.Diagnostics.Stopwatch]::StartNew()
 
     $sb = [System.Text.StringBuilder]::new(4 * 1024 * 1024)
@@ -2095,7 +2166,7 @@ function Save-Snapshot {
         $null = $sb.AppendLine("    ""$catName"": $catJson$comma")
 
         if ($swCat.Elapsed.TotalSeconds -gt 2) {
-            Write-Step "  $catName serialized ($([math]::Round($swCat.Elapsed.TotalSeconds,1))s)" 'DarkGray'
+            Write-Step ('  ' + (L 'complianceDiff.catSerialized' '{name} serialized ({time}s)' @{ name = $catName; time = [math]::Round($swCat.Elapsed.TotalSeconds,1) })) 'DarkGray'
         }
     }
 
@@ -2116,7 +2187,7 @@ function Save-Snapshot {
         # Fallback: write uncompressed .json if GZip fails
         $path = $path -replace '\.gz$',''
         [System.IO.File]::WriteAllText($path, $sb.ToString(), [System.Text.Encoding]::UTF8)
-        Write-Step "[WARN] GZip failed, saved uncompressed: $_" 'Yellow'
+        Write-Step ('[WARN] ' + (L 'complianceDiff.warnGzip' 'GZip failed, saved uncompressed: {error}' @{ error = $_ })) 'Yellow'
     }
 
     $swTotal.Stop()
@@ -2124,7 +2195,7 @@ function Save-Snapshot {
     $rawMB    = [math]::Round($rawSize / 1MB, 1)
     $compMB   = [math]::Round($compSize / 1MB, 1)
     $ratio    = if ($rawSize -gt 0) { [math]::Round((1 - $compSize / $rawSize) * 100) } else { 0 }
-    Write-Step "Snapshot saved: $compMB MB (was $rawMB MB, $ratio% compressed) in $([math]::Round($swTotal.Elapsed.TotalSeconds,1))s" 'Green'
+    Write-Step (L 'complianceDiff.snapshotSaved' 'Snapshot saved: {compSize} MB (was {rawSize} MB, {ratio}% compressed) in {time}s' @{ compSize = $compMB; rawSize = $rawMB; ratio = $ratio; time = [math]::Round($swTotal.Elapsed.TotalSeconds,1) }) 'Green'
 
     # Sidecar SHA256
     try {
@@ -2145,9 +2216,9 @@ function Save-Snapshot {
             ToolVersion  = $VERSION
         }
         $stamp | ConvertTo-Json | Set-Content -Path $sidecarPath -Encoding UTF8
-        Write-Step "Integrity: $($hash.Substring(0,16))..." 'DarkGray'
+        Write-Step (L 'complianceDiff.integrity' 'Integrity: {hash}...' @{ hash = $hash.Substring(0,16) }) 'DarkGray'
     } catch {
-        Write-Step "[WARN] Integrity sidecar creation failed: $_" 'Yellow'
+        Write-Step ('[WARN] ' + (L 'complianceDiff.warnSidecar' 'Integrity sidecar creation failed: {error}' @{ error = $_ })) 'Yellow'
     }
 
     return $path
@@ -2284,60 +2355,70 @@ if ($effectiveMode -eq 'Menu') {
     $hasBefore      = [bool]$existingBefore
     $bName          = if ($hasBefore) { [IO.Path]::GetFileName($existingBefore) } else { '' }
 
+    # Column width for mode names: the longest of [1]-[7], at least the 10
+    # the English layout has always used. [8] gets two more, as before.
+    $menuW = 10
+    foreach ($ml in @((L 'complianceDiff.modeBefore' 'Before'), (L 'complianceDiff.modeAfter' 'After'),
+                      (L 'complianceDiff.modeQuickDiff' 'QuickDiff'), (L 'complianceDiff.modeAuto' 'Auto'),
+                      (L 'complianceDiff.modeCompare' 'Compare'), (L 'complianceDiff.modeCleanup' 'Cleanup'),
+                      (L 'complianceDiff.modeDiagnose' 'Diagnose'))) {
+        if ($ml.Length -gt $menuW) { $menuW = $ml.Length }
+    }
+
     # Status line
     Write-Host ''
     if ($hasBefore) {
-        Write-Host '  STATUS: Before snapshot ready -- run your action, then choose [2] or [3]' -ForegroundColor Green
+        Write-Host ('  ' + (L 'complianceDiff.statusReady' 'STATUS: Before snapshot ready -- run your action, then choose [2] or [3]')) -ForegroundColor Green
         Write-Host "          $bName" -ForegroundColor DarkGray
     } else {
-        Write-Host '  STATUS: No Before snapshot -- start with [1] to take a baseline' -ForegroundColor Yellow
+        Write-Host ('  ' + (L 'complianceDiff.statusNone' 'STATUS: No Before snapshot -- start with [1] to take a baseline')) -ForegroundColor Yellow
     }
 
     Write-Host ''
-    Write-Host '  ---- FIELD WORKFLOW ----' -ForegroundColor Cyan
+    Write-Host ('  ---- ' + (L 'complianceDiff.fieldWorkflow' 'FIELD WORKFLOW') + ' ----') -ForegroundColor Cyan
     Write-Host ''
 
     # Highlight the recommended next step
     if (-not $hasBefore) {
-        Write-Host '  >> [1] Before     Take a pre-action baseline snapshot' -ForegroundColor White
+        Write-Host ('  >> [1] ' + (Format-MenuItem (L 'complianceDiff.modeBefore' 'Before') (L 'complianceDiff.modeBeforeDesc' 'Take a pre-action baseline snapshot') $menuW)) -ForegroundColor White
     } else {
-        Write-Host '     [1] Before     Take a fresh baseline (replaces current)' -ForegroundColor DarkGray
+        Write-Host ('     [1] ' + (Format-MenuItem (L 'complianceDiff.modeBefore' 'Before') (L 'complianceDiff.modeBeforeFreshDesc' 'Take a fresh baseline (replaces current)') $menuW)) -ForegroundColor DarkGray
     }
 
     if ($hasBefore) {
-        Write-Host '  >> [2] After      Capture + diff + generate report' -ForegroundColor White
+        Write-Host ('  >> [2] ' + (Format-MenuItem (L 'complianceDiff.modeAfter' 'After') (L 'complianceDiff.modeAfterDesc' 'Capture + diff + generate report') $menuW)) -ForegroundColor White
     } else {
-        Write-Host '     [2] After      (take Before first)' -ForegroundColor DarkGray
+        Write-Host ('     [2] ' + (Format-MenuItem (L 'complianceDiff.modeAfter' 'After') (L 'complianceDiff.modeAfterNeedsBefore' '(take Before first)') $menuW)) -ForegroundColor DarkGray
     }
 
-    Write-Host '     [3] QuickDiff  Before + run script + After (all-in-one)' -ForegroundColor Gray
-    Write-Host '     [4] Auto       Smart mode (detects what to do)' -ForegroundColor Gray
+    Write-Host ('     [3] ' + (Format-MenuItem (L 'complianceDiff.modeQuickDiff' 'QuickDiff') (L 'complianceDiff.modeQuickDiffDesc' 'Before + run script + After (all-in-one)') $menuW)) -ForegroundColor Gray
+    Write-Host ('     [4] ' + (Format-MenuItem (L 'complianceDiff.modeAuto' 'Auto') (L 'complianceDiff.modeAutoDesc' 'Smart mode (detects what to do)') $menuW)) -ForegroundColor Gray
 
     Write-Host ''
-    Write-Host '  ---- TOOLS ----' -ForegroundColor Cyan
+    Write-Host ('  ---- ' + (L 'complianceDiff.toolsSection' 'TOOLS') + ' ----') -ForegroundColor Cyan
     Write-Host ''
-    Write-Host '     [5] Compare    Diff two snapshot files manually' -ForegroundColor Gray
-    Write-Host "     [6] Cleanup    Manage snapshots ($snapCount on disk)" -ForegroundColor Gray
-    Write-Host '     [7] Diagnose   Check config, API key, filesystem' -ForegroundColor Gray
+    Write-Host ('     [5] ' + (Format-MenuItem (L 'complianceDiff.modeCompare' 'Compare') (L 'complianceDiff.modeCompareDesc' 'Diff two snapshot files manually') $menuW)) -ForegroundColor Gray
+    Write-Host ('     [6] ' + (Format-MenuItem (L 'complianceDiff.modeCleanup' 'Cleanup') (L 'complianceDiff.modeCleanupDesc' 'Manage snapshots ({count} on disk)' @{ count = $snapCount }) $menuW)) -ForegroundColor Gray
+    Write-Host ('     [7] ' + (Format-MenuItem (L 'complianceDiff.modeDiagnose' 'Diagnose') (L 'complianceDiff.modeDiagnoseDesc' 'Check config, API key, filesystem') $menuW)) -ForegroundColor Gray
 
     Write-Host ''
-    Write-Host '  ---- INFO ----' -ForegroundColor Cyan
+    Write-Host ('  ---- ' + (L 'complianceDiff.infoSection' 'INFO') + ' ----') -ForegroundColor Cyan
     Write-Host ''
     if ($reportCount -gt 0) {
-        Write-Host "     [8] Last Report  Open most recent report ($reportCount available)" -ForegroundColor Gray
+        Write-Host ('     [8] ' + (Format-MenuItem (L 'complianceDiff.modeLastReport' 'Last Report') (L 'complianceDiff.modeLastReportDesc' 'Open most recent report ({count} available)' @{ count = $reportCount }) ($menuW + 2))) -ForegroundColor Gray
     } else {
-        Write-Host '     [8] Last Report  (no reports yet)' -ForegroundColor DarkGray
+        Write-Host ('     [8] ' + (Format-MenuItem (L 'complianceDiff.modeLastReport' 'Last Report') (L 'complianceDiff.modeLastReportNone' '(no reports yet)') ($menuW + 2))) -ForegroundColor DarkGray
     }
-    Write-Host '     [Q] Quit' -ForegroundColor DarkGray
+    Write-Host ('     [Q] ' + (L 'complianceDiff.quit' 'Quit')) -ForegroundColor DarkGray
 
     Write-Host ''
-    $choice = Read-Host '  Choice'
+    $choice = Read-Host ('  ' + (L 'complianceDiff.choice' 'Choice'))
     switch ($choice) {
         '1' { $effectiveMode = 'Before' }
         '2' {
             if (-not $hasBefore) {
                 Write-Host ''
-                Write-Host '  No Before snapshot found. Take one first.' -ForegroundColor Yellow
+                Write-Host ('  ' + (L 'complianceDiff.noBeforeTakeFirst' 'No Before snapshot found. Take one first.')) -ForegroundColor Yellow
                 $effectiveMode = 'Before'
             } else {
                 $effectiveMode = 'After'
@@ -2354,10 +2435,10 @@ if ($effectiveMode -eq 'Menu') {
         ''  {
             # Enter with no input = do the smart thing
             if ($hasBefore) { $effectiveMode = 'After' } else { $effectiveMode = 'Before' }
-            Write-Host "  (auto-selected: $effectiveMode)" -ForegroundColor DarkGray
+            Write-Host ('  ' + (L 'complianceDiff.autoSelected' '(auto-selected: {mode})' @{ mode = $effectiveMode })) -ForegroundColor DarkGray
         }
         default {
-            Write-Host "  Invalid choice: $choice" -ForegroundColor Red
+            Write-Host ('  ' + (L 'complianceDiff.invalidChoice' 'Invalid choice: {choice}' @{ choice = $choice })) -ForegroundColor Red
             exit 1
         }
     }
@@ -2365,7 +2446,7 @@ if ($effectiveMode -eq 'Menu') {
 
     # If QuickDiff and no -Action, prompt interactively
     if ($effectiveMode -eq 'QuickDiff' -and $Action -eq '') {
-        Write-Host '  Available FieldOps scripts:' -ForegroundColor Cyan
+        Write-Host ('  ' + (L 'complianceDiff.availableScripts' 'Available FieldOps scripts:')) -ForegroundColor Cyan
 
         # List runnable scripts in the same directory
         $scripts = @(Get-ChildItem -Path $scriptDir -Filter "Invoke-*.ps1" -ErrorAction SilentlyContinue |
@@ -2378,7 +2459,7 @@ if ($effectiveMode -eq 'Menu') {
                 $si++
             }
             Write-Host ''
-            $actionChoice = Read-Host '  Enter number or script path'
+            $actionChoice = Read-Host ('  ' + (L 'complianceDiff.enterNumberOrPath' 'Enter number or script path'))
 
             # Try as number first
             $actionNum = 0
@@ -2388,14 +2469,14 @@ if ($effectiveMode -eq 'Menu') {
                 $Action = $actionChoice
             }
         } else {
-            $Action = Read-Host '  Enter script path to run between Before/After'
+            $Action = Read-Host ('  ' + (L 'complianceDiff.enterScriptPath' 'Enter script path to run between Before/After'))
         }
 
         if ($Action -eq '') {
-            Write-Host '  No action specified.' -ForegroundColor Yellow
+            Write-Host ('  ' + (L 'complianceDiff.noAction' 'No action specified.')) -ForegroundColor Yellow
             exit 1
         }
-        Write-Host "  Action: $Action" -ForegroundColor DarkGray
+        Write-Host ('  ' + (L 'complianceDiff.actionLine' 'Action: {action}' @{ action = $Action })) -ForegroundColor DarkGray
         Write-Host ''
     }
 }
@@ -2406,12 +2487,12 @@ if ($effectiveMode -eq 'Auto') {
     } else {
         $existingBefore = Find-BeforeSnapshot $snapshotDir $HOSTNAME $SnapshotId
         $effectiveMode  = if ($existingBefore) { 'After' } else { 'Before' }
-        Write-Host "  Auto mode: $(if ($effectiveMode -eq 'Before') { 'No Before snapshot found -- taking Before snapshot.' } else { 'Before snapshot found -- taking After snapshot + running diff.' })" -ForegroundColor DarkGray
+        Write-Host ('  ' + $(if ($effectiveMode -eq 'Before') { (L 'complianceDiff.autoModeBefore' 'Auto mode: No Before snapshot found -- taking Before snapshot.') } else { (L 'complianceDiff.autoModeAfter' 'Auto mode: Before snapshot found -- taking After snapshot + running diff.') })) -ForegroundColor DarkGray
     }
 }
 
-Write-Host "  Mode       : $effectiveMode"
-Write-Host "  Snapshot ID: $SnapshotId"
+Write-Host ("  {0,-11}: {1}" -f (L 'complianceDiff.modeLabel' 'Mode'), $effectiveMode)
+Write-Host ("  {0,-11}: {1}" -f (L 'complianceDiff.snapshotIdLabel' 'Snapshot ID'), $SnapshotId)
 Write-Host ''
 
 switch ($effectiveMode) {
@@ -2420,67 +2501,67 @@ switch ($effectiveMode) {
         # v1.1.4 NEW: end-to-end environment self-test. Verifies config file
         # presence, parses fields, optionally pings the Anthropic API to
         # confirm the key is valid. One command, zero ambiguity.
-        Write-Section 'CONFIGURATION DIAGNOSTICS'
+        Write-Section (L 'complianceDiff.diagTitle' 'CONFIGURATION DIAGNOSTICS')
 
         # 1. Config file
         if ($cfgFile) {
-            Write-Step "Config file: FOUND -> $cfgFile" 'Green'
+            Write-Step (L 'complianceDiff.diagConfigFound' 'Config file: FOUND -> {path}' @{ path = $cfgFile }) 'Green'
         } else {
-            Write-Step "Config file: NOT FOUND" 'Red'
-            Write-Step "  Searched: $($cfgCandidates -join ', ')" 'Yellow'
+            Write-Step (L 'complianceDiff.diagConfigMissing' 'Config file: NOT FOUND') 'Red'
+            Write-Step ('  ' + (L 'complianceDiff.diagSearched' 'Searched: {paths}' @{ paths = ($cfgCandidates -join ', ') })) 'Yellow'
         }
 
         # 2. Loaded values
         Write-Host ''
-        Write-Step "Loaded values:" 'Cyan'
-        Write-Host "    Technician  : $techName"
-        Write-Host "    Organization: $orgName"
+        Write-Step (L 'complianceDiff.diagValues' 'Loaded values:') 'Cyan'
+        Write-Host ("    {0,-12}: {1}" -f (L 'complianceDiff.diagTechnician' 'Technician'), $techName)
+        Write-Host ("    {0,-12}: {1}" -f (L 'complianceDiff.diagOrganization' 'Organization'), $orgName)
         if ($apiKey -ne '') {
             # Length is the diagnostic that matters here -- it tells a technician
             # whether the value was truncated on paste. The prefix tells them
             # nothing they cannot get from the config file they just edited, and
             # printing it in a diagnostic dump is exactly where it gets pasted
             # into a support thread.
-            Write-Host ("    API Key     : present ({0} chars)" -f $apiKey.Length)
+            Write-Host ("    {0,-12}: {1}" -f (L 'complianceDiff.diagApiKey' 'API Key'), (L 'complianceDiff.diagKeyPresent' 'present ({count} chars)' @{ count = $apiKey.Length }))
         } else {
-            Write-Host "    API Key     : (not set)"
+            Write-Host ("    {0,-12}: {1}" -f (L 'complianceDiff.diagApiKey' 'API Key'), (L 'complianceDiff.diagKeyNotSet' '(not set)'))
         }
 
         # 3. Schema sanity
         Write-Host ''
-        Write-Step "API key format check:" 'Cyan'
+        Write-Step (L 'complianceDiff.diagKeyCheck' 'API key format check:') 'Cyan'
         if ($apiKey -eq '') {
-            Write-Step "  No API key loaded -- AI analysis will be disabled" 'Yellow'
+            Write-Step ('  ' + (L 'complianceDiff.diagNoKey' 'No API key loaded -- AI analysis will be disabled')) 'Yellow'
         } elseif ($apiKey -match '^sk-ant-api03-[A-Za-z0-9_\-]{50,}$') {
-            Write-Step "  Format: VALID (matches sk-ant-api03-... pattern)" 'Green'
+            Write-Step ('  ' + (L 'complianceDiff.diagKeyValid' 'Format: VALID (matches sk-ant-api03-... pattern)')) 'Green'
         } elseif ($apiKey.StartsWith('sk-ant-')) {
-            Write-Step "  Format: PARTIAL (starts with sk-ant- but length/charset suspicious)" 'Yellow'
+            Write-Step ('  ' + (L 'complianceDiff.diagKeyPartial' 'Format: PARTIAL (starts with sk-ant- but length/charset suspicious)')) 'Yellow'
         } else {
-            Write-Step "  Format: INVALID (does not start with sk-ant-)" 'Red'
-            Write-Step "  Get a fresh key at https://console.anthropic.com -> API Keys" 'Yellow'
+            Write-Step ('  ' + (L 'complianceDiff.diagKeyInvalid' 'Format: INVALID (does not start with sk-ant-)')) 'Red'
+            Write-Step ('  ' + (L 'complianceDiff.diagFreshKey' 'Get a fresh key at https://console.anthropic.com -> API Keys')) 'Yellow'
         }
 
         # 4. Live API ping, through the client
         if ($apiKey -ne '') {
             Write-Host ''
-            Write-Step "Live API ping..." 'Cyan'
+            Write-Step (L 'complianceDiff.diagApiPing' 'Live API ping...') 'Cyan'
 
             if (-not $script:AIClientLoaded) {
-                Write-Step "  AI client module could not be loaded -- cannot ping." 'Red'
-                Write-Step "  Expected: SCRIPTS\AI\FieldOps-AIClient.psm1" 'Yellow'
+                Write-Step ('  ' + (L 'complianceDiff.diagClientMissing' 'AI client module could not be loaded -- cannot ping.')) 'Red'
+                Write-Step ('  ' + (L 'complianceDiff.diagExpected' 'Expected: SCRIPTS\AI\FieldOps-AIClient.psm1')) 'Yellow'
             } else {
                 # Pre-flight first. This names a missing key or an unreadable
                 # pricing config without paying a round trip to discover it.
                 $avail = Test-FieldOpsAIAvailability
                 if (-not $avail.HasPricing) {
-                    Write-Step "  Pricing config unreadable -- all calls would be refused." 'Red'
-                    Write-Step "  Check CONFIG\AIModelPricing.json" 'Yellow'
+                    Write-Step ('  ' + (L 'complianceDiff.diagPricing' 'Pricing config unreadable -- all calls would be refused.')) 'Red'
+                    Write-Step ('  ' + (L 'complianceDiff.aiCheckPricing' 'Check CONFIG\AIModelPricing.json')) 'Yellow'
                 }
                 if (-not $avail.HasApiKey) {
                     # Reachable when a key is in a file the client cannot read.
                     # Before key-resolution convergence this was the silent
                     # failure mode: banner says enabled, every call says NoApiKey.
-                    Write-Step "  The client cannot resolve a key, though one was loaded above." 'Red'
+                    Write-Step ('  ' + (L 'complianceDiff.diagNoResolve' 'The client cannot resolve a key, though one was loaded above.')) 'Red'
                 }
 
                 # Then one real minimal call. Trying each model by hand is no
@@ -2493,32 +2574,32 @@ switch ($effectiveMode) {
 
                 if ($ping.Success) {
                     $pingCost = "{0:N4} USD" -f [double]$ping.CostUSD
-                    Write-Step "  SUCCESS via $($ping.Model) ($pingCost)" 'Green'
-                    Write-Step "  AI analysis is fully operational." 'Green'
+                    Write-Step ('  ' + (L 'complianceDiff.diagPingSuccess' 'SUCCESS via {model} ({cost})' @{ model = $ping.Model; cost = $pingCost })) 'Green'
+                    Write-Step ('  ' + (L 'complianceDiff.diagOperational' 'AI analysis is fully operational.')) 'Green'
                     if ($ping.AuditRecordPath) {
-                        Write-Step "  Audit record written: $($ping.AuditRecordPath)" 'DarkGray'
+                        Write-Step ('  ' + (L 'complianceDiff.diagAudit' 'Audit record written: {path}' @{ path = $ping.AuditRecordPath })) 'DarkGray'
                     }
                 } elseif ($ping.HttpStatus -eq 429) {
                     # Being rate limited proves the key is good, which is what a
                     # diagnostic is actually asking. Not a configuration fault.
-                    Write-Step "  Rate limited (429) -- the key is VALID. Try again shortly." 'Yellow'
+                    Write-Step ('  ' + (L 'complianceDiff.diagRateLimited' 'Rate limited (429) -- the key is VALID. Try again shortly.')) 'Yellow'
                 } else {
                     Write-AIFailureGuidance -Call $ping
                     Write-Host ''
-                    Write-Step "  No working AI model found. Local rules will be used." 'Yellow'
+                    Write-Step ('  ' + (L 'complianceDiff.diagNoModel' 'No working AI model found. Local rules will be used.')) 'Yellow'
                     # Escaped: unescaped `$0` and `$5` interpolated as empty
                     # variables here, so this hint used to print "cause:  credit
                     # balance" and "credits ( min)".
-                    Write-Step "  Most common cause: `$0 credit balance on Evaluation plan." 'Yellow'
-                    Write-Step "  Fix: https://console.anthropic.com -> Plans & Billing -> Add credits (`$5 min)" 'Yellow'
-                    Write-Step "  Once credits are added, AI analysis activates automatically." 'DarkGray'
+                    Write-Step ('  ' + (L 'complianceDiff.diagCause' 'Most common cause: $0 credit balance on Evaluation plan.')) 'Yellow'
+                    Write-Step ('  ' + (L 'complianceDiff.diagFix' 'Fix: https://console.anthropic.com -> Plans & Billing -> Add credits ($5 min)')) 'Yellow'
+                    Write-Step ('  ' + (L 'complianceDiff.diagCreditsAuto' 'Once credits are added, AI analysis activates automatically.')) 'DarkGray'
                 }
             }
         }
 
         # 5. Filesystem layout
         Write-Host ''
-        Write-Step "USB filesystem layout:" 'Cyan'
+        Write-Step (L 'complianceDiff.diagFsLayout' 'USB filesystem layout:') 'Cyan'
         foreach ($d in @($scriptsDir, $reportsDir, $snapshotDir, $configDir, $logsDir)) {
             $exists = Test-Path $d
             $color  = if ($exists) { 'Green' } else { 'Yellow' }
@@ -2528,12 +2609,12 @@ switch ($effectiveMode) {
 
         # 6. Existing baselines
         Write-Host ''
-        Write-Step "Existing snapshots for $HOSTNAME on this USB:" 'Cyan'
+        Write-Step (L 'complianceDiff.diagSnapshots' 'Existing snapshots for {host} on this USB:' @{ host = $HOSTNAME }) 'Cyan'
         $existing = @(Get-ChildItem -Path $snapshotDir -ErrorAction SilentlyContinue |
                       Where-Object { $_.Name -match "^$HOSTNAME`_.*\.(json|json\.gz)$" -and $_.Name -notmatch '\.sha256$' } |
                       Sort-Object LastWriteTime -Descending | Select-Object -First 8)
         if ($existing.Count -eq 0) {
-            Write-Step "  (none)" 'DarkGray'
+            Write-Step ('  ' + (L 'complianceDiff.diagNone' '(none)')) 'DarkGray'
         } else {
             foreach ($f in $existing) {
                 $sizeMB = [math]::Round($f.Length / 1MB, 1)
@@ -2543,7 +2624,7 @@ switch ($effectiveMode) {
 
         Write-Host ''
         Write-Host ('=' * $W) -ForegroundColor Cyan
-        Write-Host '  DIAGNOSTICS COMPLETE' -ForegroundColor Green
+        Write-Host ('  ' + (L 'complianceDiff.diagComplete' 'DIAGNOSTICS COMPLETE')) -ForegroundColor Green
         Write-Host ('=' * $W) -ForegroundColor Cyan
         Write-Host ''
     }
@@ -2574,54 +2655,54 @@ switch ($effectiveMode) {
 
         Write-Host ''
         Write-Host ('=' * $W) -ForegroundColor Cyan
-        Write-Host '  BEFORE SNAPSHOT SAVED' -ForegroundColor Green
+        Write-Host ('  ' + (L 'complianceDiff.snapshotSavedSummary' '{type} SNAPSHOT SAVED' @{ type = (Get-SnapshotTypeLabel 'Before').ToUpper() })) -ForegroundColor Green
         Write-Host ('=' * $W) -ForegroundColor Cyan
-        Write-Host "  File       : $saved"
-        Write-Host "  Sidecar    : $([IO.Path]::GetFileName($sidecar))"
-        Write-Host "  SHA256     : $hashDisplay"
-        Write-Host "  Categories : $catCount captured"
-        Write-Host "  Next step  : Run your field actions (AutoFix, AzureADJoin, etc.)"
-        Write-Host "  Then run   : .\Invoke-ComplianceDiff.ps1                       (auto-detects After)"
-        Write-Host "             or .\Invoke-ComplianceDiff.ps1 -Mode After -OpenReport"
+        Write-Host ("  {0,-11}: {1}" -f (L 'complianceDiff.sumFile' 'File'), $saved)
+        Write-Host ("  {0,-11}: {1}" -f (L 'complianceDiff.sumSidecar' 'Sidecar'), [IO.Path]::GetFileName($sidecar))
+        Write-Host ("  {0,-11}: {1}" -f 'SHA256', $hashDisplay)
+        Write-Host ("  {0,-11}: {1}" -f (L 'complianceDiff.sumCategories' 'Categories'), (L 'complianceDiff.catsCaptured' '{count} captured' @{ count = $catCount }))
+        Write-Host ("  {0,-11}: {1}" -f (L 'complianceDiff.sumNextStep' 'Next step'), (L 'complianceDiff.nextStepHint' 'Run your field actions (AutoFix, AzureADJoin, etc.)'))
+        Write-Host ("  {0,-11}: {1}" -f (L 'complianceDiff.sumThenRun' 'Then run'), ('.\Invoke-ComplianceDiff.ps1                       ' + (L 'complianceDiff.autoDetectsAfter' '(auto-detects After)')))
+        Write-Host ('             ' + (L 'complianceDiff.orWord' 'or') + ' .\Invoke-ComplianceDiff.ps1 -Mode After -OpenReport')
         Write-Host ('=' * $W) -ForegroundColor Cyan
     }
 
     'After' {
         $beforePath = if ($BeforeFile) { $BeforeFile } else { Find-BeforeSnapshot $snapshotDir $HOSTNAME $SnapshotId }
         if (-not $beforePath -or -not (Test-Path $beforePath)) {
-            Write-Host '  [ERROR] No Before snapshot found. Run Before mode first.' -ForegroundColor Red
+            Write-Host ('  [ERROR] ' + (L 'complianceDiff.errNoBefore' 'No Before snapshot found. Run Before mode first.')) -ForegroundColor Red
             exit 1
         }
-        Write-Step "Loading Before snapshot: $([IO.Path]::GetFileName($beforePath))"
+        Write-Step (L 'complianceDiff.loadingBefore' 'Loading Before snapshot: {file}' @{ file = [IO.Path]::GetFileName($beforePath) })
         $beforeSnap = Read-Snapshot $beforePath
 
         # v1.1.5 FIX: validate the loaded file is actually a snapshot, not a
         # sidecar or corrupted file. The Data property must exist and contain
         # at least the core categories (Services, Registry, etc.)
         if (-not $beforeSnap.PSObject.Properties['Data']) {
-            Write-Host "  [ERROR] File is not a valid snapshot (no 'Data' property)." -ForegroundColor Red
-            Write-Host "          Loaded: $([IO.Path]::GetFileName($beforePath))" -ForegroundColor Red
-            Write-Host "          This may be a .sha256 sidecar file. Delete it and re-run." -ForegroundColor Yellow
+            Write-Host ('  [ERROR] ' + (L 'complianceDiff.errNotSnapshot' 'File is not a valid snapshot (no ''Data'' property).')) -ForegroundColor Red
+            Write-Host ('          ' + (L 'complianceDiff.loadedFile' 'Loaded: {file}' @{ file = [IO.Path]::GetFileName($beforePath) })) -ForegroundColor Red
+            Write-Host ('          ' + (L 'complianceDiff.sidecarHint' 'This may be a .sha256 sidecar file. Delete it and re-run.')) -ForegroundColor Yellow
             exit 1
         }
         $bCatCount = (Get-DictKeys $beforeSnap.Data).Count
         if ($bCatCount -lt 5) {
-            Write-Host "  [ERROR] Snapshot has only $bCatCount categories (expected 12+). File may be corrupt." -ForegroundColor Red
+            Write-Host ('  [ERROR] ' + (L 'complianceDiff.errFewCats' 'Snapshot has only {count} categories (expected 12+). File may be corrupt.' @{ count = $bCatCount })) -ForegroundColor Red
             exit 1
         }
-        Write-Step "Before snapshot validated: $bCatCount categories" 'DarkGray'
+        Write-Step (L 'complianceDiff.beforeValidated' 'Before snapshot validated: {count} categories' @{ count = $bCatCount }) 'DarkGray'
 
         # v1.1.0: inspect integrity stamp for audit trail
         $bIntegrity = Test-SnapshotIntegrity $beforeSnap
         if ($bIntegrity.HasStamp) {
-            Write-Step "Before snapshot stamp: $($bIntegrity.StampedBy) @ $($bIntegrity.StampedAt) (tool v$($bIntegrity.ToolVersion))" 'DarkGray'
+            Write-Step (L 'complianceDiff.beforeStamp' 'Before snapshot stamp: {by} @ {at} (tool v{version})' @{ by = $bIntegrity.StampedBy; at = $bIntegrity.StampedAt; version = $bIntegrity.ToolVersion }) 'DarkGray'
         } else {
-            Write-Step "Before snapshot has no integrity stamp (pre-v1.1.0 format)" 'DarkGray'
+            Write-Step (L 'complianceDiff.beforeNoStamp' 'Before snapshot has no integrity stamp (pre-{schema} format)' @{ schema = 'v1.1.0' }) 'DarkGray'
         }
 
         $afterSnap   = New-Snapshot 'After'
         $afterSaved  = Save-Snapshot $afterSnap 'After'
-        Write-Step "After snapshot saved: $([IO.Path]::GetFileName($afterSaved))"
+        Write-Step (L 'complianceDiff.afterSaved' 'After snapshot saved: {file}' @{ file = [IO.Path]::GetFileName($afterSaved) })
 
         $allChanges  = Invoke-FullDiff $beforeSnap $afterSnap
         $aiResult    = Invoke-AIAnalysis $allChanges $beforeSnap $afterSnap
@@ -2647,18 +2728,18 @@ switch ($effectiveMode) {
 
         Write-Host ''
         Write-Host ('=' * $W) -ForegroundColor Cyan
-        Write-Host '  COMPLIANCE DIFF COMPLETE' -ForegroundColor Green
+        Write-Host ('  ' + (L 'complianceDiff.diffComplete' 'COMPLIANCE DIFF COMPLETE')) -ForegroundColor Green
         Write-Host ('=' * $W) -ForegroundColor Cyan
-        Write-Host "  Changes detected  : $(@($allChanges).Count)"
-        Write-Host "  Improvements      : $(@($allChanges | Where-Object { $_.LocalClass -eq 'Improvement' }).Count)" -ForegroundColor Green
-        Write-Host "  Regressions       : $(@($allChanges | Where-Object { $_.LocalClass -eq 'Regression' }).Count)"  -ForegroundColor Red
-        Write-Host "  Suspicious        : $(@($allChanges | Where-Object { $_.LocalClass -eq 'Suspicious' }).Count)"  -ForegroundColor Yellow
-        Write-Host "  Total Risk Score  : $totalRisk" -ForegroundColor $(if ($totalRisk -gt 50) { 'Red' } elseif ($totalRisk -gt 0) { 'Yellow' } elseif ($totalRisk -lt 0) { 'Green' } else { 'Gray' })
-        Write-Host "  Rollback commands : $rbCount"
-        Write-Host "  AI Analysis       : $(if ($aiResult) { 'COMPLETE (' + $AI_MODEL + ')' } else { 'LOCAL RULES' })"
-        Write-Host "  HTML Report       : $rpPath"
-        Write-Host "  CSV Export        : $csvPath"
-        Write-Host "  Rollback Script   : $rbPath"
+        Write-Host ("  {0,-18}: {1}" -f (L 'complianceDiff.changesDetected' 'Changes detected'), @($allChanges).Count)
+        Write-Host ("  {0,-18}: {1}" -f (L 'complianceDiff.improvements' 'Improvements'), @($allChanges | Where-Object { $_.LocalClass -eq 'Improvement' }).Count) -ForegroundColor Green
+        Write-Host ("  {0,-18}: {1}" -f (L 'complianceDiff.regressions' 'Regressions'), @($allChanges | Where-Object { $_.LocalClass -eq 'Regression' }).Count) -ForegroundColor Red
+        Write-Host ("  {0,-18}: {1}" -f (L 'complianceDiff.suspicious' 'Suspicious'), @($allChanges | Where-Object { $_.LocalClass -eq 'Suspicious' }).Count) -ForegroundColor Yellow
+        Write-Host ("  {0,-18}: {1}" -f (L 'complianceDiff.riskScore' 'Total Risk Score'), $totalRisk) -ForegroundColor $(if ($totalRisk -gt 50) { 'Red' } elseif ($totalRisk -gt 0) { 'Yellow' } elseif ($totalRisk -lt 0) { 'Green' } else { 'Gray' })
+        Write-Host ("  {0,-18}: {1}" -f (L 'complianceDiff.rollbackCmds' 'Rollback commands'), $rbCount)
+        Write-Host ("  {0,-18}: {1}" -f (L 'complianceDiff.aiAnalysis' 'AI Analysis'), $(if ($aiResult) { (L 'complianceDiff.aiAnalysisComplete' 'COMPLETE ({model})' @{ model = $AI_MODEL }) } else { (L 'complianceDiff.localRules' 'LOCAL RULES') }))
+        Write-Host ("  {0,-18}: {1}" -f (L 'complianceDiff.htmlReport' 'HTML Report'), $rpPath)
+        Write-Host ("  {0,-18}: {1}" -f (L 'complianceDiff.csvExport' 'CSV Export'), $csvPath)
+        Write-Host ("  {0,-18}: {1}" -f (L 'complianceDiff.rollbackScript' 'Rollback Script'), $rbPath)
         Write-Host ('=' * $W) -ForegroundColor Cyan
         Write-Host "  Start-Process ""$rpPath"""
 
@@ -2666,18 +2747,18 @@ switch ($effectiveMode) {
     }
 
     'Compare' {
-        if (-not (Test-Path $BeforeFile)) { Write-Host "  [ERROR] Before file not found: $BeforeFile" -ForegroundColor Red; exit 1 }
-        if (-not (Test-Path $AfterFile))  { Write-Host "  [ERROR] After file not found: $AfterFile"   -ForegroundColor Red; exit 1 }
+        if (-not (Test-Path $BeforeFile)) { Write-Host ('  [ERROR] ' + (L 'complianceDiff.errBeforeFileMissing' 'Before file not found: {path}' @{ path = $BeforeFile })) -ForegroundColor Red; exit 1 }
+        if (-not (Test-Path $AfterFile))  { Write-Host ('  [ERROR] ' + (L 'complianceDiff.errAfterFileMissing' 'After file not found: {path}' @{ path = $AfterFile })) -ForegroundColor Red; exit 1 }
 
-        Write-Step "Loading Before: $([IO.Path]::GetFileName($BeforeFile))"
-        Write-Step "Loading After : $([IO.Path]::GetFileName($AfterFile))"
+        Write-Step (L 'complianceDiff.loadingBeforeFile' 'Loading Before: {file}' @{ file = [IO.Path]::GetFileName($BeforeFile) })
+        Write-Step (L 'complianceDiff.loadingAfterFile' 'Loading After : {file}' @{ file = [IO.Path]::GetFileName($AfterFile) })
         $beforeSnap = Read-Snapshot $BeforeFile
         $afterSnap  = Read-Snapshot $AfterFile
 
         # Validate both are real snapshots
         foreach ($pair in @(@{Name='Before';Snap=$beforeSnap}, @{Name='After';Snap=$afterSnap})) {
             if (-not $pair.Snap.PSObject.Properties['Data']) {
-                Write-Host "  [ERROR] $($pair.Name) file is not a valid snapshot (no 'Data' property)." -ForegroundColor Red
+                Write-Host ('  [ERROR] ' + (L 'complianceDiff.errPairNotSnapshot' '{name} file is not a valid snapshot (no ''Data'' property).' @{ name = (Get-SnapshotTypeLabel $pair.Name) })) -ForegroundColor Red
                 exit 1
             }
         }
@@ -2685,8 +2766,8 @@ switch ($effectiveMode) {
         # v1.1.0: display integrity stamp audit trail
         $bIntegrity = Test-SnapshotIntegrity $beforeSnap
         $aIntegrity = Test-SnapshotIntegrity $afterSnap
-        if ($bIntegrity.HasStamp) { Write-Step "Before stamp: $($bIntegrity.StampedBy) @ $($bIntegrity.StampedAt)" 'DarkGray' }
-        if ($aIntegrity.HasStamp) { Write-Step "After  stamp: $($aIntegrity.StampedBy) @ $($aIntegrity.StampedAt)" 'DarkGray' }
+        if ($bIntegrity.HasStamp) { Write-Step (L 'complianceDiff.beforeStampShort' 'Before stamp: {by} @ {at}' @{ by = $bIntegrity.StampedBy; at = $bIntegrity.StampedAt }) 'DarkGray' }
+        if ($aIntegrity.HasStamp) { Write-Step (L 'complianceDiff.afterStampShort' 'After  stamp: {by} @ {at}' @{ by = $aIntegrity.StampedBy; at = $aIntegrity.StampedAt }) 'DarkGray' }
 
         $allChanges = Invoke-FullDiff $beforeSnap $afterSnap
         $aiResult   = Invoke-AIAnalysis $allChanges $beforeSnap $afterSnap
@@ -2703,11 +2784,11 @@ switch ($effectiveMode) {
 
         Write-Host ''
         Write-Host ('=' * $W) -ForegroundColor Cyan
-        Write-Host '  COMPARE COMPLETE' -ForegroundColor Green
+        Write-Host ('  ' + (L 'complianceDiff.compareComplete' 'COMPARE COMPLETE')) -ForegroundColor Green
         Write-Host ('=' * $W) -ForegroundColor Cyan
-        Write-Host "  Total changes : $(@($allChanges).Count)"
-        Write-Host "  HTML Report   : $rpPath"
-        Write-Host "  CSV Export    : $csvPath"
+        Write-Host ("  {0,-14}: {1}" -f (L 'complianceDiff.totalChangesLabel' 'Total changes'), @($allChanges).Count)
+        Write-Host ("  {0,-14}: {1}" -f (L 'complianceDiff.htmlReport' 'HTML Report'), $rpPath)
+        Write-Host ("  {0,-14}: {1}" -f (L 'complianceDiff.csvExport' 'CSV Export'), $csvPath)
         if ($OpenReport) { Start-Process $rpPath }
     }
 
@@ -2718,8 +2799,8 @@ switch ($effectiveMode) {
     'QuickDiff' {
         # All-in-one: Before -> run action script -> After -> diff -> report
         if ($Action -eq '') {
-            Write-Host '  [ERROR] QuickDiff requires -Action parameter.' -ForegroundColor Red
-            Write-Host '  Example: .\Invoke-ComplianceDiff.ps1 -Mode QuickDiff -Action ".\Invoke-AutoFix.ps1"' -ForegroundColor Yellow
+            Write-Host ('  [ERROR] ' + (L 'complianceDiff.errQuickNeedsAction' 'QuickDiff requires -Action parameter.')) -ForegroundColor Red
+            Write-Host ('  ' + (L 'complianceDiff.exampleLabel' 'Example:') + ' .\Invoke-ComplianceDiff.ps1 -Mode QuickDiff -Action ".\Invoke-AutoFix.ps1"') -ForegroundColor Yellow
             exit 1
         }
 
@@ -2729,34 +2810,34 @@ switch ($effectiveMode) {
             $actionPath = Join-Path (Get-Location).Path $actionPath
         }
         if (-not (Test-Path $actionPath)) {
-            Write-Host "  [ERROR] Action script not found: $actionPath" -ForegroundColor Red
+            Write-Host ('  [ERROR] ' + (L 'complianceDiff.errActionMissing' 'Action script not found: {path}' @{ path = $actionPath })) -ForegroundColor Red
             exit 1
         }
 
-        Write-Section 'QUICKDIFF: PHASE 1 - BEFORE SNAPSHOT'
+        Write-Section (L 'complianceDiff.qdPhase1' 'QUICKDIFF: PHASE 1 - BEFORE SNAPSHOT')
         $beforeSnap = New-Snapshot 'Before'
         $beforeSaved = Save-Snapshot $beforeSnap 'Before'
-        Write-Step "Before saved: $([IO.Path]::GetFileName($beforeSaved))" 'Green'
+        Write-Step (L 'complianceDiff.beforeSavedShort' 'Before saved: {file}' @{ file = [IO.Path]::GetFileName($beforeSaved) }) 'Green'
 
-        Write-Section "QUICKDIFF: PHASE 2 - EXECUTING ACTION"
-        Write-Step "Running: $Action" 'Cyan'
+        Write-Section (L 'complianceDiff.qdPhase2' 'QUICKDIFF: PHASE 2 - EXECUTING ACTION')
+        Write-Step (L 'complianceDiff.runningAction' 'Running: {action}' @{ action = $Action }) 'Cyan'
         Write-Host ''
         $actionSw = [System.Diagnostics.Stopwatch]::StartNew()
         try {
             & $actionPath
         } catch {
             Write-Host ''
-            Write-Step "[WARN] Action script threw an error: $_" 'Yellow'
-            Write-Step "Continuing with After snapshot anyway..." 'DarkGray'
+            Write-Step ('[WARN] ' + (L 'complianceDiff.warnActionThrew' 'Action script threw an error: {error}' @{ error = $_ })) 'Yellow'
+            Write-Step (L 'complianceDiff.continuingAfter' 'Continuing with After snapshot anyway...') 'DarkGray'
         }
         $actionSw.Stop()
         Write-Host ''
-        Write-Step "Action completed in $([math]::Round($actionSw.Elapsed.TotalSeconds,1))s" 'Green'
+        Write-Step (L 'complianceDiff.actionCompleted' 'Action completed in {time}s' @{ time = [math]::Round($actionSw.Elapsed.TotalSeconds,1) }) 'Green'
 
-        Write-Section 'QUICKDIFF: PHASE 3 - AFTER SNAPSHOT + DIFF'
+        Write-Section (L 'complianceDiff.qdPhase3' 'QUICKDIFF: PHASE 3 - AFTER SNAPSHOT + DIFF')
         $afterSnap  = New-Snapshot 'After'
         $afterSaved = Save-Snapshot $afterSnap 'After'
-        Write-Step "After saved: $([IO.Path]::GetFileName($afterSaved))" 'Green'
+        Write-Step (L 'complianceDiff.afterSavedShort' 'After saved: {file}' @{ file = [IO.Path]::GetFileName($afterSaved) }) 'Green'
 
         $allChanges = Invoke-FullDiff $beforeSnap $afterSnap
         $aiResult   = Invoke-AIAnalysis $allChanges $beforeSnap $afterSnap
@@ -2778,25 +2859,25 @@ switch ($effectiveMode) {
 
         Write-Host ''
         Write-Host ('=' * $W) -ForegroundColor Cyan
-        Write-Host '  QUICKDIFF COMPLETE' -ForegroundColor Green
+        Write-Host ('  ' + (L 'complianceDiff.quickDiffComplete' 'QUICKDIFF COMPLETE')) -ForegroundColor Green
         Write-Host ('=' * $W) -ForegroundColor Cyan
-        Write-Host "  Action executed  : $Action"
-        Write-Host "  Action duration  : $([math]::Round($actionSw.Elapsed.TotalSeconds,1))s"
-        Write-Host "  Changes detected : $(@($allChanges).Count)"
-        Write-Host "  Improvements     : $(@($allChanges | Where-Object { $_.LocalClass -eq 'Improvement' }).Count)" -ForegroundColor Green
-        Write-Host "  Regressions      : $(@($allChanges | Where-Object { $_.LocalClass -eq 'Regression' }).Count)"  -ForegroundColor Red
-        Write-Host "  Suspicious       : $(@($allChanges | Where-Object { $_.LocalClass -eq 'Suspicious' }).Count)"  -ForegroundColor Yellow
-        Write-Host "  Total Risk Score : $totalRisk" -ForegroundColor $(if ($totalRisk -gt 50) { 'Red' } elseif ($totalRisk -gt 0) { 'Yellow' } elseif ($totalRisk -lt 0) { 'Green' } else { 'Gray' })
-        Write-Host "  HTML Report      : $rpPath"
-        Write-Host "  CSV Export       : $csvPath"
-        Write-Host "  Rollback Script  : $rbPath"
+        Write-Host ("  {0,-17}: {1}" -f (L 'complianceDiff.actionExecuted' 'Action executed'), $Action)
+        Write-Host ("  {0,-17}: {1}" -f (L 'complianceDiff.actionDuration' 'Action duration'), ("{0}s" -f [math]::Round($actionSw.Elapsed.TotalSeconds,1)))
+        Write-Host ("  {0,-17}: {1}" -f (L 'complianceDiff.changesDetected' 'Changes detected'), @($allChanges).Count)
+        Write-Host ("  {0,-17}: {1}" -f (L 'complianceDiff.improvements' 'Improvements'), @($allChanges | Where-Object { $_.LocalClass -eq 'Improvement' }).Count) -ForegroundColor Green
+        Write-Host ("  {0,-17}: {1}" -f (L 'complianceDiff.regressions' 'Regressions'), @($allChanges | Where-Object { $_.LocalClass -eq 'Regression' }).Count) -ForegroundColor Red
+        Write-Host ("  {0,-17}: {1}" -f (L 'complianceDiff.suspicious' 'Suspicious'), @($allChanges | Where-Object { $_.LocalClass -eq 'Suspicious' }).Count) -ForegroundColor Yellow
+        Write-Host ("  {0,-17}: {1}" -f (L 'complianceDiff.riskScore' 'Total Risk Score'), $totalRisk) -ForegroundColor $(if ($totalRisk -gt 50) { 'Red' } elseif ($totalRisk -gt 0) { 'Yellow' } elseif ($totalRisk -lt 0) { 'Green' } else { 'Gray' })
+        Write-Host ("  {0,-17}: {1}" -f (L 'complianceDiff.htmlReport' 'HTML Report'), $rpPath)
+        Write-Host ("  {0,-17}: {1}" -f (L 'complianceDiff.csvExport' 'CSV Export'), $csvPath)
+        Write-Host ("  {0,-17}: {1}" -f (L 'complianceDiff.rollbackScript' 'Rollback Script'), $rbPath)
         Write-Host ('=' * $W) -ForegroundColor Cyan
 
         if ($OpenReport) { Start-Process $rpPath }
     }
 
     'Cleanup' {
-        Write-Section 'SNAPSHOT CLEANUP'
+        Write-Section (L 'complianceDiff.cleanupTitle' 'SNAPSHOT CLEANUP')
 
         $allSnaps = @(Get-ChildItem -Path $snapshotDir -ErrorAction SilentlyContinue |
                       Where-Object { $_.Name -match '\.(json|json\.gz)$' -and $_.Name -notmatch '\.sha256$' } |
@@ -2807,9 +2888,9 @@ switch ($effectiveMode) {
         $totalSize = ($allSnaps | Measure-Object -Property Length -Sum).Sum
         $totalMB   = [math]::Round($totalSize / 1MB, 1)
 
-        Write-Step "Snapshot directory: $snapshotDir" 'Cyan'
-        Write-Step "Total snapshots: $($allSnaps.Count) ($totalMB MB)" 'Cyan'
-        Write-Step "Sidecar files: $($sidecars.Count)" 'DarkGray'
+        Write-Step (L 'complianceDiff.snapshotDir' 'Snapshot directory: {path}' @{ path = $snapshotDir }) 'Cyan'
+        Write-Step (L 'complianceDiff.totalSnapshots' 'Total snapshots: {count} ({size} MB)' @{ count = $allSnaps.Count; size = $totalMB }) 'Cyan'
+        Write-Step (L 'complianceDiff.sidecarFiles' 'Sidecar files: {count}' @{ count = $sidecars.Count }) 'DarkGray'
         Write-Host ''
 
         # Group by hostname
@@ -2825,53 +2906,53 @@ switch ($effectiveMode) {
 
         foreach ($hname in $byHost.Keys) {
             $hostSnaps = @($byHost[$hname] | Sort-Object LastWriteTime -Descending)
-            Write-Step "$hname : $($hostSnaps.Count) snapshot(s)" 'Cyan'
+            Write-Step (L 'complianceDiff.hostSnapshots' '{host} : {count} snapshot(s)' @{ host = $hname; count = $hostSnaps.Count }) 'Cyan'
 
             if ($hostSnaps.Count -gt $KeepSnapshots) {
                 $extras = @($hostSnaps | Select-Object -Skip $KeepSnapshots)
                 foreach ($e in $extras) {
                     $null = $toDelete.Add($e)
                     $sizeMB = [math]::Round($e.Length / 1MB, 1)
-                    Write-Step "  DELETE: $($e.Name) ($sizeMB MB)" 'Yellow'
+                    Write-Step ('  ' + (L 'complianceDiff.deleteLine' 'DELETE: {name} ({size} MB)' @{ name = $e.Name; size = $sizeMB })) 'Yellow'
                     # Find matching sidecar
                     $sc = $sidecars | Where-Object { $_.Name -eq "$($e.Name).sha256" }
                     if ($sc) { $null = $toDeleteSC.Add($sc) }
                 }
                 $kept = @($hostSnaps | Select-Object -First $KeepSnapshots)
                 foreach ($k in $kept) {
-                    Write-Step "  KEEP  : $($k.Name)" 'DarkGray'
+                    Write-Step ('  ' + (L 'complianceDiff.keepLine' 'KEEP  : {name}' @{ name = $k.Name })) 'DarkGray'
                 }
             } else {
                 foreach ($k in $hostSnaps) {
-                    Write-Step "  KEEP  : $($k.Name)" 'DarkGray'
+                    Write-Step ('  ' + (L 'complianceDiff.keepLine' 'KEEP  : {name}' @{ name = $k.Name })) 'DarkGray'
                 }
             }
         }
 
         if ($toDelete.Count -eq 0) {
             Write-Host ''
-            Write-Step "Nothing to clean up. All hosts have $KeepSnapshots or fewer snapshots." 'Green'
+            Write-Step (L 'complianceDiff.cleanupNone' 'Nothing to clean up. All hosts have {keep} or fewer snapshots.' @{ keep = $KeepSnapshots }) 'Green'
         } else {
             $delMB = [math]::Round(($toDelete | Measure-Object -Property Length -Sum).Sum / 1MB, 1)
             Write-Host ''
-            Write-Step "Will delete $($toDelete.Count) snapshot(s) + $($toDeleteSC.Count) sidecar(s) = $delMB MB" 'Yellow'
-            $confirm = Read-Host "  Proceed? (Y/N)"
-            if ($confirm -match '^[Yy]') {
+            Write-Step (L 'complianceDiff.cleanupDelete' 'Will delete {count} snapshot(s) + {sidecars} sidecar(s) = {size} MB' @{ count = $toDelete.Count; sidecars = $toDeleteSC.Count; size = $delMB }) 'Yellow'
+            $confirm = Read-Host ('  ' + (L 'complianceDiff.cleanupConfirm' 'Proceed? (Y/N)'))
+            if ($confirm -match '^[YyOo]') {
                 foreach ($f in $toDelete) {
                     try { Remove-Item $f.FullName -Force } catch { }
                 }
                 foreach ($f in $toDeleteSC) {
                     try { Remove-Item $f.FullName -Force } catch { }
                 }
-                Write-Step "Deleted $($toDelete.Count) snapshot(s) and $($toDeleteSC.Count) sidecar(s)." 'Green'
+                Write-Step (L 'complianceDiff.cleanupDeleted' 'Deleted {count} snapshot(s) and {sidecars} sidecar(s).' @{ count = $toDelete.Count; sidecars = $toDeleteSC.Count }) 'Green'
             } else {
-                Write-Step "Cleanup cancelled." 'DarkGray'
+                Write-Step (L 'complianceDiff.cleanupCancelled' 'Cleanup cancelled.') 'DarkGray'
             }
         }
 
         Write-Host ''
         Write-Host ('=' * $W) -ForegroundColor Cyan
-        Write-Host '  CLEANUP COMPLETE' -ForegroundColor Green
+        Write-Host ('  ' + (L 'complianceDiff.cleanupComplete' 'CLEANUP COMPLETE')) -ForegroundColor Green
         Write-Host ('=' * $W) -ForegroundColor Cyan
     }
 
@@ -2879,18 +2960,18 @@ switch ($effectiveMode) {
         $reports = @(Get-ChildItem -Path $reportsDir -Filter "ComplianceDiff_*.html" -ErrorAction SilentlyContinue |
                      Sort-Object LastWriteTime -Descending)
         if ($reports.Count -eq 0) {
-            Write-Host '  No compliance diff reports found.' -ForegroundColor Yellow
-            Write-Host "  Run a Before + After cycle first to generate a report." -ForegroundColor DarkGray
+            Write-Host ('  ' + (L 'complianceDiff.noReports' 'No compliance diff reports found.')) -ForegroundColor Yellow
+            Write-Host ('  ' + (L 'complianceDiff.runCycleFirst' 'Run a Before + After cycle first to generate a report.')) -ForegroundColor DarkGray
         } else {
             $latest = $reports[0]
-            Write-Host "  Opening latest report: $($latest.Name)" -ForegroundColor Cyan
-            Write-Host "  Generated: $($latest.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss'))" -ForegroundColor DarkGray
-            Write-Host "  Size: $([math]::Round($latest.Length / 1KB, 1)) KB" -ForegroundColor DarkGray
+            Write-Host ('  ' + (L 'complianceDiff.openingLatest' 'Opening latest report: {name}' @{ name = $latest.Name })) -ForegroundColor Cyan
+            Write-Host ('  ' + (L 'complianceDiff.generatedAt' 'Generated: {date}' @{ date = $latest.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss') })) -ForegroundColor DarkGray
+            Write-Host ('  ' + (L 'complianceDiff.sizeKB' 'Size: {size} KB' @{ size = [math]::Round($latest.Length / 1KB, 1) })) -ForegroundColor DarkGray
             Start-Process $latest.FullName
 
             if ($reports.Count -gt 1) {
                 Write-Host ''
-                Write-Host '  Recent reports:' -ForegroundColor DarkGray
+                Write-Host ('  ' + (L 'complianceDiff.recentReports' 'Recent reports:')) -ForegroundColor DarkGray
                 foreach ($r in ($reports | Select-Object -First 5)) {
                     $sizKB = [math]::Round($r.Length / 1KB, 1)
                     Write-Host "    $($r.LastWriteTime.ToString('yyyy-MM-dd HH:mm'))  $($r.Name)  ($sizKB KB)" -ForegroundColor DarkGray

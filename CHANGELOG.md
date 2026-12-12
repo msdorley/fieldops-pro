@@ -14,7 +14,70 @@ only lists additions is a marketing document.
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- **The compliance-diff console speaks the operator's language.** Launched
+  from a French launcher, the compliance-diff engine answered in English: the
+  bundle held 90 translated `complianceDiff` keys and nothing read them. Every
+  line it prints now comes from the bundle, 237 keys in both languages, with
+  the English text as the fallback when the bundle cannot be read. The French
+  that shipped had every accent stripped; it has been rewritten. Seven keys
+  describing a per-model test loop that no longer exists are removed. A new
+  `-Language` parameter overrides the language; left empty, the tool keeps
+  whatever the launcher chose
+- Under a diff category, the change count now reads `12 changes` rather than
+  `12 service changes`: the line above already names the category, and one
+  wording per count is what lets it be translated
+- The cleanup confirmation accepts `O` as well as `Y`, because the French
+  prompt asks `(O/N)`
+- **The protocol handler and its setup script speak the operator's language
+  too.** `Register-FieldOpsProtocol.ps1` and `Invoke-FieldOpsHandler.ps1` read
+  their console text from the `protocol` keys, which had no reader either. The
+  handler's log lines stay English on purpose: `protocol-handler.log` is a
+  record for support, and three keys that translated those log lines are
+  removed. The launcher's last five literal lines are routed as well
+- **The security scan and network repair engines speak the operator's
+  language.** Their banner, section headers, summary and remediation menu come
+  from two new bundle sections, `securityScan` (48 keys) and `netRepair`
+  (37 keys). Check names, values and findings stay English on purpose: the
+  same strings feed the HTML report, the JSON sidecar and the compliance
+  evaluators, which match on their wording. Both menus accept `TOUT` and
+  `PASSER` alongside `ALL` and `SKIP`, and their confirmation accepts `O` as
+  well as `Y`
+- The launcher's French carries its accents again: 31 menu, status bar and
+  prompt strings had them stripped. The audit found them once the launcher
+  was checked in full. Its status bar now shows `No IP` and `Unknown`
+  from the bundle, and its English fallbacks match the bundle
+- Run on their own, the routed tools no longer print the detected language
+  code on their first line
+- A full run (`Invoke-FieldOps.ps1`) pins the engines it runs to English
+  through `FIELDOPS_CONSOLE_LANGUAGE`. It reads each engine's grade and counts
+  from the console text, so a French console would have left a French full
+  run without grades. Audited
+
+- **Disk analysis, Azure AD join, AutoFix and the playbook runner speak the
+  operator's language.** Their console text reads from four new bundle
+  sections: `diskAnalysis` (38 keys), `azureADJoin` (59), `autoFix` (62) and
+  `playbook` (61). As with the other engines, check names, values and
+  findings stay English. Every yes/no prompt in them accepts `O`, and the
+  disk and Azure AD menus accept `TOUT` and `PASSER`. A full run pins disk
+  analysis and Azure AD join to English too, for the reason above
+- **Every console the launcher opens now speaks the operator's language.**
+  PC health, software deploy, VPN setup, the fleet report and the incident
+  report read from five new bundle sections: `pcHealth` (79 keys),
+  `softwareDeploy` (78), `vpnSetup` (85), `fleetReport` (34) and
+  `incidentReport` (26). Boxed menus keep their right border in French. Yes/no
+  prompts accept `O`, and VPN removal accepts `OUI` as well as `YES`. PC health
+  honours the full run's English pin
+
+### Added
+
+- `Audit-ConsoleRouting`, an audit that each routed tool reads all of its
+  console text from the bundle, that every key it asks for exists in both
+  languages, and that the bundle carries no key under its prefix the tool does
+  not read. It also fails on French with stripped accents. Shown failing
+  against the previous version before it was committed. The table of routed
+  tools grows with each 7.2 change
 
 ---
 

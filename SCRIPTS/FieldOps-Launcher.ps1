@@ -100,7 +100,7 @@ $localeAvailable = $false
 if (Test-Path $_localeMod) {
     try {
         Import-Module $_localeMod -Force -DisableNameChecking -ErrorAction Stop
-        Initialize-Locale -Language $Language -ConfigDir $configDir
+        $null = Initialize-Locale -Language $Language -ConfigDir $configDir
         $localeAvailable = $true
     } catch {
         Write-Warning "FieldOps-Locale.psm1 import failed: $_ -- falling back to English."
@@ -325,7 +325,7 @@ function Get-MachineIdentity {
 # ==============================================================================
 function Get-LiveStatus {
     $st = @{
-        IP        = '?'
+        IP        = (L 'launcher.bar.noip' 'No IP')
         FreeMem   = '?'
         Cpu       = '?'
         Aad       = '?'
@@ -351,7 +351,7 @@ function Get-LiveStatus {
         $st.Aad = if     ($r -match 'AzureAdJoined\s*:\s*YES')   { (L 'launcher.bar.aad'       'Azure AD Joined') }
                   elseif ($r -match 'WorkplaceJoined\s*:\s*YES') { (L 'launcher.bar.wpj'       'Workplace Joined') }
                   else                                           { (L 'launcher.bar.workgroup' 'Workgroup') }
-    } catch { $st.Aad = '?' }
+    } catch { $st.Aad = (L 'launcher.bar.unknown' 'Unknown') }
     return $st
 }
 
@@ -611,7 +611,7 @@ function Show-PostOpPrompt {
         Write-Host ('  (' + $kb + ' KB)') -ForegroundColor DarkGray
     }
     if ($allNew.Count -gt 5) {
-        Write-Host ('    ... and ' + ($allNew.Count - 5) + ' more') -ForegroundColor DarkGray
+        Write-Host ('    ' + (L 'launcher.postop.more' '... and {count} more' @{ count = ($allNew.Count - 5) })) -ForegroundColor DarkGray
     }
 
     Nl
@@ -681,7 +681,7 @@ function Show-PostOpPrompt {
                 Write-Host ('  ' + (L 'launcher.postop.launchplan' 'Launching AutoFix Plan-Before-Execute...')) -ForegroundColor Magenta
                 Start-Sleep -Milliseconds 600
                 # Recurse into ourselves -- this will produce its own post-op prompt at the end
-                Invoke-FieldScript 'Core\Invoke-AutoFixPlan.ps1' (L 'launcher.menu.autofixplan' 'AutoFix Plan-Before-Execute')
+                Invoke-FieldScript 'Core\Invoke-AutoFixPlan.ps1' (L 'launcher.menu.autofixplan' 'AutoFix Plan-Before-Execute (AI risk analysis per fix, full audit trail)')
                 return
             }
         }
@@ -693,7 +693,7 @@ function Show-PostOpPrompt {
 
     # After action (except N which already returned), pause briefly then return
     Nl
-    Write-Host ('  ' + (L 'launcher.run.completed' 'Press any key to return to the menu...')) -ForegroundColor DarkGray
+    Write-Host ('  ' + (L 'launcher.run.completed' 'Completed. Press any key to return to the menu...')) -ForegroundColor DarkGray
     $null = $HOST.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
 }
 
@@ -748,7 +748,7 @@ function Invoke-Quit {
     MenuRowWide '1' Cyan     (L 'launcher.quit.reboot'   'Reboot system')
     MenuRowWide '2' Cyan     (L 'launcher.quit.shutdown' 'Shutdown system')
     MenuRowWide '3' White    (L 'launcher.quit.exit'     'Exit to PowerShell')
-    MenuRowWide '4' DarkGray (L 'launcher.quit.cancel'   'Cancel (return to menu)')
+    MenuRowWide '4' DarkGray (L 'launcher.quit.cancel'   'Cancel')
     Hr
     Nl
     Write-Host ('  ' + (L 'launcher.quit.choice' 'Choice') + ': ') -ForegroundColor DarkGray -NoNewline
@@ -769,13 +769,13 @@ if (Test-Path $_fieldOpsTools) {
     try {
         . $_fieldOpsTools
     } catch {
-        Write-Host "  [!] FieldOps-Tools.ps1 failed to load: $_" -ForegroundColor Red
-        Write-Host '       [T] Portable Tools Menu will not be available.' -ForegroundColor Yellow
+        Write-Host ('  [!] ' + (L 'launcher.tools.loadFailed' 'FieldOps-Tools.ps1 failed to load: {error}' @{ error = $_ })) -ForegroundColor Red
+        Write-Host ('       [T] ' + (L 'launcher.tools.unavailable' 'Portable Tools Menu is unavailable -- FieldOps-Tools.ps1 was not loaded.')) -ForegroundColor Yellow
         Nl
     }
 } else {
-    Write-Host "  [!] FieldOps-Tools.ps1 not found at: $_fieldOpsTools" -ForegroundColor Red
-    Write-Host '       [T] Portable Tools Menu will not be available.' -ForegroundColor Yellow
+    Write-Host ('  [!] ' + (L 'launcher.tools.notFound' 'FieldOps-Tools.ps1 not found at: {path}' @{ path = $_fieldOpsTools })) -ForegroundColor Red
+    Write-Host ('       [T] ' + (L 'launcher.tools.unavailable' 'Portable Tools Menu is unavailable -- FieldOps-Tools.ps1 was not loaded.')) -ForegroundColor Yellow
     Nl
 }
 
@@ -797,12 +797,12 @@ while ($true) {
         '6' { Invoke-FieldScript 'Deployment\Invoke-AzureADJoin.ps1'    (L 'launcher.menu.aadjoin'    'Azure AD Join Workflow') }
         '7' { Invoke-FieldScript 'Deployment\Invoke-VPNSetup.ps1'       (L 'launcher.menu.vpn'        'GlobalProtect VPN Setup') }
         '8' { Invoke-FieldScript 'Reporting\New-IncidentReport.ps1'     (L 'launcher.menu.incident'   'Incident Report (HTML)') }
-        '9' { Invoke-FieldScript 'Core\Invoke-ComplianceDiff.ps1'       (L 'launcher.menu.compliance' 'Compliance Snapshot & Diff') }
-        'D' { Invoke-FieldScript 'Core\Invoke-Dashboard.ps1'            (L 'launcher.menu.dashboard'  'HTML Dashboard') @{ OpenDashboard = $true } }
-        'F' { Invoke-FieldScript 'Core\Invoke-FleetReport.ps1'          (L 'launcher.menu.fleet'      'Fleet Report') }
-        'P' { Invoke-FieldScript 'Core\Invoke-Playbook.ps1'             (L 'launcher.menu.playbook'   'Playbook Runner') }
-        'A' { Invoke-FieldScript 'Core\Invoke-AutoFix.ps1'              (L 'launcher.menu.autofix'    'AutoFix') }
-        'N' { Invoke-FieldScript 'Core\Invoke-AutoFixPlan.ps1'          (L 'launcher.menu.autofixplan' 'AutoFix Plan-Before-Execute') }
+        '9' { Invoke-FieldScript 'Core\Invoke-ComplianceDiff.ps1'       (L 'launcher.menu.compliance' 'Compliance Snapshot & Diff (16 categories, MITRE ATT&CK mappings, GZip)') }
+        'D' { Invoke-FieldScript 'Core\Invoke-Dashboard.ps1'            (L 'launcher.menu.dashboard'  'Build HTML Dashboard (single-file report from latest snapshots)') @{ OpenDashboard = $true } }
+        'F' { Invoke-FieldScript 'Core\Invoke-FleetReport.ps1'          (L 'launcher.menu.fleet'      'Fleet Report (multi-host rollup of last 90 days)') }
+        'P' { Invoke-FieldScript 'Core\Invoke-Playbook.ps1'             (L 'launcher.menu.playbook'   'Run Playbook (hardware-audit, security-hardening, etc.)') }
+        'A' { Invoke-FieldScript 'Core\Invoke-AutoFix.ps1'              (L 'launcher.menu.autofix'    'AutoFix (guided remediation)') }
+        'N' { Invoke-FieldScript 'Core\Invoke-AutoFixPlan.ps1'          (L 'launcher.menu.autofixplan' 'AutoFix Plan-Before-Execute (AI risk analysis per fix, full audit trail)') }
         'T' {
             if (Get-Command Show-ToolsMenu -ErrorAction SilentlyContinue) {
                 Show-ToolsMenu

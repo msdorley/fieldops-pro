@@ -51,6 +51,52 @@ $playbooksDir= Join-Path $usbRoot 'PLAYBOOKS'
 $configDir   = Join-Path $usbRoot 'CONFIG'
 $logsDir     = Join-Path $usbRoot 'LOGS'
 
+# ============================================================
+# CONSOLE LANGUAGE (7.2d)
+# ============================================================
+# Console text comes from CONFIG\lang through L. Check names, values and
+# findings stay English on purpose: they feed the HTML report and the JSON
+# sidecar. Run from the launcher, the locale module is already loaded with
+# the operator's language; re-importing it with -Force would detect the
+# language again, so a loaded module is used as it stands.
+$script:PbLocaleReady = $false
+try {
+    if (Get-Module -Name 'FieldOps-Locale') {
+        $script:PbLocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $scriptDir 'FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $null = Initialize-Locale -ConfigDir $configDir
+            $script:PbLocaleReady = $true
+        }
+    }
+} catch {
+    Write-Host "  [WARN] Locale module unavailable, using English: $_" -ForegroundColor Yellow
+}
+# French needs UTF-8 output when this runs on its own rather than from the
+# launcher, which sets the same thing.
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default. {name} tokens are substituted
+    # here, literally, rather than by Get-LocaleString: its -replace treats a
+    # '$' in a value (a path, an error message) as a regex group reference.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:PbLocaleReady) -and $script:PbLocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
+
 # ==============================================================
 # CONFIG
 # ==============================================================
@@ -89,14 +135,14 @@ $SR_HALT  = 'HALT'
 # ==============================================================
 function Write-Banner {
     Write-Host ('=' * $W) -ForegroundColor Cyan
-    Write-Host "  FIELDOPS PRO -- PLAYBOOK ORCHESTRATOR v$VERSION" -ForegroundColor White
+    Write-Host ('  ' + (L 'playbook.fieldopsProPlaybookOrchestrator' 'FIELDOPS PRO -- PLAYBOOK ORCHESTRATOR v{version}' @{ version = $VERSION })) -ForegroundColor White
     if ($DryRun) {
-        Write-Host "  *** DRY RUN MODE -- NO CHANGES WILL BE MADE ***" -ForegroundColor Yellow
+        Write-Host ('  ' + (L 'playbook.dryRunModeNo' '*** DRY RUN MODE -- NO CHANGES WILL BE MADE ***')) -ForegroundColor Yellow
     }
     Write-Host ('=' * $W) -ForegroundColor Cyan
-    Write-Host "  Technician : $techName"
-    Write-Host "  Host       : $HOSTNAME"
-    Write-Host "  Date       : $($NOW.ToString('yyyy-MM-dd HH:mm:ss'))"
+    Write-Host ('  ' + (L 'playbook.technician' 'Technician : {techName}' @{ techName = $techName }))
+    Write-Host ('  ' + (L 'playbook.host' 'Host       : {hostname}' @{ hostname = $HOSTNAME }))
+    Write-Host ('  ' + (L 'playbook.date' 'Date       : {time}' @{ time = ($NOW.ToString('yyyy-MM-dd HH:mm:ss')) }))
     Write-Host ('=' * $W) -ForegroundColor Cyan
 }
 
@@ -110,8 +156,8 @@ function Write-StepHeader {
     param([int]$Num, [int]$Total, [string]$Name, [string]$Engine, [string]$Mode)
     Write-Host ''
     Write-Host ('  ' + ('=' * ($W - 2))) -ForegroundColor DarkCyan
-    Write-Host "  STEP $Num/$Total : $Name" -ForegroundColor Cyan
-    Write-Host "  Engine     : $Engine  |  Mode: $Mode" -ForegroundColor DarkGray
+    Write-Host ('  ' + (L 'playbook.step' 'STEP {num}/{total} : {name}' @{ num = $Num; total = $Total; name = $Name })) -ForegroundColor Cyan
+    Write-Host ('  ' + (L 'playbook.engineMode' 'Engine     : {engine}  |  Mode: {mode}' @{ engine = $Engine; mode = $Mode })) -ForegroundColor DarkGray
     Write-Host ('  ' + ('=' * ($W - 2))) -ForegroundColor DarkCyan
 }
 
@@ -126,7 +172,7 @@ function Write-StepResult {
         default  { 'Gray'   }
     }
     Write-Host ''
-    Write-Host "  [STEP $Result]  $Detail" -ForegroundColor $color
+    Write-Host ('  ' + (L 'playbook.step2' '[STEP {result}]  {detail}' @{ result = $Result; detail = $Detail })) -ForegroundColor $color
     Write-Host ''
 }
 
@@ -134,14 +180,16 @@ function Write-GateAlert {
     param([string]$Level, [string]$Msg)
     $c = if ($Level -eq 'halt') { 'Red' } else { 'Yellow' }
     Write-Host ''
-    Write-Host "  [GATE $($Level.ToUpper())] $Msg" -ForegroundColor $c
+    Write-Host ('  ' + (L 'playbook.gate' '[GATE {level}] {msg}' @{ level = ($Level.ToUpper()); msg = $Msg })) -ForegroundColor $c
 }
 
 function Prompt-Continue {
-    param([string]$Prompt = 'Continue to next step?')
-    Write-Host "  $Prompt [Y/N] " -ForegroundColor Yellow -NoNewline
+    param([string]$Prompt = '')
+    if (-not $Prompt) { $Prompt = L 'playbook.continueNext' 'Continue to next step?' }
+    Write-Host ('  ' + $Prompt + ' ' + (L 'playbook.yesNo' '[Y/N]') + ' ') -ForegroundColor Yellow -NoNewline
     $r = Read-Host
-    return ($r.Trim().ToUpper() -eq 'Y' -or $r.Trim() -eq '')
+    # O is the French yes.
+    return ($r.Trim() -match '^[YyOo]' -or $r.Trim() -eq '')
 }
 
 # ==============================================================
@@ -249,7 +297,7 @@ function Invoke-Unattended {
     param([string]$ScriptPath, [string[]]$ExtraArgs, [int]$TimeoutSec = 600)
 
     if (-not (Test-Path $ScriptPath)) {
-        Write-Host "  [WARN] Script not found: $ScriptPath" -ForegroundColor Yellow
+        Write-Host ('  [WARN] ' + (L 'playbook.scriptNotFound' 'Script not found: {scriptPath}' @{ scriptPath = $ScriptPath })) -ForegroundColor Yellow
         return $false
     }
 
@@ -269,7 +317,7 @@ function Invoke-Unattended {
     try {
         $null = $proc.Start()
     } catch {
-        Write-Host "  [ERROR] Could not start engine: $_" -ForegroundColor Red
+        Write-Host ('  [ERROR] ' + (L 'playbook.couldNotStartEngine' 'Could not start engine: {error}' @{ error = $_ })) -ForegroundColor Red
         return $false
     }
 
@@ -281,7 +329,7 @@ function Invoke-Unattended {
     }
 
     if (-not $proc.HasExited) {
-        Write-Host "  [WARN] Engine timed out after $($TimeoutSec)s. Killing." -ForegroundColor Yellow
+        Write-Host ('  [WARN] ' + (L 'playbook.engineTimedOutAfter' 'Engine timed out after {timeoutSec}s. Killing.' @{ timeoutSec = $TimeoutSec })) -ForegroundColor Yellow
         try { $proc.Kill() } catch { }
         return $false
     }
@@ -297,7 +345,7 @@ function Invoke-Interactive {
     param([string]$ScriptPath, [string[]]$ExtraArgs, [string]$StepName)
 
     if (-not (Test-Path $ScriptPath)) {
-        Write-Host "  [WARN] Script not found: $ScriptPath" -ForegroundColor Yellow
+        Write-Host ('  [WARN] ' + (L 'playbook.scriptNotFound' 'Script not found: {scriptPath}' @{ scriptPath = $ScriptPath })) -ForegroundColor Yellow
         return $false
     }
 
@@ -305,9 +353,9 @@ function Invoke-Interactive {
     $argStr   = $argParts -join ' '
 
     Write-Host ''
-    Write-Host "  [INTERACTIVE STEP] $StepName" -ForegroundColor Cyan
-    Write-Host "  A new PowerShell window will open. Complete the step, then close it." -ForegroundColor Yellow
-    Write-Host "  Press ENTER to launch the engine..." -ForegroundColor DarkGray
+    Write-Host ('  ' + (L 'playbook.interactiveStep' '[INTERACTIVE STEP] {stepName}' @{ stepName = $StepName })) -ForegroundColor Cyan
+    Write-Host ('  ' + (L 'playbook.aNewPowershellWindow' 'A new PowerShell window will open. Complete the step, then close it.')) -ForegroundColor Yellow
+    Write-Host ('  ' + (L 'playbook.pressEnterToLaunch' 'Press ENTER to launch the engine...')) -ForegroundColor DarkGray
     $null = Read-Host
 
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -323,12 +371,12 @@ function Invoke-Interactive {
         $null = $proc.Start()
         $proc.WaitForExit()
     } catch {
-        Write-Host "  [ERROR] Could not start engine: $_" -ForegroundColor Red
+        Write-Host ('  [ERROR] ' + (L 'playbook.couldNotStartEngine' 'Could not start engine: {error}' @{ error = $_ })) -ForegroundColor Red
         return $false
     }
 
     Write-Host ''
-    Write-Host "  Engine window closed." -ForegroundColor DarkGray
+    Write-Host ('  ' + (L 'playbook.engineWindowClosed' 'Engine window closed.')) -ForegroundColor DarkGray
     return $true
 }
 
@@ -586,7 +634,7 @@ function Write-DefaultPlaybooks {
             try {
                 $playbooks[$fn] | Set-Content -Path $dest -Encoding UTF8
             } catch {
-                Write-Host "  [WARN] Could not write playbook $fn`: $_" -ForegroundColor Yellow
+                Write-Host ('  [WARN] ' + (L 'playbook.writeFailed' 'Could not write playbook {name}: {error}' @{ name = $fn; error = $_ })) -ForegroundColor Yellow
             }
         }
     }
@@ -601,7 +649,7 @@ function Import-Playbook {
         $raw = Get-Content $FilePath -Raw | ConvertFrom-Json
         return $raw
     } catch {
-        Write-Host "  [ERROR] Could not parse playbook: $FilePath" -ForegroundColor Red
+        Write-Host ('  [ERROR] ' + (L 'playbook.couldNotParsePlaybook' 'Could not parse playbook: {filePath}' @{ filePath = $FilePath })) -ForegroundColor Red
         Write-Host "  $_" -ForegroundColor Red
         return $null
     }
@@ -621,7 +669,7 @@ function Select-Playbook {
 
     $files = Get-PlaybookList $Dir
     if ($files.Count -eq 0) {
-        Write-Host "  [ERROR] No playbooks found in $Dir" -ForegroundColor Red
+        Write-Host ('  [ERROR] ' + (L 'playbook.noPlaybooksFoundIn' 'No playbooks found in {dir}' @{ dir = $Dir })) -ForegroundColor Red
         return $null
     }
 
@@ -639,7 +687,7 @@ function Select-Playbook {
                 return Import-Playbook $f.FullName
             }
         }
-        Write-Host "  [WARN] Playbook '$PreferredName' not found. Showing menu." -ForegroundColor Yellow
+        Write-Host ('  [WARN] ' + (L 'playbook.playbookNotFoundShowing' 'Playbook ''{preferredName}'' not found. Showing menu.' @{ preferredName = $PreferredName })) -ForegroundColor Yellow
     }
 
     # Load playbook metadata for display
@@ -660,7 +708,7 @@ function Select-Playbook {
 
     Write-Host ''
     Write-Host ('  ' + ('=' * ($W - 2))) -ForegroundColor Cyan
-    Write-Host '  AVAILABLE PLAYBOOKS' -ForegroundColor White
+    Write-Host ('  ' + (L 'playbook.availablePlaybooks' 'AVAILABLE PLAYBOOKS')) -ForegroundColor White
     Write-Host ('  ' + ('=' * ($W - 2))) -ForegroundColor Cyan
     Write-Host ''
 
@@ -668,16 +716,16 @@ function Select-Playbook {
     foreach ($e in $entries) {
         Write-Host "  [$i] $($e.Name)" -ForegroundColor Cyan
         Write-Host "      $($e.Description)" -ForegroundColor DarkGray
-        Write-Host "      Category: $($e.Category)  |  Steps: $($e.Steps)  |  Est. $($e.Minutes) min" -ForegroundColor DarkGray
+        Write-Host ('      ' + (L 'playbook.categoryStepsEstMin' 'Category: {category}  |  Steps: {steps}  |  Est. {minutes} min' @{ category = $e.Category; steps = $e.Steps; minutes = $e.Minutes })) -ForegroundColor DarkGray
         Write-Host ''
         $i++
     }
-    Write-Host "  [Q] Quit" -ForegroundColor DarkGray
+    Write-Host ('  [Q] ' + (L 'playbook.quit' 'Quit')) -ForegroundColor DarkGray
     Write-Host ''
 
     $entriesArr = @($entries)
     while ($true) {
-        Write-Host "  Select playbook [1-$($entriesArr.Count)] : " -ForegroundColor Yellow -NoNewline
+        Write-Host ('  ' + (L 'playbook.selectPlaybook' 'Select playbook [1-{count}] :' @{ count = $entriesArr.Count }) + ' ') -ForegroundColor Yellow -NoNewline
         $sel = Read-Host
         if ($sel.Trim().ToUpper() -eq 'Q') { return $null }
         try {
@@ -686,7 +734,7 @@ function Select-Playbook {
                 return Import-Playbook $entriesArr[$idx].File
             }
         } catch { }
-        Write-Host "  Invalid selection. Try again." -ForegroundColor Red
+        Write-Host ('  ' + (L 'playbook.invalidSelectionTryAgain' 'Invalid selection. Try again.')) -ForegroundColor Red
     }
 }
 
@@ -847,15 +895,15 @@ function Save-RunState {
 Write-Banner
 
 # Ensure PLAYBOOKS dir exists and pre-built playbooks are written
-Write-Host "  Initializing playbooks directory..." -ForegroundColor DarkGray
+Write-Host ('  ' + (L 'playbook.initializingPlaybooksDirectory' 'Initializing playbooks directory...')) -ForegroundColor DarkGray
 Write-DefaultPlaybooks $playbooksDir
-Write-Host "  Playbooks dir: $playbooksDir" -ForegroundColor DarkGray
+Write-Host ('  ' + (L 'playbook.playbooksDir' 'Playbooks dir: {playbooksDir}' @{ playbooksDir = $playbooksDir })) -ForegroundColor DarkGray
 
 # Select playbook
 $playbook = Select-Playbook $playbooksDir $Name
 if ($null -eq $playbook) {
     Write-Host ''
-    Write-Host "  No playbook selected. Exiting." -ForegroundColor Yellow
+    Write-Host ('  ' + (L 'playbook.noPlaybookSelectedExiting' 'No playbook selected. Exiting.')) -ForegroundColor Yellow
     exit 0
 }
 
@@ -864,19 +912,19 @@ $pbSteps    = @($playbook.steps)
 $totalSteps = $pbSteps.Count
 
 if ($totalSteps -eq 0) {
-    Write-Host "  [ERROR] Playbook has no steps defined." -ForegroundColor Red
+    Write-Host ('  [ERROR] ' + (L 'playbook.playbookHasNoSteps' 'Playbook has no steps defined.')) -ForegroundColor Red
     exit 1
 }
 
 # Display playbook summary
-Write-Section "PLAYBOOK: $pbName"
-Write-Host "  Description : $($playbook.description)" -ForegroundColor Gray
-Write-Host "  Category    : $($playbook.category)" -ForegroundColor Gray
-Write-Host "  Steps       : $totalSteps" -ForegroundColor Gray
-Write-Host "  Est. time   : $($playbook.estimatedMinutes) minutes" -ForegroundColor Gray
-if ($IncidentId) { Write-Host "  Ticket      : $IncidentId" -ForegroundColor Gray }
+Write-Section (L 'playbook.playbook' 'PLAYBOOK: {pbName}' @{ pbName = $pbName })
+Write-Host ('  ' + (L 'playbook.description' 'Description : {description}' @{ description = $playbook.description })) -ForegroundColor Gray
+Write-Host ('  ' + (L 'playbook.category' 'Category    : {category}' @{ category = $playbook.category })) -ForegroundColor Gray
+Write-Host ('  ' + (L 'playbook.steps' 'Steps       : {totalSteps}' @{ totalSteps = $totalSteps })) -ForegroundColor Gray
+Write-Host ('  ' + (L 'playbook.estTimeMinutes' 'Est. time   : {estimatedMinutes} minutes' @{ estimatedMinutes = $playbook.estimatedMinutes })) -ForegroundColor Gray
+if ($IncidentId) { Write-Host ('  ' + (L 'playbook.ticket' 'Ticket      : {incidentId}' @{ incidentId = $IncidentId })) -ForegroundColor Gray }
 Write-Host ''
-Write-Host "  Steps to execute:" -ForegroundColor DarkGray
+Write-Host ('  ' + (L 'playbook.stepsToExecute' 'Steps to execute:')) -ForegroundColor DarkGray
 $stepNum = 1
 foreach ($s in $pbSteps) {
     $mode = if ($s.interactive) { '[INTERACTIVE]' } else { '[UNATTENDED] ' }
@@ -886,14 +934,14 @@ foreach ($s in $pbSteps) {
 Write-Host ''
 
 if ($DryRun) {
-    Write-Host "  *** DRY RUN: No engines will be executed. ***" -ForegroundColor Yellow
+    Write-Host ('  ' + (L 'playbook.dryRunNoEngines' '*** DRY RUN: No engines will be executed. ***')) -ForegroundColor Yellow
     Write-Host ''
 }
 
-Write-Host "  Ready to begin. Press ENTER to start, [Q] to quit: " -ForegroundColor Cyan -NoNewline
+Write-Host ('  ' + (L 'playbook.readyToBeginPress' 'Ready to begin. Press ENTER to start, [Q] to quit:') + ' ') -ForegroundColor Cyan -NoNewline
 $startConfirm = Read-Host
 if ($startConfirm.Trim().ToUpper() -eq 'Q') {
-    Write-Host "  Cancelled." -ForegroundColor Yellow
+    Write-Host ('  ' + (L 'playbook.cancelled' 'Cancelled.')) -ForegroundColor Yellow
     exit 0
 }
 
@@ -947,24 +995,24 @@ foreach ($step in $pbSteps) {
 
     if ($DryRun) {
         # Dry run: just simulate
-        Write-Host "  [DRY RUN] Would execute: $engineKey" -ForegroundColor DarkYellow
+        Write-Host ('  ' + (L 'playbook.dryRunWouldExecute' '[DRY RUN] Would execute: {engineKey}' @{ engineKey = $engineKey })) -ForegroundColor DarkYellow
         if ($engineEntry) {
-            Write-Host "  [DRY RUN] Script: $($engineEntry.Script)" -ForegroundColor DarkYellow
+            Write-Host ('  ' + (L 'playbook.dryRunScript' '[DRY RUN] Script: {script}' @{ script = $engineEntry.Script })) -ForegroundColor DarkYellow
         }
         if ($gate) {
-            Write-Host "  [DRY RUN] Gate: halt if score < $($gate.scoreBelow)" -ForegroundColor DarkYellow
+            Write-Host ('  ' + (L 'playbook.dryRunGateHalt' '[DRY RUN] Gate: halt if score < {scoreBelow}' @{ scoreBelow = $gate.scoreBelow })) -ForegroundColor DarkYellow
         }
         $result  = $SR_SKIP
         $stepNote = 'Dry run - not executed'
         Start-Sleep -Milliseconds 300
 
     } elseif (-not $engineEntry) {
-        Write-Host "  [ERROR] Unknown engine: '$engineKey'" -ForegroundColor Red
+        Write-Host ('  [ERROR] ' + (L 'playbook.unknownEngine' 'Unknown engine: ''{engineKey}''' @{ engineKey = $engineKey })) -ForegroundColor Red
         $result   = $SR_FAIL
         $stepNote = "Unknown engine: $engineKey"
 
     } elseif (-not $scriptPath) {
-        Write-Host "  [WARN] Engine script not found on USB: $($engineEntry.Script)" -ForegroundColor Yellow
+        Write-Host ('  [WARN] ' + (L 'playbook.engineScriptNotFound' 'Engine script not found on USB: {script}' @{ script = $engineEntry.Script })) -ForegroundColor Yellow
         $result   = $SR_FAIL
         $stepNote = "Script not found: $($engineEntry.Script)"
 
@@ -977,7 +1025,7 @@ foreach ($step in $pbSteps) {
 
     } else {
         # Unattended mode: stdin SKIP feeding
-        Write-Host "  Executing engine (unattended)..." -ForegroundColor DarkGray
+        Write-Host ('  ' + (L 'playbook.executingEngineUnattended' 'Executing engine (unattended)...')) -ForegroundColor DarkGray
         $success  = Invoke-Unattended $scriptPath $stepArgs $timeoutSec
         $stepScore= Get-EngineScore $engineEntry.Pattern $stepStart
         $result   = if ($success) { $SR_PASS } else { $SR_WARN }
@@ -1002,7 +1050,7 @@ foreach ($step in $pbSteps) {
             }
         }
     } elseif (-not $DryRun -and $null -ne $gate -and $null -eq $stepScore) {
-        Write-Host "  [INFO] Gate defined but score not captured -- skipping gate check." -ForegroundColor DarkGray
+        Write-Host ('  [INFO] ' + (L 'playbook.gateDefinedButScore' 'Gate defined but score not captured -- skipping gate check.')) -ForegroundColor DarkGray
     }
 
     $elapsed = [math]::Round(((Get-Date) - $stepStart).TotalSeconds)
@@ -1022,8 +1070,8 @@ foreach ($step in $pbSteps) {
 
     # Handle halt
     if ($haltFired) {
-        Write-Host "  Playbook halted at step $stepNum/$totalSteps due to gate failure." -ForegroundColor Red
-        Write-Host "  Remaining steps skipped." -ForegroundColor DarkGray
+        Write-Host ('  ' + (L 'playbook.playbookHaltedAtStep' 'Playbook halted at step {stepNum}/{totalSteps} due to gate failure.' @{ stepNum = $stepNum; totalSteps = $totalSteps })) -ForegroundColor Red
+        Write-Host ('  ' + (L 'playbook.remainingStepsSkipped' 'Remaining steps skipped.')) -ForegroundColor DarkGray
         # Mark remaining steps as skipped
         for ($r = $stepNum; $r -lt $totalSteps; $r++) {
             $rs = $pbSteps[$r]
@@ -1042,9 +1090,9 @@ foreach ($step in $pbSteps) {
 
     # If step failed and continueOnFail = false, ask tech
     if ($result -in @($SR_FAIL) -and -not $continueOnFail -and -not $DryRun) {
-        Write-Host "  This step is marked as required. Continue anyway? " -ForegroundColor Red -NoNewline
+        Write-Host ('  ' + (L 'playbook.thisStepIsMarked' 'This step is marked as required. Continue anyway?') + ' ') -ForegroundColor Red -NoNewline
         if (-not (Prompt-Continue)) {
-            Write-Host "  Playbook aborted by technician at step $stepNum." -ForegroundColor Yellow
+            Write-Host ('  ' + (L 'playbook.playbookAbortedByTechnician' 'Playbook aborted by technician at step {stepNum}.' @{ stepNum = $stepNum })) -ForegroundColor Yellow
             break
         }
     }
@@ -1057,7 +1105,7 @@ $runEnd = Get-Date
 # ==============================================================
 Write-Host ''
 Write-Host ('=' * $W) -ForegroundColor Cyan
-Write-Host "  PLAYBOOK COMPLETE: $pbName" -ForegroundColor Green
+Write-Host ('  ' + (L 'playbook.playbookComplete' 'PLAYBOOK COMPLETE: {pbName}' @{ pbName = $pbName })) -ForegroundColor Green
 Write-Host ('=' * $W) -ForegroundColor Cyan
 
 $resultsArr = @($stepResults)
@@ -1068,16 +1116,16 @@ $halted  = @($resultsArr | Where-Object { $_.Result -eq $SR_HALT }).Count
 $skipped = @($resultsArr | Where-Object { $_.Result -in @($SR_SKIP,$SR_HALT) }).Count
 $elapsed = [math]::Round(($runEnd - $runStart).TotalMinutes, 1)
 
-Write-Host "  Steps     : $($resultsArr.Count)" -ForegroundColor Gray
-Write-Host "  Passed    : $passed" -ForegroundColor Green
-Write-Host "  Warnings  : $warned" -ForegroundColor Yellow
-Write-Host "  Failed    : $failed" -ForegroundColor Red
-Write-Host "  Skipped   : $skipped" -ForegroundColor DarkGray
-Write-Host "  Duration  : $elapsed minutes"
+Write-Host ('  ' + (L 'playbook.steps2' 'Steps     : {count}' @{ count = $resultsArr.Count })) -ForegroundColor Gray
+Write-Host ('  ' + (L 'playbook.passed' 'Passed    : {passed}' @{ passed = $passed })) -ForegroundColor Green
+Write-Host ('  ' + (L 'playbook.warnings' 'Warnings  : {warned}' @{ warned = $warned })) -ForegroundColor Yellow
+Write-Host ('  ' + (L 'playbook.failed' 'Failed    : {failed}' @{ failed = $failed })) -ForegroundColor Red
+Write-Host ('  ' + (L 'playbook.skipped' 'Skipped   : {skipped}' @{ skipped = $skipped })) -ForegroundColor DarkGray
+Write-Host ('  ' + (L 'playbook.durationMinutes' 'Duration  : {elapsed} minutes' @{ elapsed = $elapsed }))
 Write-Host ''
 
 # Per-step result table
-Write-Host "  STEP RESULTS:" -ForegroundColor DarkGray
+Write-Host ('  ' + (L 'playbook.stepResults' 'STEP RESULTS:')) -ForegroundColor DarkGray
 $n = 0
 foreach ($sr in $resultsArr) {
     $n++
@@ -1095,7 +1143,7 @@ Write-Host ''
 $runMeta = [PSCustomObject]@{ StartTime=$runStart; EndTime=$runEnd }
 $html    = New-PlaybookReport $playbook $resultsArr $runMeta
 $html | Set-Content -Path $REPORT_PATH -Encoding UTF8
-Write-Host "  Report    : $REPORT_PATH" -ForegroundColor Gray
+Write-Host ('  ' + (L 'playbook.report' 'Report    : {reportPath}' @{ reportPath = $REPORT_PATH })) -ForegroundColor Gray
 Write-Host ('=' * $W) -ForegroundColor Cyan
 Write-Host "  Start-Process ""$REPORT_PATH"""
 
