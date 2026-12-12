@@ -61,7 +61,7 @@ function Invoke-SafeGather {
     } catch {
         $msg = "$Name : $($_.Exception.Message)"
         $script:gatherErrors.Add($msg) | Out-Null
-        Write-Host "    [WARN] $Name failed: $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host ('    [WARN] ' + (T 'dashboard.collectorFailed' '{name} failed: {message}' @{ name = $Name; message = $_.Exception.Message })) -ForegroundColor Yellow
         return $Default
     }
 }
@@ -181,15 +181,17 @@ function T {
         [Parameter(Mandatory)][string]$Default,
         [hashtable]$Vars = @{}
     )
-    if ($script:LocaleLoaded) {
-        $s = Get-LocaleString -Key $Key -Vars $Vars -Default $Default
-        if ($s -and $s -ne $Key) { return $s }
-    }
-    # Manual variable substitution for the Default fallback
     $out = $Default
+    if ($script:LocaleLoaded) {
+        $s = Get-LocaleString -Key $Key -Default $Default
+        if ($s -and $s -ne $Key) { $out = $s }
+    }
+    # {name} tokens are substituted literally here, for the bundle string and
+    # the default alike: a -replace would read a '$' in a value (a path, an
+    # error message) as a regex group reference.
     if ($Vars.Count -gt 0) {
         foreach ($vk in $Vars.Keys) {
-            $out = $out -replace "\{$vk\}", "$($Vars[$vk])"
+            $out = $out.Replace('{' + $vk + '}', [string]$Vars[$vk])
         }
     }
     return $out
@@ -237,7 +239,7 @@ $state = [ordered]@{
 Write-Host ''
 Write-Host "  FIELDOPS PRO -- $(T 'dashboard.generating' 'GENERATING UNIFIED DASHBOARD') v$VERSION" -ForegroundColor Cyan
 if ($script:LocaleLoaded) {
-    Write-Host "    Locale     : $script:CurrentLocale" -ForegroundColor DarkGray
+    Write-Host ('    ' + (T 'dashboard.localeLine' 'Locale     : {locale}' @{ locale = $script:CurrentLocale })) -ForegroundColor DarkGray
 }
 Write-Host ''
 $protoLabel = if ($protocolRegistered) {
@@ -245,7 +247,7 @@ $protoLabel = if ($protocolRegistered) {
 } else {
     T 'dashboard.protocolNotRegistered' 'NOT REGISTERED (click-to-copy)'
 }
-Write-Host "    Protocol   : $protoLabel" -ForegroundColor $(if($protocolRegistered){'Green'}else{'Yellow'})
+Write-Host ('    ' + (T 'dashboard.protocolLine' 'Protocol   : {status}' @{ status = $protoLabel })) -ForegroundColor $(if($protocolRegistered){'Green'}else{'Yellow'})
 
 # --- Config ---
 $state.Config = Invoke-SafeGather 'Config Load' {
@@ -561,7 +563,7 @@ foreach ($t in $state.AllTools) {
 }
 $state.ToolsByFolder = $tbf
 
-Write-Host "    $(Get-SafeCount $state.AllTools) tools across $($tbf.Keys.Count) folders" -ForegroundColor DarkGray
+Write-Host ('    ' + (T 'dashboard.toolsAcross' '{tools} tools across {folders} folders' @{ tools = (Get-SafeCount $state.AllTools); folders = $tbf.Keys.Count })) -ForegroundColor DarkGray
 
 # --- USB Resource Inventory ---
 Write-Host ("    " + (T 'dashboard.inventorying' 'Inventorying USB resources...')) -ForegroundColor DarkGray
@@ -622,7 +624,7 @@ $state.DocsCount = Invoke-SafeGather 'Docs' {
     return (Get-SafeCount (Get-ChildItem -Path $docsDir -File -Recurse -ErrorAction SilentlyContinue))
 } -Default 0
 
-Write-Host "    Playbooks: $($state.Playbooks.Count) | ISOs: $(Get-SafeCount $state.ISOs) ($($state.IsoTotalGB) GB) | Drivers: $(Get-SafeCount $state.Drivers) | Portable: $($state.PortableTools.Count) | Docs: $($state.DocsCount)" -ForegroundColor DarkGray
+Write-Host ('    ' + (T 'dashboard.inventoryLine' 'Playbooks: {playbooks} | ISOs: {isos} ({isoGB} GB) | Drivers: {drivers} | Portable: {portable} | Docs: {docs}' @{ playbooks = $state.Playbooks.Count; isos = (Get-SafeCount $state.ISOs); isoGB = $state.IsoTotalGB; drivers = (Get-SafeCount $state.Drivers); portable = $state.PortableTools.Count; docs = $state.DocsCount })) -ForegroundColor DarkGray
 
 # ==============================================================
 # PHASE 3 -- RENDER HTML FROM $state

@@ -83,40 +83,56 @@ foreach ($d in @($ReportsPath, $LogsPath)) {
 # ==============================================================================
 # IMPORTS
 # ==============================================================================
+# Run from the launcher, the locale module is already loaded with the
+# operator's language; re-importing it with -Force would detect the language
+# again, so a loaded module is used as it stands unless -Language was given.
 $localeOk = $false
-if (Test-Path $LocaleMod) {
-    try {
-        Import-Module $LocaleMod -Force -DisableNameChecking -ErrorAction Stop
-        Initialize-Locale -Language $Language -ConfigDir $ConfigPath
+try {
+    if ((Get-Module -Name 'FieldOps-Locale') -and -not $Language) {
         $localeOk = $true
-    } catch {
-        Write-Warning "Locale module load failed: $_"
+    } elseif (Test-Path $LocaleMod) {
+        Import-Module $LocaleMod -Force -DisableNameChecking -ErrorAction Stop
+        $null = Initialize-Locale -Language $Language -ConfigDir $ConfigPath
+        $localeOk = $true
     }
+} catch {
+    Write-Warning "Locale module load failed: $_"
+}
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+# ==============================================================================
+# LOCALE HELPER
+# ==============================================================================
+function L {
+    # Bundle lookup with an English default. Without -Default, Get-LocaleString
+    # returns the key itself for a key missing from the bundles, which printed
+    # raw keys on screen. {name} tokens are substituted literally.
+    param([string]$Key, [string]$Default, [hashtable]$Vars)
+    $text = $Default
+    if ($localeOk) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
 }
 
 if (-not (Test-Path $PlannerMod)) {
-    Write-Host "  [X] FieldOps-RiskPlanner.psm1 not found at: $PlannerMod" -ForegroundColor Red
-    Write-Host "      This file is required. Aborting." -ForegroundColor Red
+    Write-Host ('  [X] ' + (L 'autofixplan.plannerMissing' 'FieldOps-RiskPlanner.psm1 not found at: {path}' @{ path = $PlannerMod })) -ForegroundColor Red
+    Write-Host ('      ' + (L 'autofixplan.plannerRequired' 'This file is required. Aborting.')) -ForegroundColor Red
     return
 }
 Import-Module $PlannerMod -Force -DisableNameChecking -ErrorAction Stop
 
 # Resolve current locale (whatever Initialize-Locale ended up at)
 $currentLocale = if ($localeOk) {
-    try { (Get-Variable -Name 'CurrentLocale' -Scope 1 -ValueOnly -EA SilentlyContinue) } catch { 'en' }
+    try { Get-CurrentLocale } catch { 'en' }
 } else { 'en' }
 if (-not $currentLocale) { $currentLocale = 'en' }
 
 Initialize-RiskPlanner -ConfigDir $ConfigPath -LogsDir $LogsPath -Locale $currentLocale
 
-# ==============================================================================
-# LOCALE HELPER
-# ==============================================================================
-function L {
-    param([string]$Key, [string]$Default)
-    if (-not $localeOk) { return $Default }
-    try { return (Get-LocaleString $Key) } catch { return $Default }
-}
 
 # ==============================================================================
 # LOAD THE FIX-RULE DATABASE FROM Invoke-AutoFix.ps1

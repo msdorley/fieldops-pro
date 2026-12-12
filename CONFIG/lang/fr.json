@@ -61,31 +61,34 @@
     "format": "Fmt"
   },
   "dashboard": {
-    "title": "TABLEAU DE BORD OPERATIONNEL",
-    "generating": "GENERATION DU TABLEAU DE BORD",
-    "generated": "TABLEAU DE BORD GENERE",
-    "gatheringSysInfo": "Collecte des informations systeme...",
+    "title": "TABLEAU DE BORD OPÉRATIONNEL",
+    "generating": "GÉNÉRATION DU TABLEAU DE BORD",
+    "generated": "TABLEAU DE BORD GÉNÉRÉ",
+    "gatheringSysInfo": "Collecte des informations système...",
     "scanningReports": "Analyse des rapports...",
     "scanningTools": "Analyse de tous les sous-dossiers SCRIPTS...",
     "inventorying": "Inventaire des ressources USB...",
-    "protocolActive": "Protocole fieldops:// actif -- les clics lancent directement les scripts",
-    "protocolInactive": "Protocole fieldops:// NON enregistre -- les clics copient les commandes uniquement. Executez Register-FieldOpsProtocol.ps1 en tant qu'Admin pour activer l'execution directe.",
-    "elevationWarn": "Execution sans droits Administrateur -- certains collecteurs (BitLocker, Secure Boot, details TPM) necessitent une elevation. Relancez en tant qu'Admin pour des donnees completes.",
-    "collectorsFailedPre": "collecteur(s) en echec (tableau de bord quand meme genere) :",
-    "masterAssessment": "Evaluation Globale",
-    "runFullScan": "Lancez une Analyse Complete pour generer la note globale",
-    "engineScores": "Scores des Moteurs",
-    "allTools": "Tous les Outils",
-    "quickLaunch": "Lancement Rapide",
+    "protocolActive": "Protocole fieldops:// actif &mdash; les clics lancent directement les scripts",
+    "protocolInactive": "Protocole fieldops:// NON enregistré &mdash; les clics copient seulement les commandes. Exécutez <code>Register-FieldOpsProtocol.ps1</code> en tant qu'Admin pour activer l'exécution directe.",
+    "elevationWarn": "Exécution sans droits Administrateur &mdash; certains collecteurs (BitLocker, Secure Boot, détails TPM) nécessitent une élévation. Relancez en tant qu'Admin pour des données complètes.",
+    "collectorsFailedPre": "collecteur(s) de données en échec (tableau de bord tout de même généré) :",
+    "masterAssessment": "Évaluation globale",
+    "runFullScan": "Lancez une analyse complète pour générer la note globale",
+    "engineScores": "Scores des moteurs",
+    "allTools": "Tous les outils",
     "reportLibrary": "Rapports",
-    "snapshots": "Instantanes",
+    "snapshots": "Instantanés",
     "playbooks": "Playbooks",
-    "bootableIsos": "ISOs Bootables",
+    "bootableIsos": "ISO amorçables",
     "drivers": "Pilotes",
     "fleet": "Flotte",
-    "warnings": "ALERTES",
-    "protocolRegistered": "ENREGISTRE (fieldops://)",
-    "protocolNotRegistered": "NON ENREGISTRE (copie uniquement)"
+    "protocolRegistered": "ENREGISTRÉ (fieldops://)",
+    "protocolNotRegistered": "NON ENREGISTRÉ (copie seulement)",
+    "collectorFailed": "échec de {name} : {message}",
+    "localeLine": "Langue     : {locale}",
+    "protocolLine": "Protocole  : {status}",
+    "toolsAcross": "{tools} outils répartis dans {folders} dossiers",
+    "inventoryLine": "Playbooks : {playbooks} | ISO : {isos} ({isoGB} Go) | Pilotes : {drivers} | Portables : {portable} | Docs : {docs}"
   },
   "quickCmds": {
     "fullScan": "Analyse Complete",
@@ -1100,6 +1103,46 @@
     "technician": "Technicien : {name}",
     "zipExportFailed": "Échec de l'export ZIP : {message}"
   },
+  "fieldOps": {
+    "aiAnalysisEngineCross": "MOTEUR D'ANALYSE IA - Intelligence transversale",
+    "buildingRemediationRoadmap": "Construction de la feuille de route de remédiation...",
+    "cpuRam": "CPU/RAM    : {cpu} | {ram}",
+    "dateAdmin": "Date       : {dateHuman} | Admin : {isAdmin}",
+    "engines": "Moteurs    : {engines}",
+    "fieldopsProAiPowered": "FIELDOPS PRO -- CENTRE DE COMMANDE PRINCIPAL ASSISTÉ PAR IA",
+    "fieldopsProMasterAssessment": "FIELDOPS PRO -- ÉVALUATION GLOBALE",
+    "generatingMasterReport": "Génération du rapport principal...",
+    "healthIndicators": "Santé : {healthTrend} ({count} indicateurs)",
+    "healthIndicators2": "SANTÉ         : {healthTrend} ({count} indicateurs)",
+    "historyVs": "Historique : {deltaStr} par rapport au {timestamp}",
+    "incident": "Incident   : {incidentId}",
+    "masterReport": "Rapport principal : {path}",
+    "noRiskChainsDetected": "Aucune chaîne de risque détectée. Le système est bien protégé.",
+    "notFoundAt": "{name} -- introuvable : {path}",
+    "notes": "Notes      : {notes}",
+    "os": "Système    : {os}",
+    "quickWins": "GAINS RAPIDES ({count}) :",
+    "rawPenalty": "[brut {raw} % - pénalité de {penalty} pt]",
+    "riskChain": "{severity} : {chain} ({matched}/{total}, confiance {conf} %)",
+    "riskLevelChainS": "NIVEAU DE RISQUE : {riskLevel} ({count} chaîne(s))",
+    "root": "Racine     : {root}",
+    "running": "EXÉCUTION : {name} ({domain})",
+    "target": "Cible      : {hostname} ({manufacturer} {model})",
+    "technician": "Technicien : {name}",
+    "totalChecksEnginesS": "TOTAL         : {totalChecks} vérifications | {engines} moteurs | {totalElapsed} s",
+    "unifiedGrade": "NOTE GLOBALE  : {grade} ({pct} %)"
+  },
+  "testInstall": {
+    "caveats": "UTILISABLE, AVEC RÉSERVES",
+    "caveatsHint": "Les avertissements ci-dessus modifient les résultats. Lisez-les avant de continuer.",
+    "date": "Date   : {date}",
+    "host": "Poste  : {hostname}",
+    "notReady": "PAS PRÊT À L'EMPLOI",
+    "notReadyHint": "Corrigez les points FAIL ci-dessus avant toute intervention sur un poste client.",
+    "ready": "PRÊT",
+    "root": "Racine : {path}",
+    "title": "FIELDOPS PRO -- AUTOTEST DE L'INSTALLATION"
+  },
   "reportTypes": {
     "health": "Sante",
     "disk": "Disque",
@@ -1243,46 +1286,46 @@
   },
   "autofixplan": {
     "banner": {
-      "title": "FIELDOPS PRO  --  AUTOFIX  PLAN AVANT EXECUTION"
+      "title": "FIELDOPS PRO  --  AUTOFIX  PLAN AVANT EXÉCUTION"
     },
     "bar": {
-      "host": "Hote",
+      "host": "Hôte",
       "time": "Heure",
       "admin": "Administrateur",
       "locale": "Langue"
     },
     "dryrun": "SIMULATION",
-    "dryrun.desc": "Plans uniquement -- aucune correction ne sera appliquee",
-    "dryrun.skip": "Execution ignoree",
+    "dryrun.desc": "Plans uniquement -- aucune correction ne sera appliquée",
+    "dryrun.skip": "Exécution ignorée",
     "dryrun.next": "Appuyez sur une touche pour la correction suivante...",
     "common": {
       "anykey": "Appuyez sur une touche pour continuer..."
     },
     "loading": {
-      "rules": "Chargement de la base de regles depuis Invoke-AutoFix.ps1",
-      "rulesok": "Chargees",
-      "rulesword": "regles",
-      "rulesfail": "Impossible de charger les regles"
+      "rules": "Chargement de la base de règles depuis Invoke-AutoFix.ps1",
+      "rulesok": "Chargées",
+      "rulesword": "règles",
+      "rulesfail": "Impossible de charger les règles"
     },
-    "scanning": "Analyse de la machine contre toutes les regles",
+    "scanning": "Analyse de la machine selon toutes les règles",
     "detect": {
-      "none": "Aucun probleme detecte. La machine est conforme a toutes les regles.",
-      "none.targeted": "Aucun probleme detecte pour cet ID de correction",
-      "found": "Detecte",
-      "foundsuffix": "correction(s) a examiner"
+      "none": "Aucun problème détecté. La machine est conforme à toutes les règles.",
+      "none.targeted": "Aucun problème détecté pour cet ID de correction",
+      "found": "Détecté",
+      "foundsuffix": "correction(s) à examiner"
     },
     "flow": {
-      "intro": "Vous verrez un plan de risque genere par IA avant chaque correction.",
+      "intro": "Vous verrez un plan de risque généré par IA avant chaque correction.",
       "intro2": "Vous approuvez ou ignorez chaque correction individuellement.",
-      "aborted": "Interrompu par l'operateur. Aucune autre correction ne sera appliquee.",
-      "skipped": "Ignore.",
+      "aborted": "Interrompu par l'opérateur. Aucune autre correction ne sera appliquée.",
+      "skipped": "Ignoré.",
       "next": "Appuyez sur une touche pour la correction suivante..."
     },
     "fix": {
       "label": "Correction"
     },
     "plan": {
-      "generating": "Generation du plan de risque"
+      "generating": "Génération du plan de risque"
     },
     "prompt": {
       "apply": "Appliquer cette correction",
@@ -1292,21 +1335,23 @@
     },
     "apply": {
       "applying": "Application",
-      "verified": "Verifie -- la correction a pris effet",
-      "unverified": "Appliquee mais la verification n'a pas confirme",
-      "verifyerror": "La verification a echoue",
-      "failed": "La commande de correction a echoue"
+      "verified": "Vérifié -- la correction a pris effet",
+      "unverified": "Appliquée mais la vérification ne l'a pas confirmée",
+      "verifyerror": "La vérification a échoué",
+      "failed": "La commande de correction a échoué"
     },
     "summary": {
-      "title": "RESUME DE LA SESSION",
-      "detected": "Detectees",
-      "applied": "Appliquees",
-      "failed": "Echouees",
-      "skipped": "Ignorees",
-      "reboot": "Un redemarrage est necessaire pour finaliser une ou plusieurs corrections.",
+      "title": "RÉSUMÉ DE LA SESSION",
+      "detected": "Détectées",
+      "applied": "Appliquées",
+      "failed": "Échouées",
+      "skipped": "Ignorées",
+      "reboot": "Un redémarrage est nécessaire pour finaliser une ou plusieurs corrections.",
       "logwritten": "Journal de session",
-      "lognofail": "Impossible d'ecrire le journal de session"
-    }
+      "lognofail": "Impossible d'écrire le journal de session"
+    },
+    "plannerMissing": "FieldOps-RiskPlanner.psm1 introuvable : {path}",
+    "plannerRequired": "Ce fichier est requis. Abandon."
   },
   "report": {
     "anssi": {

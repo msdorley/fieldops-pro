@@ -69,6 +69,21 @@ only lists additions is a marketing document.
   `incidentReport` (26). Boxed menus keep their right border in French. Yes/no
   prompts accept `O`, and VPN removal accepts `OUI` as well as `YES`. PC health
   honours the full run's English pin
+- **The full run, the dashboard, AutoFix plan and the installation self-test
+  close out Stream 7.2.** The master console (`Invoke-FieldOps.ps1`) reads
+  from a new `fieldOps` section (27 keys) and honours the English pin itself.
+  Grades, risk levels and health trends stay English, as they go into the
+  master report. The dashboard's last console lines are routed. Its French
+  carries its accents, and its English fallbacks match the bundle. Two unused
+  keys are removed. Test-Installation shows its banner and verdict in the
+  operator's language (`testInstall`, 9 keys). Its check messages and the
+  `OK / WARN / FAIL` counts stay English, for support and `Audit-SelfTest`.
+  If a bundle is broken, the self-test falls back to English
+- AutoFix plan printed the raw key, not the English text, for any key missing
+  from the bundle, because its lookup passed no default. It now reuses the
+  launcher's language, no longer prints the language code on start, and its
+  French carries its accents. A missing risk planner is reported in the
+  operator's language
 
 ### Added
 
@@ -77,7 +92,8 @@ only lists additions is a marketing document.
   languages, and that the bundle carries no key under its prefix the tool does
   not read. It also fails on French with stripped accents. Shown failing
   against the previous version before it was committed. The table of routed
-  tools grows with each 7.2 change
+  tools now covers 18 tools; a tool with its own lookup helper
+  (the dashboard's `T`) names it in the table
 
 ---
 

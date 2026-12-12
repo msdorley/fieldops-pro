@@ -40,6 +40,53 @@ $ReportsPath = Join-Path $ProjectRoot 'REPORTS'
 $LogsPath    = Join-Path $ProjectRoot 'LOGS'
 $ConfigPath  = Join-Path $ProjectRoot 'CONFIG'
 $HistoryDir  = Join-Path $ReportsPath 'History'
+
+# ============================================================
+# CONSOLE LANGUAGE (7.2d)
+# ============================================================
+# Console text comes from CONFIG\lang through L. Check names, values and
+# findings stay English on purpose: they feed the HTML report and the JSON
+# sidecar. Run from the launcher, the locale module is already loaded with
+# the operator's language; re-importing it with -Force would detect the
+# language again, so a loaded module is used as it stands.
+$script:FoLocaleReady = $false
+try {
+    if (Get-Module -Name 'FieldOps-Locale') {
+        $script:FoLocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $ScriptRoot 'FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $consoleLang = if ($env:FIELDOPS_CONSOLE_LANGUAGE) { $env:FIELDOPS_CONSOLE_LANGUAGE } else { '' }
+            $null = Initialize-Locale -Language $consoleLang -ConfigDir $ConfigPath
+            $script:FoLocaleReady = $true
+        }
+    }
+} catch {
+    Write-Host "  [WARN] Locale module unavailable, using English: $_" -ForegroundColor Yellow
+}
+# French needs UTF-8 output when this runs on its own rather than from the
+# launcher, which sets the same thing.
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default. {name} tokens are substituted
+    # here, literally, rather than by Get-LocaleString: its -replace treats a
+    # '$' in a value (a path, an error message) as a regex group reference.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:FoLocaleReady) -and $script:FoLocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
 @($ReportsPath, $LogsPath, $HistoryDir) | ForEach-Object {
     if (-not (Test-Path $_)) { New-Item $_ -ItemType Directory -Force | Out-Null }
 }
@@ -118,18 +165,18 @@ $selectedEngines = @($engineDefs | Where-Object { $_.Name -in $selectedNames })
 $bw = 64
 Write-Host ''
 Write-Host ('=' * $bw) -ForegroundColor White
-Write-Host '  FIELDOPS PRO -- AI-POWERED MASTER COMMAND CENTER' -ForegroundColor White
+Write-Host ('  ' + (L 'fieldOps.fieldopsProAiPowered' 'FIELDOPS PRO -- AI-POWERED MASTER COMMAND CENTER')) -ForegroundColor White
 Write-Host ('=' * $bw) -ForegroundColor White
 Write-Host ''
-Write-Host "  Technician : $script:TechName$(if($script:TechId){" | $script:TechId"})" -ForegroundColor Cyan
-Write-Host "  Target     : $Hostname ($($script:SysSnap.Manufacturer) $($script:SysSnap.Model))" -ForegroundColor Cyan
-Write-Host "  OS         : $($script:SysSnap.OS)" -ForegroundColor Gray
-Write-Host "  CPU/RAM    : $($script:SysSnap.CPU) | $($script:SysSnap.RAM)" -ForegroundColor Gray
-Write-Host "  Date       : $DateHuman | Admin: $IsAdmin" -ForegroundColor Gray
-if ($IncidentId) { Write-Host "  Incident   : $IncidentId" -ForegroundColor Yellow }
-if ($Notes)      { Write-Host "  Notes      : $Notes" -ForegroundColor DarkGray }
-Write-Host "  Root       : $ProjectRoot" -ForegroundColor DarkGray
-Write-Host "  Engines    : $($selectedNames -join ' + ')" -ForegroundColor DarkCyan
+Write-Host ('  ' + (L 'fieldOps.technician' 'Technician : {name}' @{ name = $script:TechName }) + $(if($script:TechId){" | $script:TechId"})) -ForegroundColor Cyan
+Write-Host ('  ' + (L 'fieldOps.target' 'Target     : {hostname} ({manufacturer} {model})' @{ hostname = $Hostname; manufacturer = $script:SysSnap.Manufacturer; model = $script:SysSnap.Model })) -ForegroundColor Cyan
+Write-Host ('  ' + (L 'fieldOps.os' 'OS         : {os}' @{ os = $script:SysSnap.OS })) -ForegroundColor Gray
+Write-Host ('  ' + (L 'fieldOps.cpuRam' 'CPU/RAM    : {cpu} | {ram}' @{ cpu = $script:SysSnap.CPU; ram = $script:SysSnap.RAM })) -ForegroundColor Gray
+Write-Host ('  ' + (L 'fieldOps.dateAdmin' 'Date       : {dateHuman} | Admin: {isAdmin}' @{ dateHuman = $DateHuman; isAdmin = $IsAdmin })) -ForegroundColor Gray
+if ($IncidentId) { Write-Host ('  ' + (L 'fieldOps.incident' 'Incident   : {incidentId}' @{ incidentId = $IncidentId })) -ForegroundColor Yellow }
+if ($Notes)      { Write-Host ('  ' + (L 'fieldOps.notes' 'Notes      : {notes}' @{ notes = $Notes })) -ForegroundColor DarkGray }
+Write-Host ('  ' + (L 'fieldOps.root' 'Root       : {root}' @{ root = $ProjectRoot })) -ForegroundColor DarkGray
+Write-Host ('  ' + (L 'fieldOps.engines' 'Engines    : {engines}' @{ engines = ($selectedNames -join ' + ') })) -ForegroundColor DarkCyan
 Write-Host ''
 
 # ============================================================
@@ -139,13 +186,13 @@ function Run-Engine {
     param($Def)
 
     if (-not (Test-Path $Def.Path)) {
-        Write-Host "  [SKIP] $($Def.Name) -- not found at: $($Def.Path)" -ForegroundColor Yellow
+        Write-Host ('  [SKIP] ' + (L 'fieldOps.notFoundAt' '{name} -- not found at: {path}' @{ name = $Def.Name; path = $Def.Path })) -ForegroundColor Yellow
         Log-Action 'ENGINE_SKIP' "$($Def.Name) not found: $($Def.Path)" 'SKIP'
         return $null
     }
 
     Write-Host ('-' * $bw) -ForegroundColor DarkGray
-    Write-Host "  RUNNING: $($Def.Name) ($($Def.Domain))" -ForegroundColor DarkCyan
+    Write-Host ('  ' + (L 'fieldOps.running' 'RUNNING: {name} ({domain})' @{ name = $Def.Name; domain = $Def.Domain })) -ForegroundColor DarkCyan
     Write-Host ('-' * $bw) -ForegroundColor DarkGray
     Write-Host ''
     Log-Action 'ENGINE_START' $Def.Name
@@ -265,7 +312,7 @@ foreach ($eng in $selectedEngines) {
 # ============================================================
 Write-Host ''
 Write-Host ('=' * $bw) -ForegroundColor Magenta
-Write-Host '  AI ANALYSIS ENGINE - Cross-Domain Intelligence' -ForegroundColor Magenta
+Write-Host ('  ' + (L 'fieldOps.aiAnalysisEngineCross' 'AI ANALYSIS ENGINE - Cross-Domain Intelligence')) -ForegroundColor Magenta
 Write-Host ('=' * $bw) -ForegroundColor Magenta
 Write-Host ''
 
@@ -347,17 +394,17 @@ foreach ($ch in $chainDefs) {
             Matched=($matched -join ', '); MatchCount=$matched.Count; Total=$ch.Conds.Count
         })
         $sc2 = switch($ch.Sev){'Critical'{'Red'}'High'{'Yellow'}default{'DarkYellow'}}
-        Write-Host "  [CHAIN] $($ch.Sev.ToUpper()): $($ch.Name) ($($matched.Count)/$($ch.Conds.Count), ${conf}% confidence)" -ForegroundColor $sc2
+        Write-Host ('  [CHAIN] ' + (L 'fieldOps.riskChain' '{severity}: {chain} ({matched}/{total}, {conf}% confidence)' @{ severity = ($ch.Sev.ToUpper()); chain = $ch.Name; matched = $matched.Count; total = $ch.Conds.Count; conf = $conf })) -ForegroundColor $sc2
     }
 }
 
 if ($script:RiskChains.Count -eq 0) {
-    Write-Host '  No risk chains detected. System is well-defended.' -ForegroundColor Green
+    Write-Host ('  ' + (L 'fieldOps.noRiskChainsDetected' 'No risk chains detected. System is well-defended.')) -ForegroundColor Green
 }
 
 # --- Roadmap (priority = impact * confidence / effort) ---
 Write-Host ''
-Write-Host '  Building remediation roadmap...' -ForegroundColor Gray
+Write-Host ('  ' + (L 'fieldOps.buildingRemediationRoadmap' 'Building remediation roadmap...')) -ForegroundColor Gray
 
 $script:Roadmap = [System.Collections.ArrayList]::new()
 foreach ($rc in $script:RiskChains) {
@@ -373,7 +420,7 @@ $script:Roadmap = [System.Collections.ArrayList]@($script:Roadmap | Sort-Object 
 
 $quickWins = @($script:Roadmap | Where-Object {$_.QuickWin})
 if ($quickWins.Count -gt 0) {
-    Write-Host "  QUICK WINS ($($quickWins.Count)):" -ForegroundColor Green
+    Write-Host ('  ' + (L 'fieldOps.quickWins' 'QUICK WINS ({count}):' @{ count = $quickWins.Count })) -ForegroundColor Green
     foreach ($qw in $quickWins) { Write-Host "    - $($qw.Name): $($qw.Remediation)" -ForegroundColor White }
 }
 
@@ -382,7 +429,7 @@ $activeInds = @($ind.GetEnumerator() | Where-Object {$_.Value -eq $true})
 $healthTrend = if ($activeInds.Count -le 3){'STABLE'} elseif($activeInds.Count -le 7){'DEGRADING'} elseif($activeInds.Count -le 12){'AT RISK'} else {'CRITICAL'}
 $trendColor  = if ($activeInds.Count -le 3){'#4caf50'} elseif($activeInds.Count -le 7){'#ff9800'} elseif($activeInds.Count -le 12){'#ff5722'} else {'#f44336'}
 Write-Host ''
-Write-Host "  Health: $healthTrend ($($activeInds.Count) indicators)" -ForegroundColor $(if($activeInds.Count -le 3){'Green'}else{'Yellow'})
+Write-Host ('  ' + (L 'fieldOps.healthIndicators' 'Health: {healthTrend} ({count} indicators)' @{ healthTrend = $healthTrend; count = $activeInds.Count })) -ForegroundColor $(if($activeInds.Count -le 3){'Green'}else{'Yellow'})
 
 # ============================================================
 # UNIFIED SCORING (with null guards)
@@ -449,7 +496,7 @@ if ($prevFiles.Count -gt 0) {
         $delta = $adjustedPct - $prev.Pct
         $deltaStr = if($delta -gt 0){"+$delta%"}elseif($delta -lt 0){"$delta%"}else{'='}
         $dc = if($delta -gt 0){'#4caf50'}elseif($delta -lt 0){'#f44336'}else{'#888'}
-        Write-Host "  History: $deltaStr vs $($prev.Timestamp)" -ForegroundColor $(if($delta -ge 0){'Green'}else{'Red'})
+        Write-Host ('  ' + (L 'fieldOps.historyVs' 'History: {deltaStr} vs {timestamp}' @{ deltaStr = $deltaStr; timestamp = $prev.Timestamp })) -ForegroundColor $(if($delta -ge 0){'Green'}else{'Red'})
         $histDeltaHtml = "<div class='hbox'><span class='hbox-l'>vs $($prev.Timestamp)</span><span class='hbox-v' style='color:$dc'>$deltaStr</span><span class='hbox-d'>(was $($prev.Grade) $($prev.Pct)%)</span></div>"
     } catch {}
 }
@@ -461,13 +508,13 @@ Log-Action 'DONE' "$unifiedGrade ($adjustedPct%) | Risk: $riskLevel | Chains: $(
 # ============================================================
 Write-Host ''
 Write-Host ('=' * $bw) -ForegroundColor White
-Write-Host '  FIELDOPS PRO -- MASTER ASSESSMENT' -ForegroundColor White
+Write-Host ('  ' + (L 'fieldOps.fieldopsProMasterAssessment' 'FIELDOPS PRO -- MASTER ASSESSMENT')) -ForegroundColor White
 Write-Host ('=' * $bw) -ForegroundColor White
 Write-Host ''
-Write-Host "  UNIFIED GRADE : $unifiedGrade ($adjustedPct%)$(if($chainPenalty -gt 0){" [raw ${unifiedPct}% - ${chainPenalty}pt penalty]"})" -ForegroundColor $(if($adjustedPct -ge 80){'Green'}elseif($adjustedPct -ge 60){'Yellow'}else{'Red'})
-Write-Host "  RISK LEVEL    : $riskLevel ($($script:RiskChains.Count) chain(s))" -ForegroundColor $(if($riskLevel -eq 'MINIMAL'){'Green'}else{'Yellow'})
-Write-Host "  HEALTH        : $healthTrend ($($activeInds.Count) indicators)" -ForegroundColor $(if($activeInds.Count -le 3){'Green'}else{'Yellow'})
-Write-Host "  TOTAL         : $totalChecks checks | $($completedEngines.Count) engines | ${totalElapsed}s" -ForegroundColor Gray
+Write-Host ('  ' + (L 'fieldOps.unifiedGrade' 'UNIFIED GRADE : {grade} ({pct}%)' @{ grade = $unifiedGrade; pct = $adjustedPct }) + $(if($chainPenalty -gt 0){' ' + (L 'fieldOps.rawPenalty' '[raw {raw}% - {penalty}pt penalty]' @{ raw = $unifiedPct; penalty = $chainPenalty })})) -ForegroundColor $(if($adjustedPct -ge 80){'Green'}elseif($adjustedPct -ge 60){'Yellow'}else{'Red'})
+Write-Host ('  ' + (L 'fieldOps.riskLevelChainS' 'RISK LEVEL    : {riskLevel} ({count} chain(s))' @{ riskLevel = $riskLevel; count = $script:RiskChains.Count })) -ForegroundColor $(if($riskLevel -eq 'MINIMAL'){'Green'}else{'Yellow'})
+Write-Host ('  ' + (L 'fieldOps.healthIndicators2' 'HEALTH        : {healthTrend} ({count} indicators)' @{ healthTrend = $healthTrend; count = $activeInds.Count })) -ForegroundColor $(if($activeInds.Count -le 3){'Green'}else{'Yellow'})
+Write-Host ('  ' + (L 'fieldOps.totalChecksEnginesS' 'TOTAL         : {totalChecks} checks | {engines} engines | {totalElapsed}s' @{ totalChecks = $totalChecks; engines = $completedEngines.Count; totalElapsed = $totalElapsed })) -ForegroundColor Gray
 Write-Host ''
 foreach ($er in $completedEngines) {
     $gc = if($er.Pct -ge 80){'Green'}elseif($er.Pct -ge 60){'Yellow'}else{'Red'}
@@ -481,7 +528,7 @@ Write-Host ''
 # ============================================================
 # HTML REPORT
 # ============================================================
-Write-Host '  Generating Master Report...' -ForegroundColor Gray
+Write-Host ('  ' + (L 'fieldOps.generatingMasterReport' 'Generating Master Report...')) -ForegroundColor Gray
 $ReportFile = Join-Path $ReportsPath "FieldOps_Master_${Hostname}_${Timestamp}.html"
 
 # Engine cards
@@ -573,7 +620,7 @@ $(if($script:Roadmap.Count -gt 0){"<div class='st'>Remediation Roadmap <span cla
 
 $Html | Out-File -FilePath $ReportFile -Encoding UTF8 -Force
 Write-Host ''
-Write-Host "  Master Report: $ReportFile" -ForegroundColor Green
+Write-Host ('  ' + (L 'fieldOps.masterReport' 'Master Report: {path}' @{ path = $ReportFile })) -ForegroundColor Green
 Write-Host "  Start-Process `"$ReportFile`"" -ForegroundColor Yellow
 Write-Host ''
 

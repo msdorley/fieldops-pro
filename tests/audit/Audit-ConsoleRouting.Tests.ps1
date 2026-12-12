@@ -26,6 +26,15 @@
       7.2e  Invoke-VPNSetup.ps1                           vpnSetup.*
       7.2e  Invoke-FleetReport.ps1                        fleetReport.*
       7.2e  New-IncidentReport.ps1                        incidentReport.*
+      7.2f  Invoke-FieldOps.ps1 (master console)          fieldOps.*
+      7.2f  Invoke-Dashboard.ps1                          dashboard.*
+      7.2f  Invoke-AutoFixPlan.ps1                        autofixplan.*
+      7.2f  Test-Installation.ps1                         testInstall.*
+
+    The dashboard reads the bundle through its own T helper; the table names
+    the lookup per tool. Test-Installation routes its banner and verdict only:
+    its check areas, messages and OK/WARN/FAIL counts stay English, because
+    they are what a support thread asks for and what Audit-SelfTest reads.
 
     PC health, software deploy and VPN setup print through their own c, cn
     and Status helpers; the table names those per tool.
@@ -110,6 +119,14 @@ BeforeDiscovery {
            CheckDefaults = $true; CheckOrphans = $true; MinCalls = 25 }
         @{ Name = 'incident report'; Prefix = 'incidentReport.'; Scripts = @('SCRIPTS\Reporting\New-IncidentReport.ps1');
            CheckDefaults = $true; CheckOrphans = $true; MinCalls = 20 }
+        @{ Name = 'master console'; Prefix = 'fieldOps.'; Scripts = @('SCRIPTS\Core\Invoke-FieldOps.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 20 }
+        @{ Name = 'dashboard'; Prefix = 'dashboard.'; Scripts = @('SCRIPTS\Core\Invoke-Dashboard.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 20; Lookup = 'T' }
+        @{ Name = 'AutoFix plan'; Prefix = 'autofixplan.'; Scripts = @('SCRIPTS\Core\Invoke-AutoFixPlan.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 30 }
+        @{ Name = 'installation self-test'; Prefix = 'testInstall.'; Scripts = @('SCRIPTS\Core\Test-Installation.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 8 }
     )
 }
 
@@ -147,12 +164,12 @@ BeforeAll {
     }
 
     function Get-LCalls {
-        param($Parsed)
+        param($Parsed, [string]$Lookup = 'L')
         $out = @()
         $lAsts = $Parsed.Ast.FindAll({
             param($n)
-            $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'L'
-        }, $true)
+            $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq $Lookup
+        }.GetNewClosure(), $true)
         foreach ($c in $lAsts) {
             $el = $c.CommandElements
             $key = if ($el.Count -ge 2 -and $el[1] -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $el[1].Value } else { $null }
@@ -163,17 +180,17 @@ BeforeAll {
     }
 
     function Test-InsideL {
-        param($Node)
+        param($Node, [string]$Lookup = 'L')
         $p = $Node.Parent
         while ($p) {
-            if ($p -is [System.Management.Automation.Language.CommandAst] -and $p.GetCommandName() -eq 'L') { return $true }
+            if ($p -is [System.Management.Automation.Language.CommandAst] -and $p.GetCommandName() -eq $Lookup) { return $true }
             $p = $p.Parent
         }
         return $false
     }
 
     function Find-UnroutedText {
-        param($Parsed, [string[]]$Extra = @())
+        param($Parsed, [string[]]$Extra = @(), [string]$Lookup = 'L')
         # Extra: a script's own print helpers (c, cn, Status), named per tool
         # so a one-letter name elsewhere is not mistaken for output.
         $outputCommands = @('Write-Host', 'Write-Step', 'Write-Section', 'Write-Category', 'Row', 'Read-Host') + $Extra
@@ -181,6 +198,7 @@ BeforeAll {
             # English by necessity: printed because the bundle could not load.
             '  [WARN] Locale module unavailable, using English: $_'
             'FieldOps-Locale.psm1 import failed: $_ -- falling back to English.'
+            '  [WARN] Locale module failed to load: $_'
         )
         $prose = '\b[A-Za-z]{4,}\s+[A-Za-z]{4,}\b'
         $found = @()
@@ -196,7 +214,7 @@ BeforeAll {
                 $n -is [System.Management.Automation.Language.ExpandableStringExpressionAst]
             }, $true)
             foreach ($s in $strings) {
-                if (Test-InsideL $s) { continue }
+                if (Test-InsideL $s $Lookup) { continue }
                 $text = $s.Value
                 if ($allowed -contains $text) { continue }
                 if ($text -match '\.ps1\b') { continue }   # a command line to type is syntax
@@ -215,7 +233,10 @@ Describe 'Console routes through the bundle: <Name> (7.2-D1, 7.2-D2)' -ForEach $
 
     BeforeAll {
         $script:Parsed = @($Scripts | ForEach-Object { Get-ScriptAst -Rel $_ })
-        $script:Calls  = @($script:Parsed | ForEach-Object { Get-LCalls -Parsed $_ })
+        # Read from the current row ($_), not $Lookup: a key that only some
+        # rows carry would otherwise keep the previous row's value.
+        $script:Lookup = if ($_.Lookup) { $_.Lookup } else { 'L' }
+        $script:Calls  = @($script:Parsed | ForEach-Object { Get-LCalls -Parsed $_ -Lookup $script:Lookup })
         $script:Mine   = @($script:Calls | Where-Object { $_.Key -like "$Prefix*" })
     }
 
@@ -224,7 +245,7 @@ Describe 'Console routes through the bundle: <Name> (7.2-D1, 7.2-D2)' -ForEach $
         $errs.Count | Should -Be 0
     }
 
-    It 'reads its text through L, with a literal key and default on every call' {
+    It 'reads its text through its lookup, with a literal key and default on every call' {
         $script:Mine.Count | Should -BeGreaterThan $MinCalls
         $bad = @($script:Calls | Where-Object { -not $_.Key -or $null -eq $_.Default } | ForEach-Object { $_.Where })
         $bad | Should -BeNullOrEmpty -Because "a computed key cannot be audited: $($bad -join ', ')"
@@ -253,7 +274,7 @@ Describe 'Console routes through the bundle: <Name> (7.2-D1, 7.2-D2)' -ForEach $
 
     It 'no console string bypasses the bundle' {
         $extra = if ($_.Output) { @($_.Output) } else { @() }   # from the row: CI runs strict, and most rows carry no Output
-        $unrouted = @($script:Parsed | ForEach-Object { Find-UnroutedText -Parsed $_ -Extra $extra })
+        $unrouted = @($script:Parsed | ForEach-Object { Find-UnroutedText -Parsed $_ -Extra $extra -Lookup $script:Lookup })
         if ($unrouted.Count -gt 0) {
             Write-Host '  Console text not routed through the bundle:'
             $unrouted | ForEach-Object { Write-Host "    $_" }

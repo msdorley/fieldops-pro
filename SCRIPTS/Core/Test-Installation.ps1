@@ -56,6 +56,53 @@ if ($Root -eq '') {
     $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 }
 
+# ============================================================
+# CONSOLE LANGUAGE (7.2f)
+# ============================================================
+# The banner and the verdict come from CONFIG\lang through L. Check areas,
+# messages and the OK/WARN/FAIL counts stay English on purpose: they are what
+# support asks for and what Audit-SelfTest reads. This script also checks
+# the bundles; when one is missing or broken, L falls back to English. Run from the launcher, the locale module is already loaded with
+# the operator's language; re-importing it with -Force would detect the
+# language again, so a loaded module is used as it stands.
+$script:TiLocaleReady = $false
+try {
+    if (Get-Module -Name 'FieldOps-Locale') {
+        $script:TiLocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $PSScriptRoot 'FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $null = Initialize-Locale -ConfigDir (Join-Path $Root 'CONFIG')
+            $script:TiLocaleReady = $true
+        }
+    }
+} catch {
+    Write-Host "  [WARN] Locale module unavailable, using English: $_" -ForegroundColor Yellow
+}
+# French needs UTF-8 output when this runs on its own rather than from the
+# launcher, which sets the same thing.
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default. {name} tokens are substituted
+    # here, literally, rather than by Get-LocaleString: its -replace treats a
+    # '$' in a value (a path, an error message) as a regex group reference.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:TiLocaleReady) -and $script:TiLocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
+
 $script:Results = @()
 
 function Add-Check {
@@ -80,11 +127,11 @@ function Add-Check {
 if (-not $Quiet) {
     Write-Host ''
     Write-Host ('=' * 74) -ForegroundColor Cyan
-    Write-Host '  FIELDOPS PRO -- INSTALLATION SELF-TEST' -ForegroundColor White
+    Write-Host ('  ' + (L 'testInstall.title' 'FIELDOPS PRO -- INSTALLATION SELF-TEST')) -ForegroundColor White
     Write-Host ('=' * 74) -ForegroundColor Cyan
-    Write-Host ("  Root : {0}" -f $Root)
-    Write-Host ("  Host : {0}" -f $env:COMPUTERNAME)
-    Write-Host ("  Date : {0}" -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))
+    Write-Host ('  ' + (L 'testInstall.root' 'Root : {path}' @{ path = $Root }))
+    Write-Host ('  ' + (L 'testInstall.host' 'Host : {hostname}' @{ hostname = $env:COMPUTERNAME }))
+    Write-Host ('  ' + (L 'testInstall.date' 'Date : {date}' @{ date = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') }))
     Write-Host ''
 }
 
@@ -390,21 +437,21 @@ Write-Host ('-' * 74) -ForegroundColor DarkGray
 
 if ($fails.Count -gt 0) {
     Write-Host ''
-    Write-Host '  NOT READY FOR USE' -ForegroundColor Red
-    Write-Host '  Resolve the FAIL items above before running against a customer machine.' -ForegroundColor Red
+    Write-Host ('  ' + (L 'testInstall.notReady' 'NOT READY FOR USE')) -ForegroundColor Red
+    Write-Host ('  ' + (L 'testInstall.notReadyHint' 'Resolve the FAIL items above before running against a customer machine.')) -ForegroundColor Red
     Write-Host ''
     exit 1
 }
 
 if ($warns.Count -gt 0) {
     Write-Host ''
-    Write-Host '  USABLE, WITH CAVEATS' -ForegroundColor Yellow
-    Write-Host '  The warnings above will change what you get. Read them before proceeding.' -ForegroundColor Yellow
+    Write-Host ('  ' + (L 'testInstall.caveats' 'USABLE, WITH CAVEATS')) -ForegroundColor Yellow
+    Write-Host ('  ' + (L 'testInstall.caveatsHint' 'The warnings above will change what you get. Read them before proceeding.')) -ForegroundColor Yellow
     Write-Host ''
     exit 0
 }
 
 Write-Host ''
-Write-Host '  READY' -ForegroundColor Green
+Write-Host ('  ' + (L 'testInstall.ready' 'READY')) -ForegroundColor Green
 Write-Host ''
 exit 0
