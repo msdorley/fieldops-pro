@@ -62,6 +62,13 @@ only lists additions is a marketing document.
   findings stay English. Every yes/no prompt in them accepts `O`, and the
   disk and Azure AD menus accept `TOUT` and `PASSER`. A full run pins disk
   analysis and Azure AD join to English too, for the reason above
+- **Every console the launcher opens now speaks the operator's language.**
+  PC health, software deploy, VPN setup, the fleet report and the incident
+  report read from five new bundle sections: `pcHealth` (79 keys),
+  `softwareDeploy` (78), `vpnSetup` (85), `fleetReport` (34) and
+  `incidentReport` (26). Boxed menus keep their right border in French. Yes/no
+  prompts accept `O`, and VPN removal accepts `OUI` as well as `YES`. PC health
+  honours the full run's English pin
 
 ### Added
 

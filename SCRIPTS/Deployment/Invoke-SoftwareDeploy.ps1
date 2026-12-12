@@ -23,6 +23,52 @@ $deployRoot  = Join-Path $usbRoot 'TOOLS\Deploy'       # E:\TOOLS\Deploy (PRIMAR
 $logRoot     = Join-Path $usbRoot 'LOGS'               # E:\LOGS
 $reportRoot  = Join-Path $usbRoot 'REPORTS'            # E:\REPORTS
 
+# ============================================================
+# CONSOLE LANGUAGE (7.2d)
+# ============================================================
+# Console text comes from CONFIG\lang through L. Check names, values and
+# findings stay English on purpose: they feed the HTML report and the JSON
+# sidecar. Run from the launcher, the locale module is already loaded with
+# the operator's language; re-importing it with -Force would detect the
+# language again, so a loaded module is used as it stands.
+$script:SdLocaleReady = $false
+try {
+    if (Get-Module -Name 'FieldOps-Locale') {
+        $script:SdLocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $PSScriptRoot '..\Core\FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $null = Initialize-Locale -ConfigDir (Join-Path $usbRoot 'CONFIG')
+            $script:SdLocaleReady = $true
+        }
+    }
+} catch {
+    Write-Host "  [WARN] Locale module unavailable, using English: $_" -ForegroundColor Yellow
+}
+# French needs UTF-8 output when this runs on its own rather than from the
+# launcher, which sets the same thing.
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default. {name} tokens are substituted
+    # here, literally, rather than by Get-LocaleString: its -replace treats a
+    # '$' in a value (a path, an error message) as a regex group reference.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:SdLocaleReady) -and $script:SdLocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
+
 # OPTIONAL bonus discovery folders -- system works fine if these don't exist
 # We scan for them dynamically rather than hardcoding names
 $bonusScanRoots = @()
@@ -329,7 +375,7 @@ function Invoke-PostAction {
         'dcu_scan' {
             $dcu = 'C:\Program Files\Dell\CommandUpdate\dcu-cli.exe'
             if (Test-Path $dcu) {
-                cn '      [>] Running Dell driver scan...' Cyan
+                cn ('      [>] ' + (L 'softwareDeploy.runningDellDriverScan' 'Running Dell driver scan...')) Cyan
                 try { Start-Process $dcu -ArgumentList '/scan -silent' -Wait -EA SilentlyContinue } catch {}
             }
         }
@@ -382,11 +428,11 @@ function Invoke-DirectDownload {
     param([PSCustomObject]$pkg, [PSCustomObject]$sysEnv)
 
     if (-not $sysEnv.HasInternet) {
-        cn '  [X] No internet connection detected.' Red
+        cn ('  [X] ' + (L 'softwareDeploy.noInternetConnectionDetected' 'No internet connection detected.')) Red
         return $false
     }
     if (-not $pkg.DownloadURL) {
-        cn '  [!] No direct download URL for this package. Opening download page...' Yellow
+        cn ('  [!] ' + (L 'softwareDeploy.noDirectDownloadUrl' 'No direct download URL for this package. Opening download page...')) Yellow
         Invoke-OpenDownloadPage -pkg $pkg
         return $false
     }
@@ -394,9 +440,9 @@ function Invoke-DirectDownload {
     $destDir = Split-Path $pkg.DownloadDest -Parent
     if (-not (Test-Path $destDir)) { New-Item $destDir -ItemType Directory -Force | Out-Null }
 
-    cn "  [>] Downloading $($pkg.Name)..." Cyan
-    cn "      From: $($pkg.DownloadURL)" DarkGray
-    cn "      To:   $($pkg.DownloadDest)" DarkGray
+    cn ('  [>] ' + (L 'softwareDeploy.downloading' 'Downloading {name}...' @{ name = $pkg.Name })) Cyan
+    cn ('      ' + (L 'softwareDeploy.from' 'From: {downloadURL}' @{ downloadURL = $pkg.DownloadURL })) DarkGray
+    cn ('      ' + (L 'softwareDeploy.to' 'To:   {downloadDest}' @{ downloadDest = $pkg.DownloadDest })) DarkGray
     nl
 
     try {
@@ -430,14 +476,14 @@ function Invoke-DirectDownload {
         $sizeKB = [math]::Round((Get-Item $pkg.DownloadDest -EA SilentlyContinue).Length / 1KB, 0)
         $secs   = [math]::Round($stopwatch.Elapsed.TotalSeconds, 1)
         nl
-        cn "  [OK] Downloaded: $sizeKB KB in $($secs)s" Green
-        cn "       Saved to: $($pkg.DownloadDest)" DarkGray
+        cn ('  [OK] ' + (L 'softwareDeploy.downloadedKbInS' 'Downloaded: {sizeKB} KB in {secs}s' @{ sizeKB = $sizeKB; secs = $secs })) Green
+        cn ('       ' + (L 'softwareDeploy.savedTo' 'Saved to: {downloadDest}' @{ downloadDest = $pkg.DownloadDest })) DarkGray
         return $true
 
     } catch {
         nl
-        cn "  [X] Download failed: $_" Red
-        cn "  [>] Opening download page instead..." Yellow
+        cn ('  [X] ' + (L 'softwareDeploy.downloadFailed' 'Download failed: {error}' @{ error = $_ })) Red
+        cn ('  [>] ' + (L 'softwareDeploy.openingDownloadPageInstead' 'Opening download page instead...')) Yellow
         Invoke-OpenDownloadPage -pkg $pkg
         return $false
     }
@@ -446,20 +492,20 @@ function Invoke-DirectDownload {
 function Invoke-OpenDownloadPage {
     param([PSCustomObject]$pkg)
     if (-not $pkg.DownloadPage) {
-        cn '  [X] No download page configured for this package.' Red
+        cn ('  [X] ' + (L 'softwareDeploy.noDownloadPageConfigured' 'No download page configured for this package.')) Red
         return
     }
-    cn "  [>] Opening official download page for $($pkg.Name)..." Cyan
+    cn ('  [>] ' + (L 'softwareDeploy.openingOfficialDownloadPage' 'Opening official download page for {name}...' @{ name = $pkg.Name })) Cyan
     cn "      $($pkg.DownloadPage)" DarkGray
     try {
         Start-Process $pkg.DownloadPage
-        cn '  [OK] Browser opened. Download the installer and save it to:' Green
+        cn ('  [OK] ' + (L 'softwareDeploy.browserOpenedDownloadThe' 'Browser opened. Download the installer and save it to:')) Green
         $destDir = Split-Path $pkg.DownloadDest -Parent
         cn "       $destDir" Yellow
-        cn '       Then return here and press [R] to rescan.' DarkGray
+        cn ('       ' + (L 'softwareDeploy.thenReturnHereAnd' 'Then return here and press [R] to rescan.')) DarkGray
     } catch {
-        cn "  [X] Could not open browser: $_" Red
-        cn "  [>] Manually visit: $($pkg.DownloadPage)" Yellow
+        cn ('  [X] ' + (L 'softwareDeploy.couldNotOpenBrowser' 'Could not open browser: {error}' @{ error = $_ })) Red
+        cn ('  [>] ' + (L 'softwareDeploy.manuallyVisit' 'Manually visit: {downloadPage}' @{ downloadPage = $pkg.DownloadPage })) Yellow
     }
 }
 
@@ -506,7 +552,7 @@ function Suspend-AVProtection {
     param([PSCustomObject]$sysEnv)
     if ($sysEnv.SophosRunning) {
         try {
-            cn '  [AV] Pausing Sophos...' DarkYellow
+            cn ('  [AV] ' + (L 'softwareDeploy.pausingSophos' 'Pausing Sophos...')) DarkYellow
             Stop-Service 'Sophos Anti-Virus','SAVService' -Force -EA SilentlyContinue
             return $true
         } catch {}
@@ -518,7 +564,7 @@ function Resume-AVProtection {
     param([bool]$wasPaused)
     if ($wasPaused) {
         try {
-            cn '  [AV] Resuming Sophos...' DarkYellow
+            cn ('  [AV] ' + (L 'softwareDeploy.resumingSophos' 'Resuming Sophos...')) DarkYellow
             Start-Service 'SAVService','Sophos Anti-Virus' -EA SilentlyContinue
         } catch {}
     }
@@ -672,25 +718,25 @@ function Show-PreFlight {
     param([PSCustomObject]$sysEnv)
     Clear-Host; nl
     cn '  +--------------------------------------------------------------------------+' Cyan
-    cn '  |                FIELDOPS PRO -- SOFTWARE DEPLOYMENT ENGINE                |' Cyan
+    cn ('  |                ' + (L 'softwareDeploy.fieldopsProSoftwareDeployment' 'FIELDOPS PRO -- SOFTWARE DEPLOYMENT ENGINE').PadRight(58) + '|') Cyan
     cn '  +--------------------------------------------------------------------------+' Cyan
 
-    $at  = if ($sysEnv.IsAdmin)       { 'Administrator [OK]' }          else { 'NOT ADMIN -- installs may fail' }
+    $at  = if ($sysEnv.IsAdmin)       { L 'softwareDeploy.env.admin' 'Administrator [OK]' }          else { L 'softwareDeploy.env.notAdmin' 'NOT ADMIN -- installs may fail' }
     $ac  = if ($sysEnv.IsAdmin)       { 'Green' } else { 'Red' }
     $dc  = if ($sysEnv.FreeGB -gt 5)  { 'Green' } elseif ($sysEnv.FreeGB -gt 2) { 'Yellow' } else { 'Red' }
     $rc  = if ($sysEnv.PendingReboot) { 'Red' }   else { 'Green' }
-    $rt  = if ($sysEnv.PendingReboot) { 'PENDING REBOOT -- reboot first' } else { 'No pending reboot [OK]' }
+    $rt  = if ($sysEnv.PendingReboot) { L 'softwareDeploy.env.rebootPending' 'PENDING REBOOT -- reboot first' } else { L 'softwareDeploy.env.noReboot' 'No pending reboot [OK]' }
     $aac = if ($sysEnv.AADStatus -eq 'Azure AD Joined') { 'Green' } else { 'Yellow' }
     $ic  = if ($sysEnv.HasInternet)   { 'Green' } else { 'Red' }
-    $it  = if ($sysEnv.HasInternet)   { 'Connected -- auto-download available [OK]' } else { 'OFFLINE -- auto-download unavailable' }
+    $it  = if ($sysEnv.HasInternet)   { L 'softwareDeploy.env.online' 'Connected -- auto-download available [OK]' } else { L 'softwareDeploy.env.offline' 'OFFLINE -- auto-download unavailable' }
 
-    c '  | Privileges:   ' DarkGray; cn $at $ac
-    c '  | Free Disk C:  ' DarkGray; cn "$($sysEnv.FreeGB) GB" $dc
-    c '  | Reboot:       ' DarkGray; cn $rt $rc
-    c '  | Azure AD:     ' DarkGray; cn $sysEnv.AADStatus $aac
-    c '  | Internet:     ' DarkGray; cn $it $ic
-    c '  | USB Free:     ' DarkGray; cn "$($sysEnv.UsbFreeGB) GB on USB" DarkGray
-    c '  | Time:         ' DarkGray; cn $sysEnv.Timestamp DarkGray
+    c ('  | ' + (L 'softwareDeploy.privileges' 'Privileges:').PadRight(14)) DarkGray; cn $at $ac
+    c ('  | ' + (L 'softwareDeploy.freeDiskC' 'Free Disk C:').PadRight(14)) DarkGray; cn (L 'softwareDeploy.gb' '{freeGB} GB' @{ freeGB = $sysEnv.FreeGB }) $dc
+    c ('  | ' + (L 'softwareDeploy.reboot' 'Reboot:').PadRight(14)) DarkGray; cn $rt $rc
+    c ('  | ' + (L 'softwareDeploy.azureAd' 'Azure AD:').PadRight(14)) DarkGray; cn $sysEnv.AADStatus $aac
+    c ('  | ' + (L 'softwareDeploy.internet' 'Internet:').PadRight(14)) DarkGray; cn $it $ic
+    c ('  | ' + (L 'softwareDeploy.usbFree' 'USB Free:').PadRight(14)) DarkGray; cn (L 'softwareDeploy.gbOnUsb' '{usbFreeGB} GB on USB' @{ usbFreeGB = $sysEnv.UsbFreeGB }) DarkGray
+    c ('  | ' + (L 'softwareDeploy.time' 'Time:').PadRight(14)) DarkGray; cn $sysEnv.Timestamp DarkGray
     cn '  +--------------------------------------------------------------------------+' Cyan
     nl
 }
@@ -702,7 +748,7 @@ function Show-PackageMenu {
     param([array]$packages, [PSCustomObject]$sysEnv)
     nl
     cn '  +----+--------------------------------+------------+----------+---------------+' Cyan
-    cn '  |  # | Application                    | Category   | File     | Status        |' DarkCyan
+    cn ('  |  ' + (L 'softwareDeploy.applicationCategoryFileStatus' '# | Application                    | Category   | File     | Status').PadRight(75) + '|') DarkCyan
     cn '  +----+--------------------------------+------------+----------+---------------+' Cyan
 
     $i   = 1
@@ -719,7 +765,7 @@ function Show-PackageMenu {
             else { '  MISSING  ' }
         }
         $fileCol = if ($installer) { 'Green' } elseif ($dlStatus.CanDownload -or $dlStatus.CanOpenPage) { 'Yellow' } else { 'DarkGray' }
-        $instStr = if ($installed) { 'INSTALLED    ' } else { 'NOT INSTALLED' }
+        $instStr = if ($installed) { (L 'softwareDeploy.status.installed' 'INSTALLED').PadRight(13) } else { (L 'softwareDeploy.status.notInstalled' 'NOT INSTALLED').PadRight(13) }
         $instCol = if ($installed) { 'Cyan' } elseif ($installer) { 'White' } else { 'DarkGray' }
 
         c  '  | '  Cyan
@@ -739,16 +785,16 @@ function Show-PackageMenu {
 
     cn '  +----+--------------------------------+------------+----------+---------------+' Cyan
     nl
-    c '  | '; c '[A]' Green;    cn ' Install ALL packages available on USB                        |' White
-    c '  | '; c '[M]' Yellow;   cn ' Install MISSING only (skip installed)                        |' White
-    c '  | '; c '[F]' Red;      cn ' Force reinstall ALL (ignore detection)                       |' White
-    c '  | '; c '[D]' Cyan;     cn ' Download missing packages (auto or browser)                  |' White
-    c '  | '; c '[U]' Magenta;  cn ' Uninstall a package                                          |' White
-    c '  | '; c '[R]' DarkGray; cn ' Refresh / rescan everything                                  |' White
-    c '  | '; c '[Q]' Red;      cn ' Return to main menu                                          |' White
+    c '  | '; c '[A]' Green;    cn (' ' + (L 'softwareDeploy.installAllPackagesAvailable' 'Install ALL packages available on USB').PadRight(61) + '|') White
+    c '  | '; c '[M]' Yellow;   cn (' ' + (L 'softwareDeploy.installMissingOnlySkip' 'Install MISSING only (skip installed)').PadRight(61) + '|') White
+    c '  | '; c '[F]' Red;      cn (' ' + (L 'softwareDeploy.forceReinstallAllIgnore' 'Force reinstall ALL (ignore detection)').PadRight(61) + '|') White
+    c '  | '; c '[D]' Cyan;     cn (' ' + (L 'softwareDeploy.downloadMissingPackagesAuto' 'Download missing packages (auto or browser)').PadRight(61) + '|') White
+    c '  | '; c '[U]' Magenta;  cn (' ' + (L 'softwareDeploy.uninstallAPackage' 'Uninstall a package').PadRight(61) + '|') White
+    c '  | '; c '[R]' DarkGray; cn (' ' + (L 'softwareDeploy.refreshRescanEverything' 'Refresh / rescan everything').PadRight(61) + '|') White
+    c '  | '; c '[Q]' Red;      cn (' ' + (L 'softwareDeploy.returnToMainMenu' 'Return to main menu').PadRight(61) + '|') White
     cn '  +--------------------------------------------------------------------------+' Cyan
     nl
-    c '  Select option: ' DarkGray
+    c ('  ' + (L 'softwareDeploy.selectOption' 'Select option:') + ' ') DarkGray
 
     return $map
 }
@@ -760,22 +806,22 @@ function Show-DownloadMenu {
     param([array]$packages, [PSCustomObject]$sysEnv)
     Clear-Host; nl
     cn '  +--------------------------------------------------------------------------+' Cyan
-    cn '  |   DOWNLOAD CENTER -- Get missing installers directly to USB              |' Cyan
+    cn ('  |   ' + (L 'softwareDeploy.downloadCenterGetMissing' 'DOWNLOAD CENTER -- Get missing installers directly to USB').PadRight(71) + '|') Cyan
     cn '  +--------------------------------------------------------------------------+' Cyan
     nl
 
     if (-not $sysEnv.HasInternet) {
-        cn '  [X] No internet connection detected.' Red
-        cn '      Connect to internet then press [R] to rescan.' DarkGray
-        nl; cn '  Press any key...' DarkGray
+        cn ('  [X] ' + (L 'softwareDeploy.noInternetConnectionDetected' 'No internet connection detected.')) Red
+        cn ('      ' + (L 'softwareDeploy.connectToInternetThen' 'Connect to internet then press [R] to rescan.')) DarkGray
+        nl; cn ('  ' + (L 'softwareDeploy.pressAnyKey' 'Press any key...')) DarkGray
         $null = $HOST.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
         return
     }
 
     $missing = $packages | Where-Object { $null -eq (Find-Installer $_) } | Sort-Object Priority
     if ($missing.Count -eq 0) {
-        cn '  [OK] All registered packages have installers on the USB.' Green
-        nl; cn '  Press any key...' DarkGray
+        cn ('  [OK] ' + (L 'softwareDeploy.allRegisteredPackagesHave' 'All registered packages have installers on the USB.')) Green
+        nl; cn ('  ' + (L 'softwareDeploy.pressAnyKey' 'Press any key...')) DarkGray
         $null = $HOST.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
         return
     }
@@ -788,23 +834,23 @@ function Show-DownloadMenu {
         c (' {0,-28}' -f $pkg.Name) White
         if ($dl.CanDownload) {
             c '  [AUTO-DL]  ' Green
-            cn "Direct download available" DarkGray
+            cn (L 'softwareDeploy.directDownloadAvailable' 'Direct download available') DarkGray
         } elseif ($dl.CanOpenPage) {
             c '  [BROWSER]  ' Yellow
-            cn "Opens official download page" DarkGray
+            cn (L 'softwareDeploy.opensOfficialDownloadPage' 'Opens official download page') DarkGray
         } else {
             c '  [MANUAL]   ' DarkGray
-            cn "No download configured" DarkGray
+            cn (L 'softwareDeploy.noDownloadConfigured' 'No download configured') DarkGray
         }
         $map[$i.ToString()] = $pkg
         $i++
     }
 
     nl
-    cn "  [A]  Download / open ALL missing packages" Cyan
-    cn "  [Q]  Back" DarkGray
+    cn ('  [A]  ' + (L 'softwareDeploy.downloadOpenAllMissing' 'Download / open ALL missing packages')) Cyan
+    cn ('  [Q]  ' + (L 'softwareDeploy.back' 'Back')) DarkGray
     nl
-    c '  Choice: ' DarkGray
+    c ('  ' + (L 'softwareDeploy.choice' 'Choice:') + ' ') DarkGray
     $choice = (Read-Host).Trim().ToUpper()
 
     if ($choice -eq 'Q') { return }
@@ -813,22 +859,22 @@ function Show-DownloadMenu {
 
     foreach ($pkg in $toDownload) {
         nl
-        c '  Package: ' DarkGray; cn $pkg.Name Cyan
+        c ('  ' + (L 'softwareDeploy.package' 'Package:') + ' ') DarkGray; cn $pkg.Name Cyan
         $dl = Get-DownloadStatus -pkg $pkg -sysEnv $sysEnv
         if ($dl.CanDownload) {
             $downloaded = Invoke-DirectDownload -pkg $pkg -sysEnv $sysEnv
             if ($downloaded) {
-                cn "  [>] Ready to install. Go back and press [M] to install." Green
+                cn ('  [>] ' + (L 'softwareDeploy.readyToInstallGo' 'Ready to install. Go back and press [M] to install.')) Green
             }
         } elseif ($dl.CanOpenPage) {
             Invoke-OpenDownloadPage -pkg $pkg
         } else {
-            cn "  [!] No download method available." DarkGray
+            cn ('  [!] ' + (L 'softwareDeploy.noDownloadMethodAvailable' 'No download method available.')) DarkGray
         }
         nl
     }
 
-    sep; cn '  Press any key to return...' DarkGray
+    sep; cn ('  ' + (L 'softwareDeploy.pressAnyKeyTo' 'Press any key to return...')) DarkGray
     $null = $HOST.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
 }
 
@@ -871,7 +917,7 @@ function Invoke-BatchInstall {
     $results = [System.Collections.ArrayList]@()
     $total   = $pkgList.Count
     $current = 0
-    nl; cn '  Installing...' DarkGray; sep; nl
+    nl; cn ('  ' + (L 'softwareDeploy.installing' 'Installing...')) DarkGray; sep; nl
 
     foreach ($pkg in ($pkgList | Sort-Object Priority)) {
         $current++
@@ -887,10 +933,10 @@ function Invoke-BatchInstall {
     $nofile = ($results | Where-Object { $_.Status -eq 'NoFile' }).Count
     $reboot = ($results | Where-Object { $_.Status -eq 'SuccessRebootNeeded' }).Count
     nl
-    c '  SUMMARY:  ' DarkGray; c "$ok OK  " Green
-    if ($fail   -gt 0) { c "$fail FAILED  " Red }
-    if ($nofile -gt 0) { c "$nofile NO FILE  " DarkGray }
-    if ($reboot -gt 0) { c "($reboot need reboot)" Yellow }
+    c ('  ' + (L 'softwareDeploy.summary' 'SUMMARY:').PadRight(10)) DarkGray; c (L 'softwareDeploy.ok' '{ok} OK' @{ ok = $ok }).PadRight(9) Green
+    if ($fail   -gt 0) { c (L 'softwareDeploy.failed' '{fail} FAILED' @{ fail = $fail }).PadRight(15) Red }
+    if ($nofile -gt 0) { c (L 'softwareDeploy.noFile' '{nofile} NO FILE' @{ nofile = $nofile }).PadRight(18) DarkGray }
+    if ($reboot -gt 0) { c (L 'softwareDeploy.needReboot' '({reboot} need reboot)' @{ reboot = $reboot }) Yellow }
     nl
     return $results.ToArray()
 }
@@ -901,11 +947,11 @@ function Invoke-BatchInstall {
 function Invoke-UninstallMenu {
     param([array]$packages)
     Clear-Host; nl
-    cn '  UNINSTALL:' Yellow; nl
+    cn ('  ' + (L 'softwareDeploy.uninstall' 'UNINSTALL:')) Yellow; nl
     $installed = $packages | Where-Object { Test-PackageInstalled $_ } | Sort-Object Priority
     if ($installed.Count -eq 0) {
-        cn '  No registered packages detected as installed.' DarkGray
-        nl; cn '  Press any key...' DarkGray
+        cn ('  ' + (L 'softwareDeploy.noRegisteredPackagesDetected' 'No registered packages detected as installed.')) DarkGray
+        nl; cn ('  ' + (L 'softwareDeploy.pressAnyKey' 'Press any key...')) DarkGray
         $null = $HOST.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
         return
     }
@@ -914,12 +960,12 @@ function Invoke-UninstallMenu {
         c "  [$i] " Yellow; cn $pkg.Name White
         $map[$i.ToString()] = $pkg; $i++
     }
-    nl; c '  Package number (or Q): ' DarkGray
+    nl; c ('  ' + (L 'softwareDeploy.packageNumberOrQ' 'Package number (or Q):') + ' ') DarkGray
     $choice = (Read-Host).Trim()
     if ($choice.ToUpper() -eq 'Q') { return }
     if ($map.ContainsKey($choice)) {
         $pkg = $map[$choice]
-        cn "  Uninstalling $($pkg.Name)..." Yellow
+        cn ('  ' + (L 'softwareDeploy.uninstalling' 'Uninstalling {name}...' @{ name = $pkg.Name })) Yellow
         try {
             if ($pkg.InstallerType -eq 'MSI') {
                 $ins = Find-Installer $pkg
@@ -927,13 +973,13 @@ function Invoke-UninstallMenu {
             } else {
                 $unStr = (Get-ItemProperty $pkg.DetectKey -EA SilentlyContinue).UninstallString
                 if ($unStr) { Start-Process 'cmd.exe' -ArgumentList "/c $unStr /S /silent" -Wait -WindowStyle Hidden }
-                else { cn '  [!] No uninstall string. Manual removal required.' Red }
+                else { cn ('  [!] ' + (L 'softwareDeploy.noUninstallStringManual' 'No uninstall string. Manual removal required.')) Red }
             }
-            if (-not (Test-PackageInstalled $pkg)) { cn '  Removed [OK]' Green }
-            else { cn '  Still detected -- may need manual removal.' Yellow }
-        } catch { cn "  [X] Error: $_" Red }
+            if (-not (Test-PackageInstalled $pkg)) { cn ('  ' + (L 'softwareDeploy.removedOk' 'Removed [OK]')) Green }
+            else { cn ('  ' + (L 'softwareDeploy.stillDetectedMayNeed' 'Still detected -- may need manual removal.')) Yellow }
+        } catch { cn ('  [X] ' + (L 'softwareDeploy.error' 'Error: {error}' @{ error = $_ })) Red }
     }
-    nl; cn '  Press any key...' DarkGray
+    nl; cn ('  ' + (L 'softwareDeploy.pressAnyKey' 'Press any key...')) DarkGray
     $null = $HOST.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
 }
 
@@ -963,29 +1009,29 @@ while ($true) {
             $toInstall = $packages | Where-Object { $null -ne (Find-Installer $_) }
             $results   = Invoke-BatchInstall -pkgList $toInstall -sysEnv $sysEnv
             $report    = New-DeploymentReport -Results $results -SysEnv $sysEnv
-            nl; cn "  Report: $($report.HTML)" DarkGray
-            nl; cn '  Press any key...' DarkGray
+            nl; cn ('  ' + (L 'softwareDeploy.report' 'Report: {path}' @{ path = $report.HTML })) DarkGray
+            nl; cn ('  ' + (L 'softwareDeploy.pressAnyKey' 'Press any key...')) DarkGray
             $null = $HOST.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
         }
         'M' {
             $toInstall = $packages | Where-Object { $null -ne (Find-Installer $_) -and -not (Test-PackageInstalled $_) }
-            if ($toInstall.Count -eq 0) { nl; cn '  All available packages already installed.' Cyan; Start-Sleep 2 }
+            if ($toInstall.Count -eq 0) { nl; cn ('  ' + (L 'softwareDeploy.allAvailablePackagesAlready' 'All available packages already installed.')) Cyan; Start-Sleep 2 }
             else {
                 $results = Invoke-BatchInstall -pkgList $toInstall -sysEnv $sysEnv
                 $report  = New-DeploymentReport -Results $results -SysEnv $sysEnv
-                nl; cn "  Report: $($report.HTML)" DarkGray
-                nl; cn '  Press any key...' DarkGray
+                nl; cn ('  ' + (L 'softwareDeploy.report' 'Report: {path}' @{ path = $report.HTML })) DarkGray
+                nl; cn ('  ' + (L 'softwareDeploy.pressAnyKey' 'Press any key...')) DarkGray
                 $null = $HOST.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
             }
         }
         'F' {
-            cn '  Force reinstall all available? (Y/N): ' Yellow
-            if ((Read-Host).Trim().ToUpper() -eq 'Y') {
+            cn ('  ' + (L 'softwareDeploy.forceReinstallAllAvailable' 'Force reinstall all available? (Y/N):') + ' ') Yellow
+            if ((Read-Host).Trim() -match '^[YyOo]') {
                 $toInstall = $packages | Where-Object { $null -ne (Find-Installer $_) }
                 $results   = Invoke-BatchInstall -pkgList $toInstall -sysEnv $sysEnv -Force
                 $report    = New-DeploymentReport -Results $results -SysEnv $sysEnv
-                nl; cn "  Report: $($report.HTML)" DarkGray
-                nl; cn '  Press any key...' DarkGray
+                nl; cn ('  ' + (L 'softwareDeploy.report' 'Report: {path}' @{ path = $report.HTML })) DarkGray
+                nl; cn ('  ' + (L 'softwareDeploy.pressAnyKey' 'Press any key...')) DarkGray
                 $null = $HOST.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
             }
         }
@@ -995,14 +1041,14 @@ while ($true) {
             if ($pkgMap.ContainsKey($choice)) {
                 $pkg = $pkgMap[$choice]
                 Clear-Host; nl
-                c '  Installing: ' Cyan; cn $pkg.Name Yellow; nl
+                c ('  ' + (L 'softwareDeploy.installing2' 'Installing:') + ' ') Cyan; cn $pkg.Name Yellow; nl
                 $r = Install-Package -pkg $pkg -sysEnv $sysEnv
                 Show-InstallResult -result $r
                 New-DeploymentReport -Results @($r) -SysEnv $sysEnv | Out-Null
-                nl; cn '  Press any key...' DarkGray
+                nl; cn ('  ' + (L 'softwareDeploy.pressAnyKey' 'Press any key...')) DarkGray
                 $null = $HOST.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
             } else {
-                cn '  [!] Invalid option.' Red; Start-Sleep 1
+                cn ('  [!] ' + (L 'softwareDeploy.invalidOption' 'Invalid option.')) Red; Start-Sleep 1
             }
         }
     }

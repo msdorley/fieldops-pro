@@ -30,6 +30,56 @@ $_logRoot    = Join-Path $_usbRoot 'LOGS'
 $_reportRoot = Join-Path $_usbRoot 'REPORTS'
 $_configRoot = Join-Path $_usbRoot 'CONFIG'
 
+# ============================================================
+# CONSOLE LANGUAGE (7.2d)
+# ============================================================
+# Console text comes from CONFIG\lang through L. Check names, values and
+# findings stay English on purpose: they feed the HTML report and the JSON
+# sidecar. Run from the launcher, the locale module is already loaded with
+# the operator's language; re-importing it with -Force would detect the
+# language again, so a loaded module is used as it stands.
+$script:PhLocaleReady = $false
+try {
+    # Invoke-FieldOps runs this engine headless and reads its console output
+    # (Grade:, Pass: | Warn: ...). It pins that run to English through
+    # FIELDOPS_CONSOLE_LANGUAGE, which wins over every other source.
+    $consoleLang = if ($env:FIELDOPS_CONSOLE_LANGUAGE) { [string]$env:FIELDOPS_CONSOLE_LANGUAGE } else { '' }
+    if ((Get-Module -Name 'FieldOps-Locale') -and $consoleLang -eq '') {
+        $script:PhLocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $_coreDir 'FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $null = Initialize-Locale -Language $consoleLang -ConfigDir $_configRoot
+            $script:PhLocaleReady = $true
+        }
+    }
+} catch {
+    Write-Host "  [WARN] Locale module unavailable, using English: $_" -ForegroundColor Yellow
+}
+# French needs UTF-8 output when this runs on its own rather than from the
+# launcher, which sets the same thing.
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default. {name} tokens are substituted
+    # here, literally, rather than by Get-LocaleString: its -replace treats a
+    # '$' in a value (a path, an error message) as a regex group reference.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:PhLocaleReady) -and $script:PhLocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
+
 # Ensure output directories exist
 if (-not (Test-Path $_logRoot))    { New-Item $_logRoot    -ItemType Directory -Force | Out-Null }
 if (-not (Test-Path $_reportRoot)) { New-Item $_reportRoot -ItemType Directory -Force | Out-Null }
@@ -125,14 +175,14 @@ function Invoke-PCHealth {
     Clear-Host; nl
     cn '  +============================================================================+' Cyan
     cn '  |                                                                            |' Cyan
-    cn '  |            FIELDOPS PRO -- HARDWARE DIAGNOSTIC SUITE (PCHealth)            |' Cyan
+    cn ('  |            ' + (L 'pcHealth.fieldopsProHardwareDiagnostic' 'FIELDOPS PRO -- HARDWARE DIAGNOSTIC SUITE (PCHealth)').PadRight(64) + '|') Cyan
     cn '  |                                                                            |' Cyan
     cn '  +============================================================================+' Cyan
     nl
     if ($_tech) {
-        c '  Technician: ' DarkGray; cn "$($_tech.Name) | $($_tech.Region) | $($_tech.EmployeeID)" White
+        c ('  ' + (L 'pcHealth.technician' 'Technician:') + ' ') DarkGray; cn "$($_tech.Name) | $($_tech.Region) | $($_tech.EmployeeID)" White
     }
-    c '  Target:     ' DarkGray; cn "$hostname | $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')" Yellow
+    c ('  ' + (L 'pcHealth.target' 'Target:').PadRight(12)) DarkGray; cn "$hostname | $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')" Yellow
     nl; sep; nl
 
     # Record session start
@@ -145,7 +195,7 @@ function Invoke-PCHealth {
     # ------------------------------------------------------------------
     # SECTION 1: SYSTEM IDENTITY
     # ------------------------------------------------------------------
-    cn '  [1/9] SYSTEM IDENTITY' Cyan; nl
+    cn ('  [1/9] ' + (L 'pcHealth.section.systemIdentity' 'SYSTEM IDENTITY')) Cyan; nl
 
     $cs   = Get-CimInstance Win32_ComputerSystem -EA SilentlyContinue
     $bios = Get-CimInstance Win32_BIOS -EA SilentlyContinue
@@ -153,12 +203,12 @@ function Invoke-PCHealth {
 
     Status 'Manufacturer' $cs.Manufacturer 'White' 'INFO'
     Status 'Model' $cs.Model 'White' 'INFO'
-    Status 'Serial Number' $bios.SerialNumber 'Yellow' 'INFO'
-    Status 'BIOS Version' $bios.SMBIOSBIOSVersion 'White' 'INFO'
+    Status (L 'pcHealth.serialNumber' 'Serial Number') $bios.SerialNumber 'Yellow' 'INFO'
+    Status (L 'pcHealth.biosVersion' 'BIOS Version') $bios.SMBIOSBIOSVersion 'White' 'INFO'
     Status 'OS' "$($os.Caption -replace 'Microsoft ','') ($(($os).Version))" 'White' 'INFO'
 
     $osBuild = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -EA SilentlyContinue).DisplayVersion
-    Status 'OS Build' $osBuild 'White' 'INFO'
+    Status (L 'pcHealth.osBuild' 'OS Build') $osBuild 'White' 'INFO'
 
     Add-Check 'Identity' 'System Identified' 'Pass' "$($cs.Manufacturer) $($cs.Model) | SN: $($bios.SerialNumber)"
 
@@ -167,16 +217,16 @@ function Invoke-PCHealth {
     # ------------------------------------------------------------------
     # SECTION 2: CPU
     # ------------------------------------------------------------------
-    cn '  [2/9] CPU HEALTH' Cyan; nl
+    cn ('  [2/9] ' + (L 'pcHealth.section.cpuHealth' 'CPU HEALTH')) Cyan; nl
 
     $cpu = Get-CimInstance Win32_Processor -EA SilentlyContinue | Select-Object -First 1
     Status 'Processor' ($cpu.Name -replace '\s+',' ') 'Cyan' 'INFO'
-    Status 'Cores / Threads' "$($cpu.NumberOfCores)C / $($cpu.NumberOfLogicalProcessors)T" 'White' 'INFO'
+    Status (L 'pcHealth.coresThreads' 'Cores / Threads') "$($cpu.NumberOfCores)C / $($cpu.NumberOfLogicalProcessors)T" 'White' 'INFO'
 
     $load = $cpu.LoadPercentage
     $loadBadge = if ($load -gt 90) { 'FAIL' } elseif ($load -gt 70) { 'WARN' } else { 'PASS' }
     $loadColor = if ($load -gt 90) { 'Red' } elseif ($load -gt 70) { 'Yellow' } else { 'Green' }
-    Status 'CPU Load' "$load%" $loadColor $loadBadge
+    Status (L 'pcHealth.cpuLoad' 'CPU Load') "$load%" $loadColor $loadBadge
 
     if ($load -gt 90) {
         Add-Check 'CPU' 'CPU Load' 'Critical' "Load at $load% -- system under heavy stress" 'Check running processes, consider reboot'
@@ -213,7 +263,7 @@ function Invoke-PCHealth {
     # ------------------------------------------------------------------
     # SECTION 3: MEMORY
     # ------------------------------------------------------------------
-    cn '  [3/9] MEMORY' Cyan; nl
+    cn ('  [3/9] ' + (L 'pcHealth.section.memory' 'MEMORY')) Cyan; nl
 
     $totalRAM = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1)
     $freeRAM  = [math]::Round($os.FreePhysicalMemory / 1MB, 1)
@@ -222,8 +272,8 @@ function Invoke-PCHealth {
 
     $ramBadge = if ($ramPct -gt 90) { 'FAIL' } elseif ($ramPct -gt 75) { 'WARN' } else { 'PASS' }
     $ramColor = if ($ramPct -gt 90) { 'Red' } elseif ($ramPct -gt 75) { 'Yellow' } else { 'Green' }
-    Status 'Total RAM' "${totalRAM} GB" 'White' 'INFO'
-    Status 'Usage' "${usedRAM}GB / ${totalRAM}GB ($ramPct%)" $ramColor $ramBadge
+    Status (L 'pcHealth.totalRam' 'Total RAM') (L 'pcHealth.gb' '{totalRAM} GB' @{ totalRAM = $totalRAM }) 'White' 'INFO'
+    Status 'Usage' (L 'pcHealth.gbGb' '{usedRAM}GB / {totalRAM}GB ({ramPct}%)' @{ usedRAM = $usedRAM; totalRAM = $totalRAM; ramPct = $ramPct }) $ramColor $ramBadge
 
     if ($ramPct -gt 90) {
         Add-Check 'Memory' 'RAM Usage' 'Critical' "$ramPct% used -- system may be swapping" 'Close unnecessary apps or upgrade RAM'
@@ -237,7 +287,7 @@ function Invoke-PCHealth {
     try {
         Get-CimInstance Win32_PhysicalMemory -EA SilentlyContinue | ForEach-Object {
             $sizeGB = [math]::Round($_.Capacity / 1GB, 1)
-            Status "  $($_.DeviceLocator)" "${sizeGB}GB @ $($_.Speed)MHz ($($_.Manufacturer))" 'DarkGray' 'INFO'
+            Status "  $($_.DeviceLocator)" (L 'pcHealth.gbMhz' '{sizeGB}GB @ {speed}MHz ({manufacturer})' @{ sizeGB = $sizeGB; speed = $_.Speed; manufacturer = $_.Manufacturer }) 'DarkGray' 'INFO'
         }
     } catch {}
 
@@ -246,7 +296,7 @@ function Invoke-PCHealth {
     # ------------------------------------------------------------------
     # SECTION 4: STORAGE
     # ------------------------------------------------------------------
-    cn '  [4/9] STORAGE & DISK HEALTH' Cyan; nl
+    cn ('  [4/9] ' + (L 'pcHealth.section.storageDiskHealth' 'STORAGE & DISK HEALTH')) Cyan; nl
 
     # Logical drives
     Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" -EA SilentlyContinue | ForEach-Object {
@@ -259,7 +309,7 @@ function Invoke-PCHealth {
 
         $bar   = '#' * [math]::Round($usedPct / 5)
         $empty = '-' * (20 - [math]::Round($usedPct / 5))
-        Status "$($_.DeviceID)\" "[$bar$empty] ${freeGB}GB free / ${totalGB}GB ($usedPct%)" $dColor $dBadge
+        Status "$($_.DeviceID)\" (L 'pcHealth.gbFreeGb' '[{bar}{empty}] {freeGB}GB free / {totalGB}GB ({usedPct}%)' @{ bar = $bar; empty = $empty; freeGB = $freeGB; totalGB = $totalGB; usedPct = $usedPct }) $dColor $dBadge
 
         if ($usedPct -gt 95) {
             Add-Check 'Storage' "$($_.DeviceID) Space" 'Critical' "$usedPct% full -- only ${freeGB}GB free" 'Run Disk Cleanup, delete temp files, move data'
@@ -271,33 +321,33 @@ function Invoke-PCHealth {
     }
 
     # SMART status
-    nl; cn '  SMART Predictive Failure:' DarkGray
+    nl; cn ('  ' + (L 'pcHealth.smartPredictiveFailure' 'SMART Predictive Failure:')) DarkGray
     $smartFail = $false
     try {
         Get-CimInstance -Namespace 'root\wmi' -Class MSStorageDriver_FailurePredictStatus -EA SilentlyContinue |
         ForEach-Object {
             $name = $_.InstanceName.Split('\')[-1]
             if ($_.PredictFailure) {
-                Status "  $name" 'FAILURE PREDICTED' 'Red' 'FAIL'
+                Status "  $name" (L 'pcHealth.failurePredicted' 'FAILURE PREDICTED') 'Red' 'FAIL'
                 Add-Check 'Storage' "SMART $name" 'Critical' 'Drive is predicting imminent failure' 'REPLACE THIS DRIVE IMMEDIATELY. Backup all data now.'
                 $smartFail = $true
             } else {
                 Status "  $name" 'Healthy' 'Green' 'PASS'
             }
         }
-    } catch { cn '    (SMART data not available via WMI)' DarkGray }
+    } catch { cn ('    ' + (L 'pcHealth.smartDataNotAvailable' '(SMART data not available via WMI)')) DarkGray }
     if (-not $smartFail) {
         Add-Check 'Storage' 'SMART Status' 'Pass' 'No drives predicting failure'
     }
 
     # BitLocker
-    nl; cn '  BitLocker Encryption:' DarkGray
+    nl; cn ('  ' + (L 'pcHealth.bitlockerEncryption' 'BitLocker Encryption:')) DarkGray
     try {
         Get-BitLockerVolume -EA SilentlyContinue | ForEach-Object {
             $blStatus = $_.ProtectionStatus.ToString()
             $blBadge  = if ($blStatus -eq 'On') { 'PASS' } else { 'WARN' }
             $blColor  = if ($blStatus -eq 'On') { 'Green' } else { 'Yellow' }
-            Status "  $($_.MountPoint)" "Protection: $blStatus | $($_.EncryptionPercentage)% encrypted" $blColor $blBadge
+            Status "  $($_.MountPoint)" (L 'pcHealth.protectionEncrypted' 'Protection: {blStatus} | {encryptionPercentage}% encrypted' @{ blStatus = $blStatus; encryptionPercentage = $_.EncryptionPercentage }) $blColor $blBadge
 
             if ($blStatus -ne 'On') {
                 Add-Check 'Storage' "BitLocker $($_.MountPoint)" 'Warning' "Not encrypted" 'Enable BitLocker for data protection compliance'
@@ -305,18 +355,18 @@ function Invoke-PCHealth {
                 Add-Check 'Storage' "BitLocker $($_.MountPoint)" 'Pass' 'Encrypted and protected'
             }
         }
-    } catch { cn '    (BitLocker not available or not admin)' DarkGray }
+    } catch { cn ('    ' + (L 'pcHealth.bitlockerNotAvailableOr' '(BitLocker not available or not admin)')) DarkGray }
 
     nl; sep; nl
 
     # ------------------------------------------------------------------
     # SECTION 5: BATTERY
     # ------------------------------------------------------------------
-    cn '  [5/9] BATTERY HEALTH' Cyan; nl
+    cn ('  [5/9] ' + (L 'pcHealth.section.batteryHealth' 'BATTERY HEALTH')) Cyan; nl
 
     $bat = Get-CimInstance Win32_Battery -EA SilentlyContinue | Select-Object -First 1
     if ($bat) {
-        Status 'Current Charge' "$($bat.EstimatedChargeRemaining)%" 'White' 'INFO'
+        Status (L 'pcHealth.currentCharge' 'Current Charge') "$($bat.EstimatedChargeRemaining)%" 'White' 'INFO'
 
         try {
             $designCap = (Get-CimInstance -Namespace 'root\wmi' -Class BatteryStaticData -EA SilentlyContinue).DesignedCapacity
@@ -328,18 +378,18 @@ function Invoke-PCHealth {
                 $healthPct = [math]::Round(($fullCap / $designCap) * 100)
                 $hBadge = if ($healthPct -lt 40) { 'FAIL' } elseif ($healthPct -lt 65) { 'WARN' } else { 'PASS' }
                 $hColor = if ($healthPct -lt 40) { 'Red' } elseif ($healthPct -lt 65) { 'Yellow' } else { 'Green' }
-                Status 'Battery Health' "$healthPct% of design capacity" $hColor $hBadge
-                Status 'Cycle Count' "$cycleCount cycles" 'White' 'INFO'
-                Status 'Design Capacity' "${designCap} mWh" 'DarkGray' 'INFO'
+                Status (L 'pcHealth.batteryHealth' 'Battery Health') (L 'pcHealth.ofDesignCapacity' '{healthPct}% of design capacity' @{ healthPct = $healthPct }) $hColor $hBadge
+                Status (L 'pcHealth.cycleCount' 'Cycle Count') (L 'pcHealth.cycles' '{cycleCount} cycles' @{ cycleCount = $cycleCount }) 'White' 'INFO'
+                Status (L 'pcHealth.designCapacity' 'Design Capacity') (L 'pcHealth.mwh' '{designCap} mWh' @{ designCap = $designCap }) 'DarkGray' 'INFO'
             } else {
                 # Fallback: DesignedCapacity is null (known issue on some Acer/OEM hardware)
                 $healthPct = -1
                 $fullCapStr = if ($fullCap -and $fullCap -gt 0) { "${fullCap} mWh" } else { 'Unknown' }
-                Status 'Battery Health' "Design capacity unavailable (full charge: $fullCapStr)" 'Yellow' 'INFO'
-                Status 'Cycle Count' "$cycleCount cycles" 'White' 'INFO'
-                Status 'Design Capacity' 'Unavailable (WMI returned null)' 'DarkGray' 'INFO'
+                Status (L 'pcHealth.batteryHealth' 'Battery Health') (L 'pcHealth.designCapacityUnavailableFull' 'Design capacity unavailable (full charge: {fullCapStr})' @{ fullCapStr = $fullCapStr }) 'Yellow' 'INFO'
+                Status (L 'pcHealth.cycleCount' 'Cycle Count') (L 'pcHealth.cycles' '{cycleCount} cycles' @{ cycleCount = $cycleCount }) 'White' 'INFO'
+                Status (L 'pcHealth.designCapacity' 'Design Capacity') (L 'pcHealth.unavailableWmiReturnedNull' 'Unavailable (WMI returned null)') 'DarkGray' 'INFO'
             }
-            Status 'Full Charge Now' "${fullCap} mWh" 'DarkGray' 'INFO'
+            Status (L 'pcHealth.fullChargeNow' 'Full Charge Now') (L 'pcHealth.mwh2' '{fullCap} mWh' @{ fullCap = $fullCap }) 'DarkGray' 'INFO'
 
             if ($healthPct -eq -1) {
                 # Design capacity unavailable -- report info, not failure
@@ -352,11 +402,11 @@ function Invoke-PCHealth {
                 Add-Check 'Battery' 'Battery Health' 'Pass' "$healthPct% capacity ($cycleCount cycles)"
             }
         } catch {
-            cn '    (Detailed battery data not available)' DarkGray
+            cn ('    ' + (L 'pcHealth.detailedBatteryDataNot' '(Detailed battery data not available)')) DarkGray
             Add-Check 'Battery' 'Battery Health' 'Info' 'Detailed WMI battery data unavailable'
         }
     } else {
-        Status 'Battery' 'Desktop / No battery detected' 'DarkGray' 'INFO'
+        Status 'Battery' (L 'pcHealth.desktopNoBatteryDetected' 'Desktop / No battery detected') 'DarkGray' 'INFO'
         Add-Check 'Battery' 'Battery' 'Pass' 'No battery (desktop or docked)'
     }
 
@@ -365,17 +415,17 @@ function Invoke-PCHealth {
     # ------------------------------------------------------------------
     # SECTION 6: NETWORK
     # ------------------------------------------------------------------
-    cn '  [6/9] NETWORK' Cyan; nl
+    cn ('  [6/9] ' + (L 'pcHealth.section.network' 'NETWORK')) Cyan; nl
 
     Get-CimInstance Win32_NetworkAdapterConfiguration -EA SilentlyContinue |
     Where-Object { $_.IPEnabled } | ForEach-Object {
         $descShort = $_.Description.Substring(0, [Math]::Min(45, $_.Description.Length))
         Status $descShort ($_.IPAddress -join ', ') 'Cyan' 'INFO'
         if ($_.DHCPEnabled) {
-            Status '  DHCP Server' $_.DHCPServer 'DarkGray' 'INFO'
+            Status ('  ' + (L 'pcHealth.dhcpServer' 'DHCP Server')) $_.DHCPServer 'DarkGray' 'INFO'
         }
-        Status '  Gateway' ($_.DefaultIPGateway -join ', ') 'DarkGray' 'INFO'
-        Status '  DNS' ($_.DNSServerSearchOrder -join ', ') 'DarkGray' 'INFO'
+        Status ('  ' + (L 'pcHealth.gateway' 'Gateway')) ($_.DefaultIPGateway -join ', ') 'DarkGray' 'INFO'
+        Status ('  ' + (L 'pcHealth.dns' 'DNS')) ($_.DNSServerSearchOrder -join ', ') 'DarkGray' 'INFO'
 
         # APIPA check
         $ip = $_.IPAddress | Select-Object -First 1
@@ -387,7 +437,7 @@ function Invoke-PCHealth {
     }
 
     # Quick connectivity test
-    nl; cn '  Connectivity:' DarkGray
+    nl; cn ('  ' + (L 'pcHealth.connectivity' 'Connectivity:')) DarkGray
     $targets = @(
         @{ Name = 'Default Gateway'; Test = { $gw = (Get-CimInstance Win32_NetworkAdapterConfiguration -EA SilentlyContinue | Where-Object { $_.DefaultIPGateway }).DefaultIPGateway | Select-Object -First 1; if ($gw) { Test-Connection $gw -Count 1 -Quiet -EA SilentlyContinue } else { $false } } },
         @{ Name = 'DNS (Google)';     Test = { Test-Connection '8.8.8.8' -Count 1 -Quiet -EA SilentlyContinue } },
@@ -408,7 +458,7 @@ function Invoke-PCHealth {
     # ------------------------------------------------------------------
     # SECTION 7: SECURITY POSTURE
     # ------------------------------------------------------------------
-    cn '  [7/9] SECURITY POSTURE' Cyan; nl
+    cn ('  [7/9] ' + (L 'pcHealth.section.securityPosture' 'SECURITY POSTURE')) Cyan; nl
 
     # Azure AD / Domain
     $aadState = 'Unknown'
@@ -420,7 +470,7 @@ function Invoke-PCHealth {
         else { $aadState = 'Not Joined' }
     } catch {}
     $aadColor = if ($aadState -match 'Joined') { 'Green' } else { 'Yellow' }
-    Status 'Directory Status' $aadState $aadColor 'INFO'
+    Status (L 'pcHealth.directoryStatus' 'Directory Status') $aadState $aadColor 'INFO'
 
     # Defender
     try {
@@ -428,12 +478,12 @@ function Invoke-PCHealth {
         if ($mpStatus) {
             $rtpBadge = if ($mpStatus.RealTimeProtectionEnabled) { 'PASS' } else { 'FAIL' }
             $rtpColor = if ($mpStatus.RealTimeProtectionEnabled) { 'Green' } else { 'Red' }
-            Status 'Defender Realtime' $(if ($mpStatus.RealTimeProtectionEnabled) { 'Active' } else { 'DISABLED' }) $rtpColor $rtpBadge
+            Status (L 'pcHealth.defenderRealtime' 'Defender Realtime') $(if ($mpStatus.RealTimeProtectionEnabled) { 'Active' } else { 'DISABLED' }) $rtpColor $rtpBadge
 
             $defsAge = ((Get-Date) - $mpStatus.AntivirusSignatureLastUpdated).Days
             $defsBadge = if ($defsAge -gt 7) { 'FAIL' } elseif ($defsAge -gt 3) { 'WARN' } else { 'PASS' }
             $defsColor = if ($defsAge -gt 7) { 'Red' } elseif ($defsAge -gt 3) { 'Yellow' } else { 'Green' }
-            Status 'Definitions Age' "$defsAge days old ($($mpStatus.AntivirusSignatureLastUpdated.ToString('yyyy-MM-dd')))" $defsColor $defsBadge
+            Status (L 'pcHealth.definitionsAge' 'Definitions Age') (L 'pcHealth.daysOld' '{defsAge} days old ({dd})' @{ defsAge = $defsAge; dd = ($mpStatus.AntivirusSignatureLastUpdated.ToString('yyyy-MM-dd')) }) $defsColor $defsBadge
 
             if (-not $mpStatus.RealTimeProtectionEnabled) {
                 Add-Check 'Security' 'Defender RTP' 'Critical' 'Real-time protection is DISABLED' 'Enable Windows Defender immediately'
@@ -448,14 +498,14 @@ function Invoke-PCHealth {
                 Add-Check 'Security' 'Defender Definitions' 'Pass' "Updated $defsAge days ago"
             }
         }
-    } catch { cn '    (Defender status unavailable)' DarkGray }
+    } catch { cn ('    ' + (L 'pcHealth.defenderStatusUnavailable' '(Defender status unavailable)')) DarkGray }
 
     # Firewall
     try {
         Get-NetFirewallProfile -EA SilentlyContinue | ForEach-Object {
             $fwBadge = if ($_.Enabled) { 'PASS' } else { 'FAIL' }
             $fwColor = if ($_.Enabled) { 'Green' } else { 'Red' }
-            Status "  Firewall ($($_.Name))" $(if ($_.Enabled) { 'Enabled' } else { 'DISABLED' }) $fwColor $fwBadge
+            Status ('  ' + (L 'pcHealth.firewall' 'Firewall ({name})' @{ name = $_.Name })) $(if ($_.Enabled) { 'Enabled' } else { 'DISABLED' }) $fwColor $fwBadge
             if (-not $_.Enabled) {
                 Add-Check 'Security' "Firewall $($_.Name)" 'Critical' 'Firewall profile is DISABLED' 'Enable firewall immediately'
             }
@@ -476,14 +526,14 @@ function Invoke-PCHealth {
         $admins = @(Get-LocalGroupMember -Group 'Administrators' -ErrorAction Stop)
         $adminCount = $admins.Count
         $adminBadge = if ($adminCount -gt 5) { 'WARN' } else { 'PASS' }
-        Status 'Local Admins' "$adminCount accounts" $(if ($adminCount -gt 5) { 'Yellow' } else { 'Green' }) $adminBadge
+        Status (L 'pcHealth.localAdmins' 'Local Admins') (L 'pcHealth.accounts' '{adminCount} accounts' @{ adminCount = $adminCount }) $(if ($adminCount -gt 5) { 'Yellow' } else { 'Green' }) $adminBadge
         if ($adminCount -gt 5) {
             Add-Check 'Security' 'Local Admins' 'Warning' "$adminCount admin accounts -- excessive" 'Review and remove unnecessary admin accounts'
         } else {
             Add-Check 'Security' 'Local Admins' 'Pass' "$adminCount accounts"
         }
     } catch {
-        Status 'Local Admins' 'Cannot query' 'DarkYellow' 'UNDET'
+        Status (L 'pcHealth.localAdmins' 'Local Admins') (L 'pcHealth.cannotQuery' 'Cannot query') 'DarkYellow' 'UNDET'
         Add-Check 'Security' 'Local Admins' 'Undetermined' 'Cannot query' 'Re-run with local administrator rights, or read the group from the directory'
     }
 
@@ -492,10 +542,10 @@ function Invoke-PCHealth {
     # ------------------------------------------------------------------
     # SECTION 8: DRIVERS & UPDATES
     # ------------------------------------------------------------------
-    cn '  [8/9] DRIVERS & WINDOWS UPDATE' Cyan; nl
+    cn ('  [8/9] ' + (L 'pcHealth.section.driversWindowsUpdate' 'DRIVERS & WINDOWS UPDATE')) Cyan; nl
 
     # Oldest drivers
-    cn '  Oldest 5 drivers:' DarkGray
+    cn ('  ' + (L 'pcHealth.oldestDrivers' 'Oldest 5 drivers:')) DarkGray
     try {
         Get-CimInstance Win32_PnPSignedDriver -EA SilentlyContinue |
         Where-Object { $_.DriverDate -and $_.DeviceName -and $_.DriverDate -gt [datetime]'2000-01-01' } |
@@ -506,7 +556,7 @@ function Invoke-PCHealth {
             $drvBadge = if ($ageYears -gt 4) { 'WARN' } else { 'PASS' }
             $drvColor = if ($ageYears -gt 4) { 'Yellow' } else { 'DarkGray' }
             $shortName = $_.DeviceName.Substring(0, [Math]::Min(40, $_.DeviceName.Length))
-            Status "  $shortName" "$($_.DriverDate.ToString('yyyy-MM-dd')) (${ageYears}y old)" $drvColor $drvBadge
+            Status "  $shortName" (L 'pcHealth.yOld' '{dd} ({ageYears}y old)' @{ dd = ($_.DriverDate.ToString('yyyy-MM-dd')); ageYears = $ageYears }) $drvColor $drvBadge
             if ($ageYears -gt 4) {
                 Add-Check 'Drivers' $shortName 'Warning' "${ageYears} years old" 'Consider updating this driver'
             }
@@ -514,7 +564,7 @@ function Invoke-PCHealth {
     } catch {}
 
     # Recent Windows Update failures
-    nl; cn '  Recent Update Failures:' DarkGray
+    nl; cn ('  ' + (L 'pcHealth.recentUpdateFailures' 'Recent Update Failures:')) DarkGray
     $updateFails = @()
     try {
         $session = New-Object -ComObject Microsoft.Update.Session
@@ -531,7 +581,7 @@ function Invoke-PCHealth {
         }
     } catch {}
     if ($updateFails.Count -eq 0) {
-        cn '    No recent failures.' Green
+        cn ('    ' + (L 'pcHealth.noRecentFailures' 'No recent failures.')) Green
         Add-Check 'Updates' 'Windows Update' 'Pass' 'No recent failures detected'
     }
 
@@ -540,14 +590,14 @@ function Invoke-PCHealth {
     # ------------------------------------------------------------------
     # SECTION 9: UPTIME & PROCESSES
     # ------------------------------------------------------------------
-    cn '  [9/9] UPTIME & TOP PROCESSES' Cyan; nl
+    cn ('  [9/9] ' + (L 'pcHealth.section.uptimeTopProcesses' 'UPTIME & TOP PROCESSES')) Cyan; nl
 
     $lastBoot = $os.LastBootUpTime
     $uptime   = (Get-Date) - $lastBoot
     $uptimeDays = [int]$uptime.TotalDays
     $uptimeBadge = if ($uptimeDays -gt 14) { 'WARN' } elseif ($uptimeDays -gt 30) { 'FAIL' } else { 'PASS' }
-    Status 'Uptime' "$([int]$uptime.TotalHours)h $($uptime.Minutes)m ($uptimeDays days)" $(if ($uptimeDays -gt 14) { 'Yellow' } else { 'Green' }) $uptimeBadge
-    Status 'Last Boot' $lastBoot.ToString('yyyy-MM-dd HH:mm') 'DarkGray' 'INFO'
+    Status 'Uptime' (L 'pcHealth.hMDays' '{totalHours}h {minutes}m ({uptimeDays} days)' @{ totalHours = ([int]$uptime.TotalHours); minutes = $uptime.Minutes; uptimeDays = $uptimeDays }) $(if ($uptimeDays -gt 14) { 'Yellow' } else { 'Green' }) $uptimeBadge
+    Status (L 'pcHealth.lastBoot' 'Last Boot') $lastBoot.ToString('yyyy-MM-dd HH:mm') 'DarkGray' 'INFO'
 
     if ($uptimeDays -gt 14) {
         Add-Check 'System' 'Uptime' 'Warning' "$uptimeDays days since last reboot" 'Recommend restarting to apply pending updates'
@@ -555,15 +605,15 @@ function Invoke-PCHealth {
         Add-Check 'System' 'Uptime' 'Pass' "$uptimeDays days"
     }
 
-    nl; cn '  Top 5 CPU consumers:' DarkGray
+    nl; cn ('  ' + (L 'pcHealth.topCpuConsumers' 'Top 5 CPU consumers:')) DarkGray
     try {
         Get-Process -EA SilentlyContinue | Sort-Object CPU -Descending | Select-Object -First 5 |
         ForEach-Object {
             $cpuSec = [math]::Round($_.CPU, 1)
             $memMB  = [math]::Round($_.WorkingSet / 1MB, 1)
             c "    $($_.Name.PadRight(28))" White
-            c "CPU: $($cpuSec.ToString().PadLeft(8))s  " DarkGray
-            cn "RAM: $memMB MB" DarkGray
+            c (L 'pcHealth.cpuS' 'CPU: {padLeft}s' @{ padLeft = ($cpuSec.ToString().PadLeft(8)) }).PadRight(17) DarkGray
+            cn (L 'pcHealth.ramMb' 'RAM: {memMB} MB' @{ memMB = $memMB }) DarkGray
         }
     } catch {}
 
@@ -579,21 +629,21 @@ function Invoke-PCHealth {
 
     nl; nl
     cn '  +============================================================================+' Cyan
-    cn '  |                         DIAGNOSTIC SUMMARY                                 |' Cyan
+    cn ('  |                         ' + (L 'pcHealth.diagnosticSummary' 'DIAGNOSTIC SUMMARY').PadRight(51) + '|') Cyan
     cn '  +============================================================================+' Cyan
     nl
 
     $overallGrade = if ($critCount -gt 0) { 'CRITICAL' } elseif ($warnCount -gt 0) { 'WARNING' } else { 'HEALTHY' }
     $gradeColor   = if ($critCount -gt 0) { 'Red' } elseif ($warnCount -gt 0) { 'Yellow' } else { 'Green' }
 
-    c  '  Overall Status:  ' DarkGray; cn $overallGrade $gradeColor
-    c  '  Checks Run:      ' DarkGray; cn "$totalChecks" White
-    c  '  ' DarkGray; c "PASS: $passCount  " Green; c "WARNING: $warnCount  " Yellow; cn "CRITICAL: $critCount" Red
-    c  '  Duration:        ' DarkGray; cn "$([math]::Round($sw.Elapsed.TotalSeconds, 1)) seconds" DarkGray
+    c  ('  ' + (L 'pcHealth.overallStatus' 'Overall Status:').PadRight(17)) DarkGray; cn $(switch ($overallGrade) { 'CRITICAL' { L 'pcHealth.overall.critical' 'CRITICAL' } 'WARNING' { L 'pcHealth.overall.warning' 'WARNING' } default { L 'pcHealth.overall.healthy' 'HEALTHY' } }) $gradeColor
+    c  ('  ' + (L 'pcHealth.checksRun' 'Checks Run:').PadRight(17)) DarkGray; cn "$totalChecks" White
+    c  '  ' DarkGray; c (L 'pcHealth.pass' 'PASS: {passCount}' @{ passCount = $passCount }).PadRight(19) Green; c (L 'pcHealth.warning' 'WARNING: {warnCount}' @{ warnCount = $warnCount }).PadRight(22) Yellow; cn (L 'pcHealth.critical' 'CRITICAL: {critCount}' @{ critCount = $critCount }) Red
+    c  ('  ' + (L 'pcHealth.duration' 'Duration:').PadRight(17)) DarkGray; cn (L 'pcHealth.seconds' '{totalSeconds} seconds' @{ totalSeconds = ([math]::Round($sw.Elapsed.TotalSeconds, 1)) }) DarkGray
     nl
 
     if ($script:findings.Count -gt 0) {
-        cn '  Issues Found:' Yellow
+        cn ('  ' + (L 'pcHealth.issuesFound' 'Issues Found:')) Yellow
         foreach ($f in $script:findings) {
             $fc = if ($f.Severity -eq 'Critical') { 'Red' } else { 'Yellow' }
             cn "    [$($f.Severity)] $($f.Component) -- $($f.Finding)" $fc
@@ -606,7 +656,7 @@ function Invoke-PCHealth {
     # ==================================================================
     # GENERATE HTML REPORT
     # ==================================================================
-    cn '  Generating HTML Health Card...' Yellow
+    cn ('  ' + (L 'pcHealth.generatingHtmlHealthCard' 'Generating HTML Health Card...')) Yellow
 
     $htmlFile = Join-Path $_reportRoot "PCHealth_${hostname}_${timestamp}.html"
     $jsonFile = Join-Path $_logRoot "PCHealth_${hostname}_${timestamp}.json"
@@ -755,8 +805,8 @@ $(if ($script:findings.Count -gt 0) {
 "@
 
     $html | Set-Content $htmlFile -Encoding UTF8 -Force
-    cn "  [OK] HTML report: $htmlFile" Green
-    cn "  [OK] JSON data:   $jsonFile" Green
+    cn ('  [OK] ' + (L 'pcHealth.htmlReport' 'HTML report: {htmlFile}' @{ htmlFile = $htmlFile })) Green
+    cn ('  [OK] ' + (L 'pcHealth.jsonData' 'JSON data:   {jsonFile}' @{ jsonFile = $jsonFile })) Green
 
     # Record in session
     try {
@@ -767,7 +817,7 @@ $(if ($script:findings.Count -gt 0) {
     } catch {}
 
     nl
-    cn '  Open the HTML report in your browser for a printable version.' DarkGray
+    cn ('  ' + (L 'pcHealth.openTheHtmlReport' 'Open the HTML report in your browser for a printable version.')) DarkGray
     nl
 }
 

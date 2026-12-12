@@ -21,6 +21,14 @@
       7.2d  Invoke-AzureADJoin.ps1                        azureADJoin.*
       7.2d  Invoke-AutoFix.ps1                            autoFix.*
       7.2d  Invoke-Playbook.ps1                           playbook.*
+      7.2e  Invoke-PCHealth.ps1                           pcHealth.*
+      7.2e  Invoke-SoftwareDeploy.ps1                     softwareDeploy.*
+      7.2e  Invoke-VPNSetup.ps1                           vpnSetup.*
+      7.2e  Invoke-FleetReport.ps1                        fleetReport.*
+      7.2e  New-IncidentReport.ps1                        incidentReport.*
+
+    PC health, software deploy and VPN setup print through their own c, cn
+    and Status helpers; the table names those per tool.
 
     The engines route their own console text: banner, section headers,
     summary and remediation menu. The check names, values and findings they
@@ -92,6 +100,16 @@ BeforeDiscovery {
            CheckDefaults = $true; CheckOrphans = $true; MinCalls = 50 }
         @{ Name = 'playbook'; Prefix = 'playbook.'; Scripts = @('SCRIPTS\Core\Invoke-Playbook.ps1');
            CheckDefaults = $true; CheckOrphans = $true; MinCalls = 50 }
+        @{ Name = 'PC health'; Prefix = 'pcHealth.'; Scripts = @('SCRIPTS\Diagnostics\Invoke-PCHealth.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 60; Output = @('c', 'cn', 'Status') }
+        @{ Name = 'software deploy'; Prefix = 'softwareDeploy.'; Scripts = @('SCRIPTS\Deployment\Invoke-SoftwareDeploy.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 60; Output = @('c', 'cn') }
+        @{ Name = 'VPN setup'; Prefix = 'vpnSetup.'; Scripts = @('SCRIPTS\Deployment\Invoke-VPNSetup.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 60; Output = @('c', 'cn') }
+        @{ Name = 'fleet report'; Prefix = 'fleetReport.'; Scripts = @('SCRIPTS\Core\Invoke-FleetReport.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 25 }
+        @{ Name = 'incident report'; Prefix = 'incidentReport.'; Scripts = @('SCRIPTS\Reporting\New-IncidentReport.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 20 }
     )
 }
 
@@ -155,8 +173,10 @@ BeforeAll {
     }
 
     function Find-UnroutedText {
-        param($Parsed)
-        $outputCommands = @('Write-Host', 'Write-Step', 'Write-Section', 'Write-Category', 'Row', 'Read-Host')
+        param($Parsed, [string[]]$Extra = @())
+        # Extra: a script's own print helpers (c, cn, Status), named per tool
+        # so a one-letter name elsewhere is not mistaken for output.
+        $outputCommands = @('Write-Host', 'Write-Step', 'Write-Section', 'Write-Category', 'Row', 'Read-Host') + $Extra
         $allowed = @(
             # English by necessity: printed because the bundle could not load.
             '  [WARN] Locale module unavailable, using English: $_'
@@ -232,7 +252,8 @@ Describe 'Console routes through the bundle: <Name> (7.2-D1, 7.2-D2)' -ForEach $
     }
 
     It 'no console string bypasses the bundle' {
-        $unrouted = @($script:Parsed | ForEach-Object { Find-UnroutedText -Parsed $_ })
+        $extra = if ($Output) { @($Output) } else { @() }
+        $unrouted = @($script:Parsed | ForEach-Object { Find-UnroutedText -Parsed $_ -Extra $extra })
         if ($unrouted.Count -gt 0) {
             Write-Host '  Console text not routed through the bundle:'
             $unrouted | ForEach-Object { Write-Host "    $_" }
@@ -273,7 +294,7 @@ Describe 'Engines whose console Invoke-FieldOps reads stay English there (7.2-D1
         $script:FieldOpsSrc | Should -Match ([regex]::Escape("'Grade:\s*([A-F][+-]?)\s*\((\d+)%\)'"))
     }
 
-    It '<_> honours the pin' -ForEach @('SCRIPTS\Security\Invoke-SecurityScan.ps1', 'SCRIPTS\Network\Invoke-NetRepair.ps1', 'SCRIPTS\Diagnostics\Invoke-DiskAnalysis.ps1', 'SCRIPTS\Deployment\Invoke-AzureADJoin.ps1') {
+    It '<_> honours the pin' -ForEach @('SCRIPTS\Security\Invoke-SecurityScan.ps1', 'SCRIPTS\Network\Invoke-NetRepair.ps1', 'SCRIPTS\Diagnostics\Invoke-DiskAnalysis.ps1', 'SCRIPTS\Deployment\Invoke-AzureADJoin.ps1', 'SCRIPTS\Diagnostics\Invoke-PCHealth.ps1') {
         $src = Get-Content -LiteralPath (Join-Path $script:RepoRoot $_) -Raw
         $src | Should -Match ([regex]::Escape('$env:FIELDOPS_CONSOLE_LANGUAGE'))
         $src | Should -Match ([regex]::Escape('Initialize-Locale -Language $consoleLang'))
