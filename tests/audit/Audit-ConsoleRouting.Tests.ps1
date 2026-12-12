@@ -252,7 +252,7 @@ Describe 'Console routes through the bundle: <Name> (7.2-D1, 7.2-D2)' -ForEach $
     }
 
     It 'no console string bypasses the bundle' {
-        $extra = if ($Output) { @($Output) } else { @() }
+        $extra = if ($_.Output) { @($_.Output) } else { @() }   # from the row: CI runs strict, and most rows carry no Output
         $unrouted = @($script:Parsed | ForEach-Object { Find-UnroutedText -Parsed $_ -Extra $extra })
         if ($unrouted.Count -gt 0) {
             Write-Host '  Console text not routed through the bundle:'
