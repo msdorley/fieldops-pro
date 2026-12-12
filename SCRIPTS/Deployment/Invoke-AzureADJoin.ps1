@@ -61,6 +61,56 @@ $UtilsPath = Join-Path $CorePath 'Utils.psm1'
 if (Test-Path $UtilsPath) { Import-Module $UtilsPath -Force -DisableNameChecking }
 
 # ============================================================
+# CONSOLE LANGUAGE (7.2d)
+# ============================================================
+# Console text comes from CONFIG\lang through L. Check names, values and
+# findings stay English on purpose: they feed the HTML report and the JSON
+# sidecar. Run from the launcher, the locale module is already loaded with
+# the operator's language; re-importing it with -Force would detect the
+# language again, so a loaded module is used as it stands.
+$script:AjLocaleReady = $false
+try {
+    # Invoke-FieldOps runs this engine headless and reads its console output
+    # (Grade:, Pass: | Warn: ...). It pins that run to English through
+    # FIELDOPS_CONSOLE_LANGUAGE, which wins over every other source.
+    $consoleLang = if ($env:FIELDOPS_CONSOLE_LANGUAGE) { [string]$env:FIELDOPS_CONSOLE_LANGUAGE } else { '' }
+    if ((Get-Module -Name 'FieldOps-Locale') -and $consoleLang -eq '') {
+        $script:AjLocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $CorePath 'FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $null = Initialize-Locale -Language $consoleLang -ConfigDir (Join-Path $ProjectRoot 'CONFIG')
+            $script:AjLocaleReady = $true
+        }
+    }
+} catch {
+    Write-Host "  [WARN] Locale module unavailable, using English: $_" -ForegroundColor Yellow
+}
+# French needs UTF-8 output when this runs on its own rather than from the
+# launcher, which sets the same thing.
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default. {name} tokens are substituted
+    # here, literally, rather than by Get-LocaleString: its -replace treats a
+    # '$' in a value (a path, an error message) as a regex group reference.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:AjLocaleReady) -and $script:AjLocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
+
+# ============================================================
 # MULTI-TENANT CONFIG
 # ============================================================
 $script:TenantConfig = $null
@@ -165,10 +215,10 @@ $UserName  = "$env:USERDOMAIN\$env:USERNAME"
 
 Write-Host ''
 Write-Host '============================================================' -ForegroundColor DarkCyan
-Write-Host '  FieldOps Pro - Azure AD Enrollment Engine' -ForegroundColor DarkCyan
-Write-Host "  Host: $Hostname | User: $UserName" -ForegroundColor Gray
-Write-Host "  $DateHuman$(if($TenantHint){" | Tenant: $TenantHint"})" -ForegroundColor Gray
-if (-not $script:IsAdmin) { Write-Host '  WARNING: Not admin. Enrollment actions limited.' -ForegroundColor Yellow }
+Write-Host ('  ' + (L 'azureADJoin.fieldopsProAzureAd' 'FieldOps Pro - Azure AD Enrollment Engine')) -ForegroundColor DarkCyan
+Write-Host ('  ' + (L 'azureADJoin.hostUser' 'Host: {hostname} | User: {userName}' @{ hostname = $Hostname; userName = $UserName })) -ForegroundColor Gray
+Write-Host "  $DateHuman$(if($TenantHint){' | ' + (L 'azureADJoin.tenant' 'Tenant: {tenant}' @{ tenant = $TenantHint })})" -ForegroundColor Gray
+if (-not $script:IsAdmin) { Write-Host ('  ' + (L 'azureADJoin.warningNotAdminEnrollment' 'WARNING: Not admin. Enrollment actions limited.')) -ForegroundColor Yellow }
 Write-Host '============================================================' -ForegroundColor DarkCyan
 Write-Host ''
 
@@ -176,11 +226,11 @@ Write-Host ''
 # PRE-FLIGHT: WiFi Profile Import
 # ============================================================
 if ($ImportWiFi -and (Test-Path $ImportWiFi)) {
-    Write-Host '[Pre-Flight] Importing WiFi Profile...' -ForegroundColor Yellow
+    Write-Host (L 'azureADJoin.preFlightImportingWifi' '[Pre-Flight] Importing WiFi Profile...') -ForegroundColor Yellow
     try {
         netsh wlan add profile filename="$ImportWiFi" user=all 2>$null | Out-Null
-        Write-Host "  [OK] WiFi profile imported: $ImportWiFi" -ForegroundColor Green
-    } catch { Write-Host "  [FAIL] Import failed: $($_.Exception.Message)" -ForegroundColor Red }
+        Write-Host ('  [OK] ' + (L 'azureADJoin.wifiProfileImported' 'WiFi profile imported: {importWiFi}' @{ importWiFi = $ImportWiFi })) -ForegroundColor Green
+    } catch { Write-Host ('  [FAIL] ' + (L 'azureADJoin.importFailed' 'Import failed: {message}' @{ message = $_.Exception.Message })) -ForegroundColor Red }
     Write-Host ''
 }
 
@@ -188,14 +238,14 @@ if ($ImportWiFi -and (Test-Path $ImportWiFi)) {
 # PRE-FLIGHT: WiFi Profile Export
 # ============================================================
 if ($ExportWiFi) {
-    Write-Host '[Pre-Flight] Exporting WiFi Profiles...' -ForegroundColor Yellow
+    Write-Host (L 'azureADJoin.preFlightExportingWifi' '[Pre-Flight] Exporting WiFi Profiles...') -ForegroundColor Yellow
     $wifiExportDir = Join-Path $ReportsPath "WiFiProfiles_${Hostname}"
     if (-not (Test-Path $wifiExportDir)) { New-Item -Path $wifiExportDir -ItemType Directory -Force | Out-Null }
     try {
         netsh wlan export profile folder="$wifiExportDir" key=clear 2>$null | Out-Null
         $exported = @(Get-ChildItem $wifiExportDir -Filter '*.xml').Count
-        Write-Host "  [OK] $exported profile(s) exported to: $wifiExportDir" -ForegroundColor Green
-    } catch { Write-Host "  [FAIL] Export failed: $($_.Exception.Message)" -ForegroundColor Red }
+        Write-Host ('  [OK] ' + (L 'azureADJoin.profileSExportedTo' '{exported} profile(s) exported to: {wifiExportDir}' @{ exported = $exported; wifiExportDir = $wifiExportDir })) -ForegroundColor Green
+    } catch { Write-Host ('  [FAIL] ' + (L 'azureADJoin.exportFailed' 'Export failed: {message}' @{ message = $_.Exception.Message })) -ForegroundColor Red }
     Write-Host ''
 }
 
@@ -204,7 +254,7 @@ if ($ExportWiFi) {
 # ============================================================
 $script:BeforeState = $null
 if ($Snapshot) {
-    Write-Host '[Pre-Flight] Capturing Before Snapshot...' -ForegroundColor Yellow
+    Write-Host (L 'azureADJoin.preFlightCapturingBefore' '[Pre-Flight] Capturing Before Snapshot...') -ForegroundColor Yellow
     try {
         $dsSnapBefore = dsregcmd /status 2>$null | Out-String
         $script:BeforeState = @{
@@ -219,15 +269,15 @@ if ($Snapshot) {
         }
         $snapFile = Join-Path $SnapshotDir "Before_${Hostname}_${Timestamp}.json"
         $script:BeforeState | ConvertTo-Json -Depth 3 | Out-File $snapFile -Encoding UTF8 -Force
-        Write-Host "  [OK] Before snapshot saved: $snapFile" -ForegroundColor Green
-    } catch { Write-Host "  [WARN] Snapshot failed: $($_.Exception.Message)" -ForegroundColor Yellow }
+        Write-Host ('  [OK] ' + (L 'azureADJoin.beforeSnapshotSaved' 'Before snapshot saved: {snapFile}' @{ snapFile = $snapFile })) -ForegroundColor Green
+    } catch { Write-Host ('  [WARN] ' + (L 'azureADJoin.snapshotFailed' 'Snapshot failed: {message}' @{ message = $_.Exception.Message })) -ForegroundColor Yellow }
     Write-Host ''
 }
 
 # ============================================================
 # [1/14] DSREGCMD INTELLIGENCE PARSER
 # ============================================================
-Write-Host '[1/14] Directory Registration Intelligence' -ForegroundColor White
+Write-Host ('[1/14] ' + (L 'azureADJoin.section.directoryRegistrationIntelligence' 'Directory Registration Intelligence')) -ForegroundColor White
 
 $script:DsReg = @{}
 $script:DsRegRaw = ''
@@ -300,7 +350,7 @@ Save-SectionScore -Section 'DsReg' -Category 'DsReg'
 # [2/14] HARDWARE READINESS (weighted)
 # ============================================================
 Write-Host ''
-Write-Host '[2/14] Hardware & System Readiness' -ForegroundColor White
+Write-Host ('[2/14] ' + (L 'azureADJoin.section.hardwareSystemReadiness' 'Hardware & System Readiness')) -ForegroundColor White
 
 try {
     $tpm = Get-Tpm -ErrorAction Stop
@@ -372,7 +422,7 @@ Save-SectionScore -Section 'Hardware' -Category 'Hardware'
 # [3/14] CONDITIONAL ACCESS PRE-CHECK
 # ============================================================
 Write-Host ''
-Write-Host '[3/14] Conditional Access Readiness' -ForegroundColor White
+Write-Host ('[3/14] ' + (L 'azureADJoin.section.conditionalAccessReadiness' 'Conditional Access Readiness')) -ForegroundColor White
 
 # Check factors that Conditional Access policies commonly require
 $caFactors = @{MFA = $false; Compliant = $false; HybridJoined = $false; TrustedLocation = $false; ManagedDevice = $false}
@@ -431,7 +481,7 @@ Save-SectionScore -Section 'CondAccess' -Category 'CondAccess'
 # [4/14] NETWORK & ENDPOINT VALIDATION
 # ============================================================
 Write-Host ''
-Write-Host '[4/14] Enrollment Endpoint Validation' -ForegroundColor White
+Write-Host ('[4/14] ' + (L 'azureADJoin.section.enrollmentEndpointValidation' 'Enrollment Endpoint Validation')) -ForegroundColor White
 
 $script:EndpointData = [System.Collections.ArrayList]::new()
 
@@ -495,7 +545,7 @@ Save-SectionScore -Section 'Endpoints' -Category 'Endpoints'
 # [5/14] AUTOPILOT READINESS
 # ============================================================
 Write-Host ''
-Write-Host '[5/14] Autopilot Readiness' -ForegroundColor White
+Write-Host ('[5/14] ' + (L 'azureADJoin.section.autopilotReadiness' 'Autopilot Readiness')) -ForegroundColor White
 
 $script:AutopilotHash = $null; $serial = 'Unknown'
 try {
@@ -534,7 +584,7 @@ Save-SectionScore -Section 'Autopilot' -Category 'Autopilot'
 # [6/14] MDM & COMPLIANCE
 # ============================================================
 Write-Host ''
-Write-Host '[6/14] MDM & Compliance' -ForegroundColor White
+Write-Host ('[6/14] ' + (L 'azureADJoin.section.mdmCompliance' 'MDM & Compliance')) -ForegroundColor White
 
 try {
     $mdmPath = 'HKLM:\SOFTWARE\Microsoft\Enrollments'
@@ -566,7 +616,7 @@ Save-SectionScore -Section 'MDM' -Category 'MDM'
 # [7/14] CERTIFICATES
 # ============================================================
 Write-Host ''
-Write-Host '[7/14] Certificate Validation' -ForegroundColor White
+Write-Host ('[7/14] ' + (L 'azureADJoin.section.certificateValidation' 'Certificate Validation')) -ForegroundColor White
 
 try {
     $mCerts = @(Get-ChildItem Cert:\LocalMachine\My -ErrorAction Stop | Where-Object {$_.NotAfter -gt (Get-Date)})
@@ -590,7 +640,7 @@ Save-SectionScore -Section 'Certs' -Category 'Certs'
 # [8/14] WIFI PROFILE MANAGEMENT
 # ============================================================
 Write-Host ''
-Write-Host '[8/14] WiFi Profile Management' -ForegroundColor White
+Write-Host ('[8/14] ' + (L 'azureADJoin.section.wifiProfileManagement' 'WiFi Profile Management')) -ForegroundColor White
 
 $script:WiFiProfiles = [System.Collections.ArrayList]::new()
 try {
@@ -624,7 +674,7 @@ Save-SectionScore -Section 'WiFi' -Category 'WiFi'
 # [9/14] JOIN PATH RECOMMENDATION
 # ============================================================
 Write-Host ''
-Write-Host '[9/14] Join Path Recommendation' -ForegroundColor White
+Write-Host ('[9/14] ' + (L 'azureADJoin.section.joinPathRecommendation' 'Join Path Recommendation')) -ForegroundColor White
 
 $recommendedPath = 'None'; $pathDetail = ''; $pathActions = [System.Collections.ArrayList]::new()
 $pipelineSteps = [System.Collections.ArrayList]::new()
@@ -689,7 +739,7 @@ Save-SectionScore -Section 'JoinPath' -Category 'JoinPath'
 # [10/14] ENROLLMENT BLOCKERS
 # ============================================================
 Write-Host ''
-Write-Host '[10/14] Enrollment Blockers' -ForegroundColor White
+Write-Host ('[10/14] ' + (L 'azureADJoin.section.enrollmentBlockers' 'Enrollment Blockers')) -ForegroundColor White
 
 # Proxy
 try {
@@ -736,7 +786,7 @@ Save-SectionScore -Section 'Blockers' -Category 'Blockers'
 # [11/14] USER & LICENSE
 # ============================================================
 Write-Host ''
-Write-Host '[11/14] User & License' -ForegroundColor White
+Write-Host ('[11/14] ' + (L 'azureADJoin.section.userLicense' 'User & License')) -ForegroundColor White
 
 Add-Check -Category 'User' -Check 'Current User' -Status 'Info' -Value $UserName -Detail "SID: $([System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value)"
 Add-Check -Category 'User' -Check 'Admin Rights' -Status $(if($script:IsAdmin){'Pass'}else{'Warning'}) `
@@ -760,7 +810,7 @@ Save-SectionScore -Section 'User' -Category 'User'
 # [12/14] ERROR HISTORY (expanded DB)
 # ============================================================
 Write-Host ''
-Write-Host '[12/14] Enrollment Error History' -ForegroundColor White
+Write-Host ('[12/14] ' + (L 'azureADJoin.section.enrollmentErrorHistory' 'Enrollment Error History')) -ForegroundColor White
 
 $script:ErrorHistory = [System.Collections.ArrayList]::new()
 try {
@@ -789,7 +839,7 @@ Save-SectionScore -Section 'Errors' -Category 'Errors'
 # [13/14] READINESS SCORE
 # ============================================================
 Write-Host ''
-Write-Host '[13/14] Enrollment Readiness' -ForegroundColor White
+Write-Host ('[13/14] ' + (L 'azureADJoin.section.enrollmentReadiness' 'Enrollment Readiness')) -ForegroundColor White
 
 $readinessPct = if ($script:ReadinessMax -gt 0){[math]::Round(($script:ReadinessScore/$script:ReadinessMax)*100,0)}else{0}
 $readinessLabel = if ($readinessPct -ge 90){'READY'} elseif ($readinessPct -ge 70){'READY WITH WARNINGS'} elseif ($readinessPct -ge 50){'PARTIALLY READY'} else {'NOT READY'}
@@ -802,7 +852,7 @@ Add-Check -Category 'Readiness' -Check 'Enrollment Readiness' -Status $(if($read
 # [14/14] ENROLLMENT ACTIONS
 # ============================================================
 Write-Host ''
-Write-Host '[14/14] Enrollment Actions' -ForegroundColor White
+Write-Host ('[14/14] ' + (L 'azureADJoin.section.enrollmentActions' 'Enrollment Actions')) -ForegroundColor White
 
 $alreadyJoined = ($script:DsReg['AzureAdJoined'] -eq 'YES')
 
@@ -850,11 +900,11 @@ $ExecSummary = "Readiness: $readinessPct% ($readinessLabel). State: $(if($alread
 
 Write-Host ''
 Write-Host '============================================================' -ForegroundColor DarkCyan
-Write-Host '  ENROLLMENT ASSESSMENT COMPLETE' -ForegroundColor DarkCyan
-Write-Host "  Grade: $grade ($scorePct%) | Readiness: $readinessPct% ($readinessLabel)" -ForegroundColor $(if($scorePct -ge 80){'Green'}elseif($scorePct -ge 60){'Yellow'}else{'Red'})
-Write-Host "  $($script:CheckCount) checks in ${ElapsedSec}s | CA: $caReady/$caTotal factors" -ForegroundColor Gray
-Write-Host "  Pass: $passCount | Warn: $warnCount | Fail: $failCount | Info: $infoCount" -ForegroundColor Gray
-Write-Host "  Endpoints: $passEndpoints/$totalEndpoints | Critical blocked: $critFail" -ForegroundColor $(if($critFail -eq 0){'Green'}else{'Red'})
+Write-Host ('  ' + (L 'azureADJoin.enrollmentAssessmentComplete' 'ENROLLMENT ASSESSMENT COMPLETE')) -ForegroundColor DarkCyan
+Write-Host ('  ' + (L 'azureADJoin.gradeReadiness' 'Grade: {grade} ({scorePct}%) | Readiness: {readinessPct}% ({readinessLabel})' @{ grade = $grade; scorePct = $scorePct; readinessPct = $readinessPct; readinessLabel = $readinessLabel })) -ForegroundColor $(if($scorePct -ge 80){'Green'}elseif($scorePct -ge 60){'Yellow'}else{'Red'})
+Write-Host ('  ' + (L 'azureADJoin.checksInSCa' '{checkCount} checks in {elapsedSec}s | CA: {caReady}/{caTotal} factors' @{ checkCount = $script:CheckCount; elapsedSec = $ElapsedSec; caReady = $caReady; caTotal = $caTotal })) -ForegroundColor Gray
+Write-Host ('  ' + (L 'azureADJoin.passWarnFailInfo' 'Pass: {passCount} | Warn: {warnCount} | Fail: {failCount} | Info: {infoCount}' @{ passCount = $passCount; warnCount = $warnCount; failCount = $failCount; infoCount = $infoCount })) -ForegroundColor Gray
+Write-Host ('  ' + (L 'azureADJoin.endpointsCriticalBlocked' 'Endpoints: {passEndpoints}/{totalEndpoints} | Critical blocked: {critFail}' @{ passEndpoints = $passEndpoints; totalEndpoints = $totalEndpoints; critFail = $critFail })) -ForegroundColor $(if($critFail -eq 0){'Green'}else{'Red'})
 Write-Host '============================================================' -ForegroundColor DarkCyan
 
 # ============================================================
@@ -862,13 +912,13 @@ Write-Host '============================================================' -Foreg
 # ============================================================
 if ($Snapshot) {
     Write-Host ''
-    Write-Host '[Post-Flight] Run enrollment actions, then re-run with -Snapshot to capture After state.' -ForegroundColor Yellow
-    Write-Host "  Before snapshot: $SnapshotDir" -ForegroundColor Gray
+    Write-Host (L 'azureADJoin.postFlightRunEnrollment' '[Post-Flight] Run enrollment actions, then re-run with -Snapshot to capture After state.') -ForegroundColor Yellow
+    Write-Host ('  ' + (L 'azureADJoin.beforeSnapshot' 'Before snapshot: {snapshotDir}' @{ snapshotDir = $SnapshotDir })) -ForegroundColor Gray
 
     # Check if a before snapshot exists for comparison
     $beforeFiles = @(Get-ChildItem $SnapshotDir -Filter "Before_${Hostname}_*.json" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
     if ($beforeFiles.Count -ge 2) {
-        Write-Host '  Multiple snapshots found. Comparing latest two...' -ForegroundColor Cyan
+        Write-Host ('  ' + (L 'azureADJoin.multipleSnapshotsFoundComparing' 'Multiple snapshots found. Comparing latest two...')) -ForegroundColor Cyan
         $snap1 = Get-Content $beforeFiles[1].FullName -Raw | ConvertFrom-Json
         $snap2 = Get-Content $beforeFiles[0].FullName -Raw | ConvertFrom-Json
         $changes = @()
@@ -877,9 +927,9 @@ if ($Snapshot) {
         if ($snap1.WorkplaceJoined -ne $snap2.WorkplaceJoined) { $changes += "WPJ: $($snap1.WorkplaceJoined) -> $($snap2.WorkplaceJoined)" }
         if ($snap1.DeviceId -ne $snap2.DeviceId) { $changes += "DeviceID: $($snap1.DeviceId) -> $($snap2.DeviceId)" }
         if ($changes.Count -gt 0) {
-            Write-Host '  Changes detected:' -ForegroundColor Green
+            Write-Host ('  ' + (L 'azureADJoin.changesDetected' 'Changes detected:')) -ForegroundColor Green
             $changes | ForEach-Object { Write-Host "    $_" -ForegroundColor White }
-        } else { Write-Host '  No state changes detected between snapshots.' -ForegroundColor Gray }
+        } else { Write-Host ('  ' + (L 'azureADJoin.noStateChangesDetected' 'No state changes detected between snapshots.')) -ForegroundColor Gray }
     }
 }
 
@@ -889,8 +939,8 @@ if ($Snapshot) {
 if ($Monitor -and -not $alreadyJoined) {
     Write-Host ''
     Write-Host '============================================================' -ForegroundColor Yellow
-    Write-Host '  ENROLLMENT MONITOR - Watching for state changes...' -ForegroundColor Yellow
-    Write-Host '  Press Ctrl+C to stop monitoring.' -ForegroundColor Gray
+    Write-Host ('  ' + (L 'azureADJoin.enrollmentMonitorWatchingFor' 'ENROLLMENT MONITOR - Watching for state changes...')) -ForegroundColor Yellow
+    Write-Host ('  ' + (L 'azureADJoin.pressCtrlCTo' 'Press Ctrl+C to stop monitoring.')) -ForegroundColor Gray
     Write-Host '============================================================' -ForegroundColor Yellow
     Write-Host ''
 
@@ -910,17 +960,17 @@ if ($Monitor -and -not $alreadyJoined) {
             $ts = Get-Date -Format 'HH:mm:ss'
 
             if ($curState -ne $prevState) {
-                Write-Host "  [$ts] STATE CHANGE: $prevState -> $curState | $mdmStr" -ForegroundColor Green
+                Write-Host ('  ' + (L 'azureADJoin.stateChange' '[{ts}] STATE CHANGE: {prevState} -> {curState} | {mdmStr}' @{ ts = $ts; prevState = $prevState; curState = $curState; mdmStr = $mdmStr })) -ForegroundColor Green
                 $prevState = $curState
                 if ($monAAD) {
-                    Write-Host "  [$ts] Azure AD Join DETECTED! Enrollment successful." -ForegroundColor Green
-                    if (-not $monMDM) { Write-Host "  [$ts] Waiting for MDM enrollment..." -ForegroundColor Yellow }
-                    else { Write-Host "  [$ts] MDM enrollment confirmed. Monitor complete." -ForegroundColor Green; break }
+                    Write-Host ('  ' + (L 'azureADJoin.azureAdJoinDetected' '[{ts}] Azure AD Join DETECTED! Enrollment successful.' @{ ts = $ts })) -ForegroundColor Green
+                    if (-not $monMDM) { Write-Host ('  ' + (L 'azureADJoin.waitingForMdmEnrollment' '[{ts}] Waiting for MDM enrollment...' @{ ts = $ts })) -ForegroundColor Yellow }
+                    else { Write-Host ('  ' + (L 'azureADJoin.mdmEnrollmentConfirmedMonitor' '[{ts}] MDM enrollment confirmed. Monitor complete.' @{ ts = $ts })) -ForegroundColor Green; break }
                 }
             } else {
-                Write-Host "  [$ts] ($monitorCount) State: $curState | $mdmStr" -ForegroundColor Gray
+                Write-Host ('  ' + (L 'azureADJoin.state' '[{ts}] ({monitorCount}) State: {curState} | {mdmStr}' @{ ts = $ts; monitorCount = $monitorCount; curState = $curState; mdmStr = $mdmStr })) -ForegroundColor Gray
             }
-        } catch { Write-Host "  [$(Get-Date -Format 'HH:mm:ss')] Monitor error: $($_.Exception.Message)" -ForegroundColor Red }
+        } catch { Write-Host ('  ' + (L 'azureADJoin.monitorError' '[{time}] Monitor error: {message}' @{ time = (Get-Date -Format 'HH:mm:ss'); message = $_.Exception.Message })) -ForegroundColor Red }
     }
 }
 
@@ -933,8 +983,8 @@ $actionableFindings = @($script:Findings | Where-Object {$_.FixCommands -and $_.
 if ($actionableFindings.Count -gt 0) {
     Write-Host ''
     Write-Host '============================================================' -ForegroundColor DarkCyan
-    Write-Host '  ENROLLMENT & REMEDIATION MENU' -ForegroundColor DarkCyan
-    Write-Host "  $($actionableFindings.Count) action(s) | Priority sorted" -ForegroundColor Gray
+    Write-Host ('  ' + (L 'azureADJoin.enrollmentRemediationMenu' 'ENROLLMENT & REMEDIATION MENU')) -ForegroundColor DarkCyan
+    Write-Host ('  ' + (L 'azureADJoin.actionSPrioritySorted' '{count} action(s) | Priority sorted' @{ count = $actionableFindings.Count })) -ForegroundColor Gray
     Write-Host '============================================================' -ForegroundColor DarkCyan
     Write-Host ''
 
@@ -948,14 +998,14 @@ if ($actionableFindings.Count -gt 0) {
         $ci = 0; foreach ($fc in $af.FixCommands) { $ci++; Write-Host "      ${fixIndex}.${ci} - $($fc.Desc)" -ForegroundColor DarkCyan }
         Write-Host ''
     }
-    Write-Host '  fix# (e.g. 1.1) | ALL (script) | SKIP' -ForegroundColor Gray; Write-Host ''
+    Write-Host ('  ' + (L 'azureADJoin.fixEGAll' 'fix# (e.g. 1.1) | ALL (script) | SKIP')) -ForegroundColor Gray; Write-Host ''
 
     $keepAsking = $true
     while ($keepAsking) {
-        $choice = Read-Host '  Enter choice'
+        $choice = Read-Host ('  ' + (L 'azureADJoin.enterChoice' 'Enter choice'))
         $ct = $choice.Trim().ToUpper()
-        if ($ct -eq 'SKIP' -or $ct -eq '') { $keepAsking = $false }
-        elseif ($ct -eq 'ALL') {
+        if ($ct -eq 'SKIP' -or $ct -eq 'PASSER' -or $ct -eq '') { $keepAsking = $false }
+        elseif ($ct -eq 'ALL' -or $ct -eq 'TOUT') {
             $rp = Join-Path $ReportsPath "Enrollment_${Hostname}_${Timestamp}.ps1"
             $lns = [System.Collections.ArrayList]::new()
             $null = $lns.Add("# FieldOps Pro - Enrollment Script | $DateHuman | $Hostname")
@@ -965,26 +1015,26 @@ if ($actionableFindings.Count -gt 0) {
                 $null = $lns.Add("# === [$fi] $($af.Severity.ToUpper()): $($af.Title) ===")
                 foreach ($fc in $af.FixCommands) { $null = $lns.Add("`n# $($fc.Desc)"); $null = $lns.Add($fc.Cmd) }; $null = $lns.Add("") }
             ($lns -join "`r`n") | Out-File $rp -Encoding UTF8 -Force
-            Write-Host "  Script: $rp" -ForegroundColor Green; $keepAsking = $false
+            Write-Host ('  ' + (L 'azureADJoin.script' 'Script: {rp}' @{ rp = $rp })) -ForegroundColor Green; $keepAsking = $false
         }
         elseif ($ct -match '^(\d+)\.(\d+)$') {
             $fN=[int]$Matches[1]; $cN=[int]$Matches[2]
             if ($fN -ge 1 -and $fN -le $actionableFindings.Count) {
                 $tf=$actionableFindings[$fN-1]
                 if ($cN -ge 1 -and $cN -le $tf.FixCommands.Count) {
-                    $tc=$tf.FixCommands[$cN-1]; Write-Host "  Running: $($tc.Desc)" -ForegroundColor Yellow
-                    $cf=Read-Host '  Execute? (Y/N)'
-                    if($cf.Trim().ToUpper() -eq 'Y'){try{Invoke-Expression $tc.Cmd;Write-Host '  Done.' -ForegroundColor Green}catch{Write-Host "  Error: $($_.Exception.Message)" -ForegroundColor Red}}; Write-Host ''
-                } else {Write-Host '  Invalid cmd#' -ForegroundColor Red}
-            } else {Write-Host '  Invalid action#' -ForegroundColor Red}
-        } else {Write-Host '  Use: 1.1, ALL, or SKIP' -ForegroundColor Red}
+                    $tc=$tf.FixCommands[$cN-1]; Write-Host ('  ' + (L 'azureADJoin.running' 'Running: {desc}' @{ desc = $tc.Desc })) -ForegroundColor Yellow
+                    $cf=Read-Host ('  ' + (L 'azureADJoin.executeYN' 'Execute? (Y/N)'))
+                    if($cf.Trim() -match '^[YyOo]'){try{Invoke-Expression $tc.Cmd;Write-Host ('  ' + (L 'azureADJoin.done' 'Done.')) -ForegroundColor Green}catch{Write-Host ('  ' + (L 'azureADJoin.error' 'Error: {message}' @{ message = $_.Exception.Message })) -ForegroundColor Red}}; Write-Host ''
+                } else {Write-Host ('  ' + (L 'azureADJoin.invalidCmd' 'Invalid cmd#')) -ForegroundColor Red}
+            } else {Write-Host ('  ' + (L 'azureADJoin.invalidAction' 'Invalid action#')) -ForegroundColor Red}
+        } else {Write-Host ('  ' + (L 'azureADJoin.useAllOrSkip' 'Use: 1.1, ALL, or SKIP')) -ForegroundColor Red}
     }
 }
 
 # ============================================================
 # HTML REPORT
 # ============================================================
-Write-Host ''; Write-Host 'Generating report...' -ForegroundColor Gray
+Write-Host ''; Write-Host (L 'azureADJoin.generatingReport' 'Generating report...') -ForegroundColor Gray
 $ReportFile = Join-Path $ReportsPath "AzureADJoin_${Hostname}_${Timestamp}.html"
 
 # Pipeline SVG
@@ -1084,6 +1134,6 @@ function toggleFix(h){var b=h.nextElementSibling,a=h.querySelector('.fix-arrow')
 "@
 
 $HtmlContent | Out-File -FilePath $ReportFile -Encoding UTF8 -Force
-Write-Host "  Report: $ReportFile" -ForegroundColor Green
+Write-Host ('  ' + (L 'azureADJoin.report' 'Report: {reportFile}' @{ reportFile = $ReportFile })) -ForegroundColor Green
 Write-Host "  Start-Process `"$ReportFile`"" -ForegroundColor Yellow
 Write-Host ''

@@ -50,6 +50,56 @@ if (Test-Path $LoggerPath) {
 if (Test-Path $UtilsPath) { Import-Module $UtilsPath -Force -DisableNameChecking }
 
 # ============================================================
+# CONSOLE LANGUAGE (7.2d)
+# ============================================================
+# Console text comes from CONFIG\lang through L. Check names, values and
+# findings stay English on purpose: they feed the HTML report and the JSON
+# sidecar. Run from the launcher, the locale module is already loaded with
+# the operator's language; re-importing it with -Force would detect the
+# language again, so a loaded module is used as it stands.
+$script:DaLocaleReady = $false
+try {
+    # Invoke-FieldOps runs this engine headless and reads its console output
+    # (Grade:, Pass: | Warn: ...). It pins that run to English through
+    # FIELDOPS_CONSOLE_LANGUAGE, which wins over every other source.
+    $consoleLang = if ($env:FIELDOPS_CONSOLE_LANGUAGE) { [string]$env:FIELDOPS_CONSOLE_LANGUAGE } else { '' }
+    if ((Get-Module -Name 'FieldOps-Locale') -and $consoleLang -eq '') {
+        $script:DaLocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $CorePath 'FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $null = Initialize-Locale -Language $consoleLang -ConfigDir (Join-Path $ProjectRoot 'CONFIG')
+            $script:DaLocaleReady = $true
+        }
+    }
+} catch {
+    Write-Host "  [WARN] Locale module unavailable, using English: $_" -ForegroundColor Yellow
+}
+# French needs UTF-8 output when this runs on its own rather than from the
+# launcher, which sets the same thing.
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default. {name} tokens are substituted
+    # here, literally, rather than by Get-LocaleString: its -replace treats a
+    # '$' in a value (a path, an error message) as a regex group reference.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:DaLocaleReady) -and $script:DaLocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
+
+# ============================================================
 # CONFIGURATION
 # ============================================================
 $Config = @{
@@ -137,15 +187,15 @@ $DateHuman = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
 
 Write-Host ''
 Write-Host '============================================================' -ForegroundColor Cyan
-Write-Host '  FieldOps Pro - Disk Analysis Engine' -ForegroundColor Cyan
-Write-Host "  Host: $Hostname | $DateHuman" -ForegroundColor Gray
+Write-Host ('  ' + (L 'diskAnalysis.fieldopsProDiskAnalysis' 'FieldOps Pro - Disk Analysis Engine')) -ForegroundColor Cyan
+Write-Host ('  ' + (L 'diskAnalysis.host' 'Host: {hostname} | {dateHuman}' @{ hostname = $Hostname; dateHuman = $DateHuman })) -ForegroundColor Gray
 Write-Host '============================================================' -ForegroundColor Cyan
 Write-Host ''
 
 # ============================================================
 # SECTION 1: DISK INVENTORY
 # ============================================================
-Write-Host '[Section 1/8] Disk Inventory' -ForegroundColor White
+Write-Host ('[Section 1/8] ' + (L 'diskAnalysis.section.diskInventory' 'Disk Inventory')) -ForegroundColor White
 $script:PhysicalDiskData = [System.Collections.ArrayList]::new()
 try {
     $PhysicalDisks = @(Get-PhysicalDisk -ErrorAction Stop)
@@ -193,7 +243,7 @@ try {
 # SECTION 2: PARTITION LAYOUT
 # ============================================================
 Write-Host ''
-Write-Host '[Section 2/8] Partition Layout' -ForegroundColor White
+Write-Host ('[Section 2/8] ' + (L 'diskAnalysis.section.partitionLayout' 'Partition Layout')) -ForegroundColor White
 $script:PartitionData = [System.Collections.ArrayList]::new()
 try {
     $Partitions = @(Get-Partition -ErrorAction Stop | Sort-Object DiskNumber, PartitionNumber)
@@ -223,7 +273,7 @@ try {
 # SECTION 3: VOLUME SPACE ANALYSIS
 # ============================================================
 Write-Host ''
-Write-Host '[Section 3/8] Volume Space Analysis' -ForegroundColor White
+Write-Host ('[Section 3/8] ' + (L 'diskAnalysis.section.volumeSpaceAnalysis' 'Volume Space Analysis')) -ForegroundColor White
 try {
     $Volumes = @(Get-Volume -ErrorAction Stop | Where-Object {
         $_.DriveLetter -and $_.DriveType -eq 'Fixed' -and $_.Size -gt 0
@@ -281,7 +331,7 @@ try {
 # SECTION 4: BITLOCKER DEEP STATUS
 # ============================================================
 Write-Host ''
-Write-Host '[Section 4/8] BitLocker Deep Status' -ForegroundColor White
+Write-Host ('[Section 4/8] ' + (L 'diskAnalysis.section.bitlockerDeepStatus' 'BitLocker Deep Status')) -ForegroundColor White
 $script:BitLockerData = [System.Collections.ArrayList]::new()
 $bitlockerAvailable = $false
 try { $null = Get-Command Get-BitLockerVolume -ErrorAction Stop; $bitlockerAvailable = $true } catch {
@@ -355,7 +405,7 @@ if ($bitlockerAvailable) {
 # SECTION 5: TEMP FILE BLOAT CALCULATOR
 # ============================================================
 Write-Host ''
-Write-Host '[Section 5/8] Temp File Bloat Calculator' -ForegroundColor White
+Write-Host ('[Section 5/8] ' + (L 'diskAnalysis.section.tempFileBloatCalculator' 'Temp File Bloat Calculator')) -ForegroundColor White
 $script:TempBloatData = [System.Collections.ArrayList]::new()
 $totalTempBytes = 0
 
@@ -433,7 +483,7 @@ if ($tempStatus -ne 'Pass') {
 # SECTION 6: LARGE FILE FINDER (TOP 20)
 # ============================================================
 Write-Host ''
-Write-Host '[Section 6/8] Large File Finder (Top 20)' -ForegroundColor White
+Write-Host ('[Section 6/8] ' + (L 'diskAnalysis.section.largeFileFinderTop' 'Large File Finder (Top 20)')) -ForegroundColor White
 $script:LargeFileData = [System.Collections.ArrayList]::new()
 
 try {
@@ -441,7 +491,7 @@ try {
     $userProfile = $env:USERPROFILE
     $scanPaths = @($userProfile, "$systemDrive\Program Files", "$systemDrive\Program Files (x86)",
         "$systemDrive\ProgramData", "$systemDrive\Users\Public") | Where-Object { Test-Path $_ }
-    Write-Host "  Scanning $($scanPaths.Count) directories..." -ForegroundColor Gray
+    Write-Host ('  ' + (L 'diskAnalysis.scanningDirectories' 'Scanning {count} directories...' @{ count = $scanPaths.Count })) -ForegroundColor Gray
     $allLargeFiles = [System.Collections.ArrayList]::new()
     foreach ($scanPath in $scanPaths) {
         try {
@@ -471,7 +521,7 @@ try {
 # SECTION 7: DUPLICATE DETECTION
 # ============================================================
 Write-Host ''
-Write-Host '[Section 7/8] Duplicate Detection' -ForegroundColor White
+Write-Host ('[Section 7/8] ' + (L 'diskAnalysis.section.duplicateDetection' 'Duplicate Detection')) -ForegroundColor White
 $script:DuplicateData  = [System.Collections.ArrayList]::new()
 $totalDupWaste         = 0
 $dupScanComplete       = $false
@@ -487,7 +537,7 @@ try {
         (Join-Path $userProfile 'Videos')
     ) | Where-Object { Test-Path $_ }
     $dupScanPathCount = $dupScanPaths.Count
-    Write-Host "  Scanning $dupScanPathCount directories..." -ForegroundColor Gray
+    Write-Host ('  ' + (L 'diskAnalysis.scanningDirectories2' 'Scanning {dupScanPathCount} directories...' @{ dupScanPathCount = $dupScanPathCount })) -ForegroundColor Gray
     $minSizeBytes = $Config.DupMinSizeMB * 1MB
 
     $dupCandidateList = [System.Collections.ArrayList]::new()
@@ -501,7 +551,7 @@ try {
         if ($dupCandidateList.Count -ge $Config.DupMaxFiles) { break }
     }
     $dupCandidateCount = $dupCandidateList.Count
-    Write-Host "  Found $dupCandidateCount files >= $($Config.DupMinSizeMB) MB. Grouping..." -ForegroundColor Gray
+    Write-Host ('  ' + (L 'diskAnalysis.foundFilesMbGrouping' 'Found {dupCandidateCount} files >= {dupMinSizeMB} MB. Grouping...' @{ dupCandidateCount = $dupCandidateCount; dupMinSizeMB = $Config.DupMinSizeMB })) -ForegroundColor Gray
 
     $sizeGroups = @($dupCandidateList | Group-Object -Property Length | Where-Object { $_.Count -ge 2 })
     foreach ($group in $sizeGroups) {
@@ -583,7 +633,7 @@ if ($dupScanComplete) {
 # SECTION 8: SMART DEEP ANALYSIS
 # ============================================================
 Write-Host ''
-Write-Host '[Section 8/8] SMART Deep Analysis' -ForegroundColor White
+Write-Host ('[Section 8/8] ' + (L 'diskAnalysis.section.smartDeepAnalysis' 'SMART Deep Analysis')) -ForegroundColor White
 $script:SmartData = [System.Collections.ArrayList]::new()
 
 try {
@@ -693,11 +743,11 @@ $gradeColor = if ($scorePct -ge 80) { '#4caf50' } elseif ($scorePct -ge 60) { '#
 
 Write-Host ''
 Write-Host '============================================================' -ForegroundColor Cyan
-Write-Host "  DISK ANALYSIS COMPLETE" -ForegroundColor Cyan
-Write-Host "  Grade: $grade ($scorePct%) | $($script:CheckCount) checks in $ElapsedSec sec" -ForegroundColor $(
+Write-Host ('  ' + (L 'diskAnalysis.diskAnalysisComplete' 'DISK ANALYSIS COMPLETE')) -ForegroundColor Cyan
+Write-Host ('  ' + (L 'diskAnalysis.gradeChecksInSec' 'Grade: {grade} ({scorePct}%) | {checkCount} checks in {elapsedSec} sec' @{ grade = $grade; scorePct = $scorePct; checkCount = $script:CheckCount; elapsedSec = $ElapsedSec })) -ForegroundColor $(
     if ($scorePct -ge 80) { 'Green' } elseif ($scorePct -ge 60) { 'Yellow' } else { 'Red' }
 )
-Write-Host "  Pass: $passCount | Warn: $warnCount | Fail: $failCount | Info: $infoCount" -ForegroundColor Gray
+Write-Host ('  ' + (L 'diskAnalysis.passWarnFailInfo' 'Pass: {passCount} | Warn: {warnCount} | Fail: {failCount} | Info: {infoCount}' @{ passCount = $passCount; warnCount = $warnCount; failCount = $failCount; infoCount = $infoCount })) -ForegroundColor Gray
 Write-Host '============================================================' -ForegroundColor Cyan
 
 # ============================================================
@@ -725,8 +775,8 @@ $actionableFindings = @($script:Findings | Where-Object { $_.FixCommands -and $_
 if ($actionableFindings.Count -gt 0) {
     Write-Host ''
     Write-Host '============================================================' -ForegroundColor Yellow
-    Write-Host '  INTERACTIVE REMEDIATION MENU' -ForegroundColor Yellow
-    Write-Host "  $($actionableFindings.Count) finding(s) with fix commands available" -ForegroundColor Gray
+    Write-Host ('  ' + (L 'diskAnalysis.interactiveRemediationMenu' 'INTERACTIVE REMEDIATION MENU')) -ForegroundColor Yellow
+    Write-Host ('  ' + (L 'diskAnalysis.findingSWithFix' '{count} finding(s) with fix commands available' @{ count = $actionableFindings.Count })) -ForegroundColor Gray
     Write-Host '============================================================' -ForegroundColor Yellow
     Write-Host ''
 
@@ -744,22 +794,22 @@ if ($actionableFindings.Count -gt 0) {
         Write-Host ''
     }
 
-    Write-Host '  Options:' -ForegroundColor White
-    Write-Host '    Type a fix number (e.g. 1.2) to run that specific command' -ForegroundColor Gray
-    Write-Host '    Type ALL to generate a combined remediation script' -ForegroundColor Gray
-    Write-Host '    Type SKIP to skip and just view the HTML report' -ForegroundColor Gray
+    Write-Host ('  ' + (L 'diskAnalysis.options' 'Options:')) -ForegroundColor White
+    Write-Host ('    ' + (L 'diskAnalysis.typeAFixNumber' 'Type a fix number (e.g. 1.2) to run that specific command')) -ForegroundColor Gray
+    Write-Host ('    ' + (L 'diskAnalysis.typeAllToGenerate' 'Type ALL to generate a combined remediation script')) -ForegroundColor Gray
+    Write-Host ('    ' + (L 'diskAnalysis.typeSkipToSkip' 'Type SKIP to skip and just view the HTML report')) -ForegroundColor Gray
     Write-Host ''
 
     $keepAsking = $true
     while ($keepAsking) {
-        $choice = Read-Host '  Enter choice'
+        $choice = Read-Host ('  ' + (L 'diskAnalysis.enterChoice' 'Enter choice'))
         $choiceTrimmed = $choice.Trim().ToUpper()
 
-        if ($choiceTrimmed -eq 'SKIP' -or $choiceTrimmed -eq '') {
-            Write-Host '  Skipping remediation.' -ForegroundColor Gray
+        if ($choiceTrimmed -eq 'SKIP' -or $choiceTrimmed -eq 'PASSER' -or $choiceTrimmed -eq '') {
+            Write-Host ('  ' + (L 'diskAnalysis.skippingRemediation' 'Skipping remediation.')) -ForegroundColor Gray
             $keepAsking = $false
         }
-        elseif ($choiceTrimmed -eq 'ALL') {
+        elseif ($choiceTrimmed -eq 'ALL' -or $choiceTrimmed -eq 'TOUT') {
             # Generate combined script file
             $remScriptPath = Join-Path $ReportsPath "Remediation_${Hostname}_${Timestamp}.ps1"
             $remLines = [System.Collections.ArrayList]::new()
@@ -783,8 +833,8 @@ if ($actionableFindings.Count -gt 0) {
                 $null = $remLines.Add("")
             }
             ($remLines -join "`r`n") | Out-File -FilePath $remScriptPath -Encoding UTF8 -Force
-            Write-Host "  Remediation script saved: $remScriptPath" -ForegroundColor Green
-            Write-Host '  Review and run: notepad "' -NoNewline -ForegroundColor Gray
+            Write-Host ('  ' + (L 'diskAnalysis.remediationScriptSaved' 'Remediation script saved: {remScriptPath}' @{ remScriptPath = $remScriptPath })) -ForegroundColor Green
+            Write-Host ('  ' + (L 'diskAnalysis.reviewAndRun' 'Review and run:') + ' notepad "') -NoNewline -ForegroundColor Gray
             Write-Host $remScriptPath -NoNewline -ForegroundColor Yellow
             Write-Host '"' -ForegroundColor Gray
             $keepAsking = $false
@@ -797,31 +847,31 @@ if ($actionableFindings.Count -gt 0) {
                 if ($cNum -ge 1 -and $cNum -le $targetFinding.FixCommands.Count) {
                     $targetCmd = $targetFinding.FixCommands[$cNum - 1]
                     Write-Host ''
-                    Write-Host "  Running: $($targetCmd.Desc)" -ForegroundColor Yellow
-                    Write-Host '  Command:' -ForegroundColor Gray
+                    Write-Host ('  ' + (L 'diskAnalysis.running' 'Running: {desc}' @{ desc = $targetCmd.Desc })) -ForegroundColor Yellow
+                    Write-Host ('  ' + (L 'diskAnalysis.command' 'Command:')) -ForegroundColor Gray
                     Write-Host "  $($targetCmd.Cmd)" -ForegroundColor DarkGray
                     Write-Host ''
-                    $confirm = Read-Host '  Execute? (Y/N)'
-                    if ($confirm.Trim().ToUpper() -eq 'Y') {
+                    $confirm = Read-Host ('  ' + (L 'diskAnalysis.executeYN' 'Execute? (Y/N)'))
+                    if ($confirm.Trim() -match '^[YyOo]') {
                         try {
                             Invoke-Expression $targetCmd.Cmd
-                            Write-Host '  Done.' -ForegroundColor Green
+                            Write-Host ('  ' + (L 'diskAnalysis.done' 'Done.')) -ForegroundColor Green
                         } catch {
-                            Write-Host "  Error: $($_.Exception.Message)" -ForegroundColor Red
+                            Write-Host ('  ' + (L 'diskAnalysis.error' 'Error: {message}' @{ message = $_.Exception.Message })) -ForegroundColor Red
                         }
                     } else {
-                        Write-Host '  Skipped.' -ForegroundColor Gray
+                        Write-Host ('  ' + (L 'diskAnalysis.skipped' 'Skipped.')) -ForegroundColor Gray
                     }
                     Write-Host ''
                 } else {
-                    Write-Host "  Invalid command number. Finding $fNum has $($targetFinding.FixCommands.Count) commands." -ForegroundColor Red
+                    Write-Host ('  ' + (L 'diskAnalysis.invalidCommandNumberFinding' 'Invalid command number. Finding {fNum} has {count} commands.' @{ fNum = $fNum; count = $targetFinding.FixCommands.Count })) -ForegroundColor Red
                 }
             } else {
-                Write-Host "  Invalid finding number. Range: 1-$($actionableFindings.Count)" -ForegroundColor Red
+                Write-Host ('  ' + (L 'diskAnalysis.invalidFindingNumberRange' 'Invalid finding number. Range: 1-{count}' @{ count = $actionableFindings.Count })) -ForegroundColor Red
             }
         }
         else {
-            Write-Host '  Invalid input. Use format: 1.2, ALL, or SKIP' -ForegroundColor Red
+            Write-Host ('  ' + (L 'diskAnalysis.invalidInputUseFormat' 'Invalid input. Use format: 1.2, ALL, or SKIP')) -ForegroundColor Red
         }
     }
 }
@@ -830,7 +880,7 @@ if ($actionableFindings.Count -gt 0) {
 # HTML REPORT v3.0 -- VISUAL + INTERACTIVE FIXES
 # ============================================================
 Write-Host ''
-Write-Host 'Generating HTML report...' -ForegroundColor Gray
+Write-Host (L 'diskAnalysis.generatingHtmlReport' 'Generating HTML report...') -ForegroundColor Gray
 
 $ReportFile = Join-Path $ReportsPath "DiskAnalysis_${Hostname}_${Timestamp}.html"
 
@@ -1217,8 +1267,8 @@ function generateScript(){
 $HtmlContent | Out-File -FilePath $ReportFile -Encoding UTF8 -Force
 
 Write-Host ''
-Write-Host "  Report saved: $ReportFile" -ForegroundColor Green
+Write-Host ('  ' + (L 'diskAnalysis.reportSaved' 'Report saved: {reportFile}' @{ reportFile = $ReportFile })) -ForegroundColor Green
 Write-Host ''
-Write-Host 'To open the report:' -ForegroundColor Gray
+Write-Host (L 'diskAnalysis.toOpenTheReport' 'To open the report:') -ForegroundColor Gray
 Write-Host "  Start-Process `"$ReportFile`"" -ForegroundColor Yellow
 Write-Host ''
