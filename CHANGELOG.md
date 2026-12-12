@@ -55,6 +55,14 @@ only lists additions is a marketing document.
   from the console text, so a French console would have left a French full
   run without grades. Audited
 
+- **Disk analysis, Azure AD join, AutoFix and the playbook runner speak the
+  operator's language.** Their console text reads from four new bundle
+  sections: `diskAnalysis` (38 keys), `azureADJoin` (59), `autoFix` (62) and
+  `playbook` (61). As with the other engines, check names, values and
+  findings stay English. Every yes/no prompt in them accepts `O`, and the
+  disk and Azure AD menus accept `TOUT` and `PASSER`. A full run pins disk
+  analysis and Azure AD join to English too, for the reason above
+
 ### Added
 
 - `Audit-ConsoleRouting`, an audit that each routed tool reads all of its

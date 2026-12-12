@@ -17,8 +17,12 @@
             the two bar.* keys gained a reader)
       7.2c  Invoke-SecurityScan.ps1                       securityScan.*
       7.2c  Invoke-NetRepair.ps1                          netRepair.*
+      7.2d  Invoke-DiskAnalysis.ps1                       diskAnalysis.*
+      7.2d  Invoke-AzureADJoin.ps1                        azureADJoin.*
+      7.2d  Invoke-AutoFix.ps1                            autoFix.*
+      7.2d  Invoke-Playbook.ps1                           playbook.*
 
-    The two engines route their own console text: banner, section headers,
+    The engines route their own console text: banner, section headers,
     summary and remediation menu. The check names, values and findings they
     print stay English on purpose: the same strings go to the HTML report,
     the JSON sidecar and the compliance evaluators, which match on their
@@ -80,6 +84,14 @@ BeforeDiscovery {
            CheckDefaults = $true; CheckOrphans = $true; MinCalls = 40 }
         @{ Name = 'network repair'; Prefix = 'netRepair.'; Scripts = @('SCRIPTS\Network\Invoke-NetRepair.ps1');
            CheckDefaults = $true; CheckOrphans = $true; MinCalls = 30 }
+        @{ Name = 'disk analysis'; Prefix = 'diskAnalysis.'; Scripts = @('SCRIPTS\Diagnostics\Invoke-DiskAnalysis.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 30 }
+        @{ Name = 'Azure AD join'; Prefix = 'azureADJoin.'; Scripts = @('SCRIPTS\Deployment\Invoke-AzureADJoin.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 50 }
+        @{ Name = 'AutoFix'; Prefix = 'autoFix.'; Scripts = @('SCRIPTS\Core\Invoke-AutoFix.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 50 }
+        @{ Name = 'playbook'; Prefix = 'playbook.'; Scripts = @('SCRIPTS\Core\Invoke-Playbook.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 50 }
     )
 }
 
@@ -261,7 +273,7 @@ Describe 'Engines whose console Invoke-FieldOps reads stay English there (7.2-D1
         $script:FieldOpsSrc | Should -Match ([regex]::Escape("'Grade:\s*([A-F][+-]?)\s*\((\d+)%\)'"))
     }
 
-    It '<_> honours the pin' -ForEach @('SCRIPTS\Security\Invoke-SecurityScan.ps1', 'SCRIPTS\Network\Invoke-NetRepair.ps1') {
+    It '<_> honours the pin' -ForEach @('SCRIPTS\Security\Invoke-SecurityScan.ps1', 'SCRIPTS\Network\Invoke-NetRepair.ps1', 'SCRIPTS\Diagnostics\Invoke-DiskAnalysis.ps1', 'SCRIPTS\Deployment\Invoke-AzureADJoin.ps1') {
         $src = Get-Content -LiteralPath (Join-Path $script:RepoRoot $_) -Raw
         $src | Should -Match ([regex]::Escape('$env:FIELDOPS_CONSOLE_LANGUAGE'))
         $src | Should -Match ([regex]::Escape('Initialize-Locale -Language $consoleLang'))

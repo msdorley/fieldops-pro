@@ -26,6 +26,52 @@ $ProjectRoot = Split-Path (Split-Path $ScriptRoot -Parent) -Parent
 $ReportsPath = Join-Path $ProjectRoot 'REPORTS'
 $LogsPath    = Join-Path $ProjectRoot 'LOGS'
 $ConfigPath  = Join-Path $ProjectRoot 'CONFIG'
+
+# ============================================================
+# CONSOLE LANGUAGE (7.2d)
+# ============================================================
+# Console text comes from CONFIG\lang through L. Check names, values and
+# findings stay English on purpose: they feed the HTML report and the JSON
+# sidecar. Run from the launcher, the locale module is already loaded with
+# the operator's language; re-importing it with -Force would detect the
+# language again, so a loaded module is used as it stands.
+$script:AfLocaleReady = $false
+try {
+    if (Get-Module -Name 'FieldOps-Locale') {
+        $script:AfLocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $ScriptRoot 'FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $null = Initialize-Locale -ConfigDir $ConfigPath
+            $script:AfLocaleReady = $true
+        }
+    }
+} catch {
+    Write-Host "  [WARN] Locale module unavailable, using English: $_" -ForegroundColor Yellow
+}
+# French needs UTF-8 output when this runs on its own rather than from the
+# launcher, which sets the same thing.
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default. {name} tokens are substituted
+    # here, literally, rather than by Get-LocaleString: its -replace treats a
+    # '$' in a value (a path, an error message) as a regex group reference.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:AfLocaleReady) -and $script:AfLocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
 @($ReportsPath, $LogsPath) | ForEach-Object { if (-not (Test-Path $_)) { New-Item $_ -ItemType Directory -Force | Out-Null } }
 
 $Hostname  = $env:COMPUTERNAME
@@ -243,15 +289,15 @@ $script:FixRules = @(
 # ============================================================
 Write-Host ''
 Write-Host ('=' * 64) -ForegroundColor Green
-Write-Host '  FIELDOPS PRO -- UNIVERSAL SELF-HEALING ENGINE' -ForegroundColor Green
+Write-Host ('  ' + (L 'autoFix.fieldopsProUniversalSelf' 'FIELDOPS PRO -- UNIVERSAL SELF-HEALING ENGINE')) -ForegroundColor Green
 Write-Host ('=' * 64) -ForegroundColor Green
 Write-Host ''
-Write-Host "  Host     : $Hostname | Tech: $script:TechName" -ForegroundColor Gray
-Write-Host "  Date     : $DateHuman | Admin: $IsAdmin" -ForegroundColor Gray
+Write-Host ('  ' + (L 'autoFix.hostTech' 'Host     : {hostname} | Tech: {techName}' @{ hostname = $Hostname; techName = $script:TechName })) -ForegroundColor Gray
+Write-Host ('  ' + (L 'autoFix.dateAdmin' 'Date     : {dateHuman} | Admin: {isAdmin}' @{ dateHuman = $DateHuman; isAdmin = $IsAdmin })) -ForegroundColor Gray
 Write-Host ''
 
 if (-not $IsAdmin) {
-    Write-Host '  WARNING: Not running as Administrator. Most fixes will fail.' -ForegroundColor Red
+    Write-Host ('  ' + (L 'autoFix.warningNotRunningAs' 'WARNING: Not running as Administrator. Most fixes will fail.')) -ForegroundColor Red
     Write-Host ''
 }
 
@@ -259,7 +305,7 @@ if (-not $IsAdmin) {
 # DETECTION PHASE
 # ============================================================
 Write-Host ('-' * 64) -ForegroundColor DarkGray
-Write-Host "  SCANNING $($script:FixRules.Count) fix rules..." -ForegroundColor White
+Write-Host ('  ' + (L 'autoFix.scanningFixRules' 'SCANNING {count} fix rules...' @{ count = $script:FixRules.Count })) -ForegroundColor White
 Write-Host ('-' * 64) -ForegroundColor DarkGray
 Write-Host ''
 
@@ -276,15 +322,15 @@ $riskyCount    = @($script:DetectedIssues | Where-Object {$_.Level -eq 'Risky'})
 $totalImpact   = ($script:DetectedIssues | ForEach-Object {$_.Impact} | Measure-Object -Sum).Sum
 if (-not $totalImpact) { $totalImpact = 0 }
 
-Write-Host "  Detected $($script:DetectedIssues.Count) issue(s):" -ForegroundColor White
-Write-Host "    SAFE:     $safeCount (no risk, reversible)" -ForegroundColor Green
-Write-Host "    MODERATE: $moderateCount (may need reboot)" -ForegroundColor Yellow
-Write-Host "    RISKY:    $riskyCount (could affect compatibility)" -ForegroundColor Red
-Write-Host "    IMPACT:   +$totalImpact grade points if all fixed" -ForegroundColor Cyan
+Write-Host ('  ' + (L 'autoFix.detectedIssueS' 'Detected {count} issue(s):' @{ count = $script:DetectedIssues.Count })) -ForegroundColor White
+Write-Host ('    ' + (L 'autoFix.safeNoRiskReversible' 'SAFE:     {safeCount} (no risk, reversible)' @{ safeCount = $safeCount })) -ForegroundColor Green
+Write-Host ('    ' + (L 'autoFix.moderateMayNeedReboot' 'MODERATE: {moderateCount} (may need reboot)' @{ moderateCount = $moderateCount })) -ForegroundColor Yellow
+Write-Host ('    ' + (L 'autoFix.riskyCouldAffectCompatibility' 'RISKY:    {riskyCount} (could affect compatibility)' @{ riskyCount = $riskyCount })) -ForegroundColor Red
+Write-Host ('    ' + (L 'autoFix.impactGradePointsIf' 'IMPACT:   +{totalImpact} grade points if all fixed' @{ totalImpact = $totalImpact })) -ForegroundColor Cyan
 Write-Host ''
 
 if ($script:DetectedIssues.Count -eq 0) {
-    Write-Host '  No issues found. System is clean.' -ForegroundColor Green
+    Write-Host ('  ' + (L 'autoFix.noIssuesFoundSystem' 'No issues found. System is clean.')) -ForegroundColor Green
     Write-Host ''
     return
 }
@@ -312,7 +358,7 @@ function Apply-Fixes {
 
     Write-Host ''
     Write-Host ('-' * 64) -ForegroundColor DarkGray
-    Write-Host "  $(if($DryRun){'DRY RUN - PREVIEW'}else{'APPLYING FIXES'}) ($($sortedFixes.Count) fix(es))" -ForegroundColor $(if($DryRun){'Yellow'}else{'White'})
+    Write-Host ('  ' + $(if($DryRun){L 'autoFix.dryRunPreview' 'DRY RUN - PREVIEW'}else{L 'autoFix.applyingFixes' 'APPLYING FIXES'}) + ' ' + (L 'autoFix.fixCount' '({count} fix(es))' @{ count = $sortedFixes.Count })) -ForegroundColor $(if($DryRun){'Yellow'}else{'White'})
     Write-Host ('-' * 64) -ForegroundColor DarkGray
     Write-Host ''
 
@@ -321,10 +367,10 @@ function Apply-Fixes {
         $lvlColor = switch($fix.Level){'Safe'{'Green'}'Moderate'{'Yellow'}default{'Red'}}
         Write-Host "  $($fix.Id) $lvlTag $($fix.Name)" -ForegroundColor $lvlColor
         Write-Host "    $($fix.Desc)" -ForegroundColor DarkGray
-        Write-Host "    Impact: +$($fix.Impact)pts | Reboot: $(if($fix.Reboot){'YES'}else{'No'})" -ForegroundColor DarkGray
+        Write-Host ('    ' + (L 'autoFix.impactReboot' 'Impact: +{impact}pts | Reboot: {reboot}' @{ impact = $fix.Impact; reboot = $(if($fix.Reboot){L 'autoFix.rebootYes' 'YES'}else{L 'autoFix.rebootNo' 'No'}) })) -ForegroundColor DarkGray
 
         if ($DryRun) {
-            Write-Host '    [DRY RUN] Would apply this fix' -ForegroundColor Cyan
+            Write-Host ('    ' + (L 'autoFix.dryRunWouldApply' '[DRY RUN] Would apply this fix')) -ForegroundColor Cyan
             $null = $script:FixResults.Add([PSCustomObject]@{Id=$fix.Id;Name=$fix.Name;Domain=$fix.Domain;Level=$fix.Level;Status='DryRun';Verified=$false;Reboot=$fix.Reboot;Impact=$fix.Impact;Rollback=$fix.Rollback})
         } else {
             try {
@@ -336,21 +382,21 @@ function Apply-Fixes {
                     $vResult = & $fix.Verify
                     if ($vResult) {
                         $verified++
-                        Write-Host '    APPLIED + VERIFIED' -ForegroundColor Green
+                        Write-Host ('    ' + (L 'autoFix.appliedVerified' 'APPLIED + VERIFIED')) -ForegroundColor Green
                         $null = $script:FixResults.Add([PSCustomObject]@{Id=$fix.Id;Name=$fix.Name;Domain=$fix.Domain;Level=$fix.Level;Status='Verified';Verified=$true;Reboot=$fix.Reboot;Impact=$fix.Impact;Rollback=$fix.Rollback})
                         $null = $script:ChangeLog.Add([PSCustomObject]@{Time=(Get-Date -Format 'HH:mm:ss');Id=$fix.Id;Name=$fix.Name;Result='Verified'})
                     } else {
-                        Write-Host '    APPLIED (unverified)' -ForegroundColor Yellow
+                        Write-Host ('    ' + (L 'autoFix.appliedUnverified' 'APPLIED (unverified)')) -ForegroundColor Yellow
                         $null = $script:FixResults.Add([PSCustomObject]@{Id=$fix.Id;Name=$fix.Name;Domain=$fix.Domain;Level=$fix.Level;Status='Applied';Verified=$false;Reboot=$fix.Reboot;Impact=$fix.Impact;Rollback=$fix.Rollback})
                         $null = $script:ChangeLog.Add([PSCustomObject]@{Time=(Get-Date -Format 'HH:mm:ss');Id=$fix.Id;Name=$fix.Name;Result='Applied'})
                     }
                 } catch {
-                    Write-Host '    APPLIED (verify error)' -ForegroundColor Yellow
+                    Write-Host ('    ' + (L 'autoFix.appliedVerifyError' 'APPLIED (verify error)')) -ForegroundColor Yellow
                     $null = $script:FixResults.Add([PSCustomObject]@{Id=$fix.Id;Name=$fix.Name;Domain=$fix.Domain;Level=$fix.Level;Status='Applied';Verified=$false;Reboot=$fix.Reboot;Impact=$fix.Impact;Rollback=$fix.Rollback})
                 }
             } catch {
                 $failed++
-                Write-Host "    FAILED: $($_.Exception.Message)" -ForegroundColor Red
+                Write-Host ('    ' + (L 'autoFix.failed' 'FAILED: {message}' @{ message = $_.Exception.Message })) -ForegroundColor Red
                 $null = $script:FixResults.Add([PSCustomObject]@{Id=$fix.Id;Name=$fix.Name;Domain=$fix.Domain;Level=$fix.Level;Status='Failed';Verified=$false;Reboot=$fix.Reboot;Impact=$fix.Impact;Rollback=$fix.Rollback})
                 $null = $script:ChangeLog.Add([PSCustomObject]@{Time=(Get-Date -Format 'HH:mm:ss');Id=$fix.Id;Name=$fix.Name;Result="Failed: $($_.Exception.Message)"})
             }
@@ -363,38 +409,38 @@ function Apply-Fixes {
 
 function Show-Menu {
     Write-Host ('=' * 64) -ForegroundColor Cyan
-    Write-Host '  CHOOSE REMEDIATION OPTION' -ForegroundColor Cyan
+    Write-Host ('  ' + (L 'autoFix.chooseRemediationOption' 'CHOOSE REMEDIATION OPTION')) -ForegroundColor Cyan
     Write-Host ('=' * 64) -ForegroundColor Cyan
     Write-Host ''
-    Write-Host "  [1] Preview ALL fixes (DRY RUN, no changes)" -ForegroundColor White
-    Write-Host "  [2] Apply SAFE fixes only ($safeCount fix(es), fully reversible)" -ForegroundColor Green
-    Write-Host "  [3] Apply SAFE + MODERATE ($($safeCount + $moderateCount) fix(es), may need reboot)" -ForegroundColor Yellow
-    Write-Host "  [4] Apply ALL fixes ($($script:DetectedIssues.Count) fix(es), includes risky)" -ForegroundColor Red
-    Write-Host "  [5] Fix by domain (Security/Network/Hardware/Identity)" -ForegroundColor Magenta
-    Write-Host "  [6] Pick individual fixes" -ForegroundColor Cyan
-    Write-Host "  [7] Exit without fixing" -ForegroundColor Gray
+    Write-Host ('  [1] ' + (L 'autoFix.previewAllFixesDry' 'Preview ALL fixes (DRY RUN, no changes)')) -ForegroundColor White
+    Write-Host ('  [2] ' + (L 'autoFix.applySafeFixesOnly' 'Apply SAFE fixes only ({safeCount} fix(es), fully reversible)' @{ safeCount = $safeCount })) -ForegroundColor Green
+    Write-Host ('  [3] ' + (L 'autoFix.applySafeModerateFix' 'Apply SAFE + MODERATE ({count} fix(es), may need reboot)' @{ count = ($safeCount + $moderateCount) })) -ForegroundColor Yellow
+    Write-Host ('  [4] ' + (L 'autoFix.applyAllFixesFix' 'Apply ALL fixes ({count} fix(es), includes risky)' @{ count = $script:DetectedIssues.Count })) -ForegroundColor Red
+    Write-Host ('  [5] ' + (L 'autoFix.fixByDomainSecurity' 'Fix by domain (Security/Network/Hardware/Identity)')) -ForegroundColor Magenta
+    Write-Host ('  [6] ' + (L 'autoFix.pickIndividualFixes' 'Pick individual fixes')) -ForegroundColor Cyan
+    Write-Host ('  [7] ' + (L 'autoFix.exitWithoutFixing' 'Exit without fixing')) -ForegroundColor Gray
     Write-Host ''
 }
 
 function Show-DomainMenu {
     $domains = @($script:DetectedIssues | Group-Object Domain)
     Write-Host ''
-    Write-Host '  Select domain:' -ForegroundColor Cyan
+    Write-Host ('  ' + (L 'autoFix.selectDomain' 'Select domain:')) -ForegroundColor Cyan
     $i = 0
     foreach ($d in $domains) {
         $i++
         $dsafe = @($d.Group | Where-Object {$_.Level -eq 'Safe'}).Count
         $dmod  = @($d.Group | Where-Object {$_.Level -eq 'Moderate'}).Count
         $dimp  = ($d.Group | ForEach-Object {$_.Impact} | Measure-Object -Sum).Sum
-        Write-Host "    [$i] $($d.Name) ($($d.Count) issues, $dsafe safe + $dmod moderate, +${dimp}pts)" -ForegroundColor White
+        Write-Host ('    ' + (L 'autoFix.issuesSafeModeratePts' '[{i}] {name} ({count} issues, {dsafe} safe + {dmod} moderate, +{dimp}pts)' @{ i = $i; name = $d.Name; count = $d.Count; dsafe = $dsafe; dmod = $dmod; dimp = $dimp })) -ForegroundColor White
     }
-    Write-Host "    [0] Back" -ForegroundColor Gray
+    Write-Host ('    [0] ' + (L 'autoFix.back' 'Back')) -ForegroundColor Gray
     Write-Host ''
-    $dChoice = Read-Host '  Enter domain number'
+    $dChoice = Read-Host ('  ' + (L 'autoFix.enterDomainNumber' 'Enter domain number'))
     if ($dChoice -match '^\d+$' -and [int]$dChoice -ge 1 -and [int]$dChoice -le $domains.Count) {
         $selDomain = $domains[[int]$dChoice - 1]
         Write-Host ''
-        Write-Host "  Apply all fixes for '$($selDomain.Name)'? (S=Safe only | A=All | N=No)" -ForegroundColor Yellow
+        Write-Host ('  ' + (L 'autoFix.applyAllFixesFor' 'Apply all fixes for ''{name}''? (S=Safe only | A=All | N=No)' @{ name = $selDomain.Name })) -ForegroundColor Yellow
         $sub = Read-Host '  '
         switch ($sub.Trim().ToUpper()) {
             'S' { return @($selDomain.Group | Where-Object {$_.Level -eq 'Safe'}) }
@@ -407,14 +453,14 @@ function Show-DomainMenu {
 
 function Show-IndividualMenu {
     Write-Host ''
-    Write-Host '  Pick fixes (comma-separated IDs like: SEC-001,SEC-002 or press Enter to cancel):' -ForegroundColor Cyan
+    Write-Host ('  ' + (L 'autoFix.pickFixesCommaSeparated' 'Pick fixes (comma-separated IDs like: SEC-001,SEC-002 or press Enter to cancel):')) -ForegroundColor Cyan
     Write-Host ''
     foreach ($iss in ($script:DetectedIssues | Sort-Object Domain, Impact -Descending)) {
         $lc = switch($iss.Level){'Safe'{'Green'}'Moderate'{'Yellow'}default{'Red'}}
         Write-Host "    $($iss.Id) [$($iss.Level)] $($iss.Name) (+$($iss.Impact)pts)" -ForegroundColor $lc
     }
     Write-Host ''
-    $picks = Read-Host '  IDs to fix'
+    $picks = Read-Host ('  ' + (L 'autoFix.idsToFix' 'IDs to fix'))
     if (-not $picks.Trim()) { return @() }
     $selIds = $picks -split ',' | ForEach-Object { $_.Trim().ToUpper() }
     return @($script:DetectedIssues | Where-Object { $_.Id -in $selIds })
@@ -424,7 +470,7 @@ function Show-IndividualMenu {
 $menuActive = $true
 while ($menuActive) {
     Show-Menu
-    $choice = Read-Host '  Enter choice (1-7)'
+    $choice = Read-Host ('  ' + (L 'autoFix.enterChoice' 'Enter choice (1-7)'))
     $fixesToApply = @()
     $isDry = $false
 
@@ -435,18 +481,18 @@ while ($menuActive) {
         '4' { $fixesToApply = @($script:DetectedIssues) }
         '5' { $fixesToApply = Show-DomainMenu }
         '6' { $fixesToApply = Show-IndividualMenu }
-        '7' { $menuActive = $false; Write-Host ''; Write-Host '  Exiting without changes.' -ForegroundColor Gray; Write-Host ''; return }
-        default { Write-Host '  Invalid choice. Use 1-7.' -ForegroundColor Red; continue }
+        '7' { $menuActive = $false; Write-Host ''; Write-Host ('  ' + (L 'autoFix.exitingWithoutChanges' 'Exiting without changes.')) -ForegroundColor Gray; Write-Host ''; return }
+        default { Write-Host ('  ' + (L 'autoFix.invalidChoiceUse' 'Invalid choice. Use 1-7.')) -ForegroundColor Red; continue }
     }
 
-    if ($fixesToApply.Count -eq 0) { Write-Host '  No fixes selected.' -ForegroundColor Yellow; continue }
+    if ($fixesToApply.Count -eq 0) { Write-Host ('  ' + (L 'autoFix.noFixesSelected' 'No fixes selected.')) -ForegroundColor Yellow; continue }
 
     # Confirm before applying (non-dry-run)
     if (-not $isDry) {
         Write-Host ''
-        Write-Host "  About to apply $($fixesToApply.Count) fix(es). Continue? (Y/N)" -ForegroundColor Yellow
+        Write-Host ('  ' + (L 'autoFix.aboutToApplyFix' 'About to apply {count} fix(es). Continue? (Y/N)' @{ count = $fixesToApply.Count })) -ForegroundColor Yellow
         $conf = Read-Host '  '
-        if ($conf.Trim().ToUpper() -ne 'Y') { Write-Host '  Cancelled.' -ForegroundColor Gray; continue }
+        if ($conf.Trim() -notmatch '^[YyOo]') { Write-Host ('  ' + (L 'autoFix.cancelled' 'Cancelled.')) -ForegroundColor Gray; continue }
     }
 
     $result = Apply-Fixes -Fixes $fixesToApply -DryRun $isDry
@@ -472,18 +518,18 @@ $needsReboot = @($script:FixResults | Where-Object {$_.Reboot -and $_.Status -in
 
 Write-Host ''
 Write-Host ('=' * 64) -ForegroundColor Green
-Write-Host '  SESSION COMPLETE' -ForegroundColor Green
+Write-Host ('  ' + (L 'autoFix.sessionComplete' 'SESSION COMPLETE')) -ForegroundColor Green
 Write-Host ('=' * 64) -ForegroundColor Green
 Write-Host ''
 if ($dryCount -gt 0) {
-    Write-Host "  DRY RUN - No changes made" -ForegroundColor Yellow
-    Write-Host "  Would have applied: $dryCount fix(es) | Estimated impact: +${impactDry} points" -ForegroundColor Cyan
+    Write-Host ('  ' + (L 'autoFix.dryRunNoChanges' 'DRY RUN - No changes made')) -ForegroundColor Yellow
+    Write-Host ('  ' + (L 'autoFix.wouldHaveAppliedFix' 'Would have applied: {dryCount} fix(es) | Estimated impact: +{impactDry} points' @{ dryCount = $dryCount; impactDry = $impactDry })) -ForegroundColor Cyan
 } else {
-    Write-Host "  Applied  : $appliedCount | Verified: $verifiedCount | Failed: $failedCount" -ForegroundColor $(if($failedCount -eq 0){'Green'}else{'Yellow'})
-    Write-Host "  Impact   : +${impactApplied} grade points gained" -ForegroundColor Green
+    Write-Host ('  ' + (L 'autoFix.appliedVerifiedFailed' 'Applied  : {appliedCount} | Verified: {verifiedCount} | Failed: {failedCount}' @{ appliedCount = $appliedCount; verifiedCount = $verifiedCount; failedCount = $failedCount })) -ForegroundColor $(if($failedCount -eq 0){'Green'}else{'Yellow'})
+    Write-Host ('  ' + (L 'autoFix.impactGradePointsGained' 'Impact   : +{impactApplied} grade points gained' @{ impactApplied = $impactApplied })) -ForegroundColor Green
 }
-Write-Host "  Duration : ${elapsed}s" -ForegroundColor Gray
-if ($needsReboot) { Write-Host '  REBOOT REQUIRED for some fixes to take effect.' -ForegroundColor Yellow }
+Write-Host ('  ' + (L 'autoFix.durationS' 'Duration : {elapsed}s' @{ elapsed = $elapsed })) -ForegroundColor Gray
+if ($needsReboot) { Write-Host ('  ' + (L 'autoFix.rebootRequiredForSome' 'REBOOT REQUIRED for some fixes to take effect.')) -ForegroundColor Yellow }
 Write-Host ''
 
 # ============================================================
@@ -506,7 +552,7 @@ if ($dryCount -eq 0 -and @($script:FixResults | Where-Object {$_.Status -in @('V
         $null = $rbLines.Add('')
     }
     ($rbLines -join "`r`n") | Out-File $rollbackFile -Encoding UTF8 -Force
-    Write-Host "  Rollback script: $rollbackFile" -ForegroundColor DarkGray
+    Write-Host ('  ' + (L 'autoFix.rollbackScript' 'Rollback script: {rollbackFile}' @{ rollbackFile = $rollbackFile })) -ForegroundColor DarkGray
 }
 
 # HTML report
@@ -561,7 +607,7 @@ $(if($changeRowsHtml){"<div class='st'>Change Log</div><table><tr><th>Time</th><
 "@
 
 $ChangeHtml | Out-File $ChangeReportFile -Encoding UTF8 -Force
-Write-Host "  Report: $ChangeReportFile" -ForegroundColor Green
+Write-Host ('  ' + (L 'autoFix.report' 'Report: {changeReportFile}' @{ changeReportFile = $ChangeReportFile })) -ForegroundColor Green
 
 # Save JSON log
 $fixDataFile = Join-Path $LogsPath "AutoFix_${Hostname}_${Timestamp}.json"
@@ -579,30 +625,30 @@ try { $fixData | ConvertTo-Json -Depth 4 | Out-File $fixDataFile -Encoding UTF8 
 # ============================================================
 Write-Host ''
 Write-Host ('=' * 64) -ForegroundColor Cyan
-Write-Host '  NEXT STEPS' -ForegroundColor Cyan
+Write-Host ('  ' + (L 'autoFix.nextSteps' 'NEXT STEPS')) -ForegroundColor Cyan
 Write-Host ('=' * 64) -ForegroundColor Cyan
 Write-Host ''
-Write-Host '  [1] Open HTML report in browser' -ForegroundColor White
-Write-Host '  [2] Re-scan to see remaining issues' -ForegroundColor White
-Write-Host "  [3] $(if($needsReboot){'REBOOT NOW (recommended)'}else{'Reboot (not required)'})" -ForegroundColor $(if($needsReboot){'Yellow'}else{'Gray'})
-Write-Host '  [4] Exit' -ForegroundColor Gray
+Write-Host ('  [1] ' + (L 'autoFix.openHtmlReportIn' 'Open HTML report in browser')) -ForegroundColor White
+Write-Host ('  [2] ' + (L 'autoFix.reScanToSee' 'Re-scan to see remaining issues')) -ForegroundColor White
+Write-Host ('  [3] ' + $(if($needsReboot){L 'autoFix.rebootNow' 'REBOOT NOW (recommended)'}else{L 'autoFix.rebootOptional' 'Reboot (not required)'})) -ForegroundColor $(if($needsReboot){'Yellow'}else{'Gray'})
+Write-Host ('  [4] ' + (L 'autoFix.exit' 'Exit')) -ForegroundColor Gray
 Write-Host ''
 
-$postChoice = Read-Host '  Enter choice (1-4)'
+$postChoice = Read-Host ('  ' + (L 'autoFix.enterChoice2' 'Enter choice (1-4)'))
 switch ($postChoice.Trim()) {
     '1' { Start-Process $ChangeReportFile }
     '2' {
         Write-Host ''
-        Write-Host '  Re-running scan...' -ForegroundColor Gray
+        Write-Host ('  ' + (L 'autoFix.reRunningScan' 'Re-running scan...')) -ForegroundColor Gray
         Write-Host "  Run: .\Invoke-AutoFix.ps1" -ForegroundColor Yellow
     }
     '3' {
         if ($needsReboot) {
             Write-Host ''
-            Write-Host '  Reboot in 60 seconds. Cancel with: shutdown /a' -ForegroundColor Yellow
+            Write-Host ('  ' + (L 'autoFix.rebootInSecondsCancel' 'Reboot in 60 seconds. Cancel with: shutdown /a')) -ForegroundColor Yellow
             shutdown /r /t 60 /c "FieldOps: Reboot to apply security fixes"
         } else {
-            Write-Host '  Reboot not required for applied fixes.' -ForegroundColor Gray
+            Write-Host ('  ' + (L 'autoFix.rebootNotRequiredFor' 'Reboot not required for applied fixes.')) -ForegroundColor Gray
         }
     }
     default { }
