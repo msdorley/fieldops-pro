@@ -42,23 +42,62 @@ $scriptDir   = Split-Path -Parent $MyInvocation.MyCommand.Path
 $scriptsDir  = Split-Path -Parent $scriptDir
 $usbRoot     = Split-Path -Parent $scriptsDir
 $handlerPath = Join-Path $scriptDir 'Invoke-FieldOpsHandler.ps1'
+# ==============================================================
+# CONSOLE LANGUAGE (Phase 7, Stream 7.2-D1)
+# ==============================================================
+# Console text comes from CONFIG\lang through FieldOps-Locale, with the
+# English text as each call's default: a missing or unreadable bundle prints
+# exactly what this script printed before. An already-loaded module (the
+# launcher's) is used as it stands rather than re-imported and re-detected.
+$script:LocaleReady = $false
+try {
+    if (Get-Module -Name 'FieldOps-Locale') {
+        $script:LocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $scriptDir 'FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            Initialize-Locale -ConfigDir (Join-Path $usbRoot 'CONFIG')
+            $script:LocaleReady = $true
+        }
+    }
+} catch { }
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default; {name} tokens replaced literally.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:LocaleReady) -and $script:LocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
+
 
 Write-Host ''
 Write-Host '  ======================================================================' -ForegroundColor Cyan
-Write-Host '  FIELDOPS PRO -- PROTOCOL HANDLER SETUP' -ForegroundColor Cyan
+Write-Host ('  FIELDOPS PRO -- ' + (L 'protocol.title' 'PROTOCOL HANDLER SETUP')) -ForegroundColor Cyan
 Write-Host '  ======================================================================' -ForegroundColor Cyan
 Write-Host ''
-Write-Host "  USB Root     : $usbRoot"
-Write-Host "  Scripts Dir  : $scriptDir"
-Write-Host "  Handler      : $handlerPath"
+Write-Host ("  {0,-13}: {1}" -f (L 'protocol.usbRoot' 'USB Root'), $usbRoot)
+Write-Host ("  {0,-13}: {1}" -f (L 'protocol.scriptsDir' 'Scripts Dir'), $scriptDir)
+Write-Host ("  {0,-13}: {1}" -f (L 'protocol.handler' 'Handler'), $handlerPath)
 Write-Host ''
 
 # Verify admin
 $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = [System.Security.Principal.WindowsPrincipal]::new($identity)
 if (-not $principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Write-Host '  [ERROR] This script must run as Administrator.' -ForegroundColor Red
-    Write-Host '  Right-click PowerShell and choose "Run as Administrator".' -ForegroundColor Yellow
+    Write-Host ('  [ERROR] ' + (L 'protocol.errNotAdmin' 'This script must run as Administrator.')) -ForegroundColor Red
+    Write-Host ('  ' + (L 'protocol.runAsAdminHint' 'Right-click PowerShell and choose "Run as Administrator".')) -ForegroundColor Yellow
     exit 1
 }
 
@@ -66,16 +105,16 @@ if (-not $principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Adm
 # UNREGISTER MODE
 # ==============================================================
 if ($Unregister) {
-    Write-Host '  Unregistering fieldops:// protocol...' -ForegroundColor Yellow
+    Write-Host ('  ' + (L 'protocol.unregistering' 'Unregistering fieldops:// protocol...')) -ForegroundColor Yellow
     try {
         if (Test-Path 'HKLM:\SOFTWARE\Classes\fieldops') {
             Remove-Item -Path 'HKLM:\SOFTWARE\Classes\fieldops' -Recurse -Force
-            Write-Host '  [OK] Protocol unregistered from HKLM\SOFTWARE\Classes\fieldops' -ForegroundColor Green
+            Write-Host ('  [OK] ' + (L 'protocol.unregistered' 'Protocol unregistered from {key}' @{ key = 'HKLM\SOFTWARE\Classes\fieldops' })) -ForegroundColor Green
         } else {
-            Write-Host '  [INFO] Protocol was not registered.' -ForegroundColor DarkGray
+            Write-Host ('  [INFO] ' + (L 'protocol.notRegistered' 'Protocol was not registered.')) -ForegroundColor DarkGray
         }
     } catch {
-        Write-Host "  [ERROR] Failed to unregister: $_" -ForegroundColor Red
+        Write-Host ('  [ERROR] ' + (L 'protocol.errUnregister' 'Failed to unregister: {error}' @{ error = $_ })) -ForegroundColor Red
         exit 1
     }
     Write-Host ''
@@ -86,8 +125,8 @@ if ($Unregister) {
 # VERIFY HANDLER EXISTS
 # ==============================================================
 if (-not (Test-Path $handlerPath)) {
-    Write-Host "  [ERROR] Handler script not found: $handlerPath" -ForegroundColor Red
-    Write-Host '  Make sure Invoke-FieldOpsHandler.ps1 is in the same folder as this script.' -ForegroundColor Yellow
+    Write-Host ('  [ERROR] ' + (L 'protocol.errHandlerMissing' 'Handler script not found: {path}' @{ path = $handlerPath })) -ForegroundColor Red
+    Write-Host ('  ' + (L 'protocol.handlerHint' 'Make sure Invoke-FieldOpsHandler.ps1 is in the same folder as this script.')) -ForegroundColor Yellow
     exit 1
 }
 
@@ -101,9 +140,9 @@ if (-not (Test-Path $handlerPath)) {
 $powershell = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $cmdLine    = "`"$powershell`" -NoProfile -ExecutionPolicy Bypass -File `"$handlerPath`" -Url `"%1`""
 
-Write-Host '  Registering fieldops:// protocol...' -ForegroundColor Cyan
+Write-Host ('  ' + (L 'protocol.registering' 'Registering fieldops:// protocol...')) -ForegroundColor Cyan
 Write-Host ''
-Write-Host "  Command line: $cmdLine" -ForegroundColor DarkGray
+Write-Host ('  ' + (L 'protocol.commandLine' 'Command line: {cmd}' @{ cmd = $cmdLine })) -ForegroundColor DarkGray
 Write-Host ''
 
 try {
@@ -128,26 +167,26 @@ try {
     if (-not (Test-Path $cmdKey)) { $null = New-Item -Path $cmdKey -Force }
     Set-ItemProperty -Path $cmdKey -Name '(Default)' -Value $cmdLine
 
-    Write-Host '  [OK] Protocol registered successfully' -ForegroundColor Green
+    Write-Host ('  [OK] ' + (L 'protocol.registered' 'Protocol registered successfully')) -ForegroundColor Green
     Write-Host ''
-    Write-Host '  Test it: ' -NoNewline
+    Write-Host ('  ' + (L 'protocol.testIt' 'Test it:') + ' ') -NoNewline
     Write-Host 'Start-Process "fieldops://run?script=Invoke-Dashboard.ps1"' -ForegroundColor Cyan
     Write-Host ''
     Write-Host '  ======================================================================' -ForegroundColor Cyan
-    Write-Host '  SETUP COMPLETE' -ForegroundColor Green
+    Write-Host ('  ' + (L 'protocol.setupComplete' 'SETUP COMPLETE')) -ForegroundColor Green
     Write-Host '  ======================================================================' -ForegroundColor Cyan
     Write-Host ''
-    Write-Host '  Next steps:' -ForegroundColor Yellow
-    Write-Host '    1. Open the Dashboard: .\Invoke-Dashboard.ps1 -OpenDashboard'
-    Write-Host '    2. Click any command button -- the browser will ask permission'
-    Write-Host '       the first time. Check "Always allow" for seamless clicks.'
-    Write-Host '    3. The script runs in a new PowerShell window.'
+    Write-Host ('  ' + (L 'protocol.setupSteps' 'Next steps:')) -ForegroundColor Yellow
+    Write-Host ('    1. ' + (L 'protocol.step1' 'Open the Dashboard: {cmd}' @{ cmd = '.\Invoke-Dashboard.ps1 -OpenDashboard' }))
+    Write-Host ('    2. ' + (L 'protocol.step2' 'Click any command button -- the browser will ask permission'))
+    Write-Host ('       ' + (L 'protocol.step2b' 'the first time. Check "Always allow" for seamless clicks.'))
+    Write-Host ('    3. ' + (L 'protocol.step3' 'The script runs in a new PowerShell window.'))
     Write-Host ''
-    Write-Host '  To remove: .\Register-FieldOpsProtocol.ps1 -Unregister' -ForegroundColor DarkGray
+    Write-Host ('  ' + (L 'protocol.toRemove' 'To remove:') + ' .\Register-FieldOpsProtocol.ps1 -Unregister') -ForegroundColor DarkGray
     Write-Host ''
 
 } catch {
-    Write-Host "  [ERROR] Registration failed: $_" -ForegroundColor Red
-    Write-Host '  You may need to disable antivirus temporarily if registry writes are blocked.' -ForegroundColor Yellow
+    Write-Host ('  [ERROR] ' + (L 'protocol.errRegister' 'Registration failed: {error}' @{ error = $_ })) -ForegroundColor Red
+    Write-Host ('  ' + (L 'protocol.avHint' 'You may need to disable antivirus temporarily if registry writes are blocked.')) -ForegroundColor Yellow
     exit 1
 }

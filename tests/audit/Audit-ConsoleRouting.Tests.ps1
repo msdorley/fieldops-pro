@@ -1,0 +1,228 @@
+#Requires -Version 5.1
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ousman Dorley. See LICENSE at the repository root.
+<#
+    FieldOps Pro - Phase 7, Stream 7.2 (7.2-D1, 7.2-D2)
+
+    Audit: each routed console tool speaks the operator's language, and the
+    bundle carries nothing those tools do not use.
+
+    ROUTED SO FAR (the table in BeforeDiscovery grows with each 7.2 PR)
+
+      7.2a  Invoke-ComplianceDiff.ps1                     complianceDiff.*
+      7.2b  Register-FieldOpsProtocol.ps1 and
+            Invoke-FieldOpsHandler.ps1                    protocol.*
+      7.2b  FieldOps-Launcher.ps1: no unrouted text and no missing keys. Its
+            English defaults differ from en.json in ten places and two bar.*
+            keys have no reader; both predate 7.2 and are left to 7.2c.
+
+    Invoke-FieldOpsHandler's Write-Log lines stay English on purpose: they go
+    to LOGS\protocol-handler.log, a record read in support threads, and are
+    echoed to the console as a side effect.
+
+    WHY THIS EXISTS
+
+    Running v0.6.0 from a stick showed a French launcher handing over to an
+    English compliance-diff engine. The bundle already held 90 translated
+    complianceDiff keys; nothing read them. Parity tests passed throughout,
+    because two files agreeing with each other says nothing about whether
+    either is read.
+
+    Both directions are asserted, deliberately:
+
+      ORPHANS    a complianceDiff key that Invoke-ComplianceDiff.ps1 never
+                 reads is translation paid for and never delivered.
+      UNROUTED   a console string in Invoke-ComplianceDiff.ps1 that does not
+                 come from the bundle is what a French technician sees in
+                 English.
+
+    Fixing one direction lets the gap reopen from the other.
+
+    Two further checks keep the routing honest:
+
+      - every key the script asks for exists in BOTH bundles, so a typo cannot
+        fall back silently to the English default in a French run;
+      - every English default in the script equals en.json, so the text a
+        broken bundle falls back to is the text the bundle would have given.
+
+    HOW "UNROUTED" IS DECIDED
+
+    From the AST, not by regex over lines. For every Write-Host, Write-Step,
+    Write-Section, Write-Category, Row and Read-Host call, each string literal
+    inside it is examined unless it sits inside an L call. A literal holding
+    two consecutive words of four or more letters is prose a person reads.
+
+    Allowed, by name rather than by pattern:
+      - the locale-load failure warning, which is English because the bundle
+        could not be loaded;
+      - command lines the operator is told to type, which are syntax.
+#>
+
+BeforeDiscovery {
+    $script:Tools = @(
+        @{ Name = 'compliance diff'; Prefix = 'complianceDiff.'; Scripts = @('SCRIPTS\Core\Invoke-ComplianceDiff.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 100 }
+        @{ Name = 'protocol handler'; Prefix = 'protocol.';
+           Scripts = @('SCRIPTS\Core\Register-FieldOpsProtocol.ps1', 'SCRIPTS\Core\Invoke-FieldOpsHandler.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 30 }
+        @{ Name = 'launcher'; Prefix = 'launcher.'; Scripts = @('SCRIPTS\FieldOps-Launcher.ps1');
+           CheckDefaults = $false; CheckOrphans = $false; MinCalls = 50 }
+    )
+}
+
+BeforeAll {
+    # tests/audit/<file> -> tests/audit -> tests -> <repo>
+    $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+    $script:LangDir  = Join-Path $script:RepoRoot 'CONFIG\lang'
+
+    function Get-FlatBundle {
+        param([string]$Locale)
+        $path = Join-Path $script:LangDir "$Locale.json"
+        $json = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+        $map  = @{}
+        $stack = New-Object System.Collections.Stack
+        $stack.Push(@('', $json))
+        while ($stack.Count -gt 0) {
+            $pair = $stack.Pop()
+            foreach ($p in $pair[1].PSObject.Properties) {
+                $name = if ($pair[0]) { $pair[0] + '.' + $p.Name } else { $p.Name }
+                if ($p.Value -is [PSCustomObject]) { $stack.Push(@($name, $p.Value)) }
+                else { $map[$name] = [string]$p.Value }
+            }
+        }
+        return $map
+    }
+    $script:En = Get-FlatBundle -Locale 'en'
+    $script:Fr = Get-FlatBundle -Locale 'fr'
+
+    function Get-ScriptAst {
+        param([string]$Rel)
+        $tokens = $null; $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $script:RepoRoot $Rel), [ref]$tokens, [ref]$errors)
+        return [PSCustomObject]@{ Ast = $ast; Errors = @($errors); Rel = $Rel }
+    }
+
+    function Get-LCalls {
+        param($Parsed)
+        $out = @()
+        $lAsts = $Parsed.Ast.FindAll({
+            param($n)
+            $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'L'
+        }, $true)
+        foreach ($c in $lAsts) {
+            $el = $c.CommandElements
+            $key = if ($el.Count -ge 2 -and $el[1] -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $el[1].Value } else { $null }
+            $def = if ($el.Count -ge 3 -and $el[2] -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $el[2].Value } else { $null }
+            $out += [PSCustomObject]@{ Key = $key; Default = $def; Where = ("{0}:{1}" -f $Parsed.Rel, $c.Extent.StartLineNumber) }
+        }
+        return $out
+    }
+
+    function Test-InsideL {
+        param($Node)
+        $p = $Node.Parent
+        while ($p) {
+            if ($p -is [System.Management.Automation.Language.CommandAst] -and $p.GetCommandName() -eq 'L') { return $true }
+            $p = $p.Parent
+        }
+        return $false
+    }
+
+    function Find-UnroutedText {
+        param($Parsed)
+        $outputCommands = @('Write-Host', 'Write-Step', 'Write-Section', 'Write-Category', 'Row', 'Read-Host')
+        $allowed = @(
+            # English by necessity: printed because the bundle could not load.
+            '  [WARN] Locale module unavailable, using English: $_'
+            'FieldOps-Locale.psm1 import failed: $_ -- falling back to English.'
+        )
+        $prose = '\b[A-Za-z]{4,}\s+[A-Za-z]{4,}\b'
+        $found = @()
+        $cmds = $Parsed.Ast.FindAll({
+            param($n)
+            $n -is [System.Management.Automation.Language.CommandAst] -and
+            $outputCommands -contains $n.GetCommandName()
+        }, $true)
+        foreach ($cmd in $cmds) {
+            $strings = $cmd.FindAll({
+                param($n)
+                $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -or
+                $n -is [System.Management.Automation.Language.ExpandableStringExpressionAst]
+            }, $true)
+            foreach ($s in $strings) {
+                if (Test-InsideL $s) { continue }
+                $text = $s.Value
+                if ($allowed -contains $text) { continue }
+                if ($text -match '\.ps1\b') { continue }   # a command line to type is syntax
+                # Expanded subexpressions and variables are data, not prose.
+                $static = $text -replace '\$\([^)]*\)', '' -replace '\$[A-Za-z_:]+', ''
+                if ($static -match $prose) {
+                    $found += ("{0}:{1}: {2}" -f $Parsed.Rel, $s.Extent.StartLineNumber, $text)
+                }
+            }
+        }
+        return @($found | Sort-Object -Unique)
+    }
+}
+
+Describe 'Console routes through the bundle: <Name> (7.2-D1, 7.2-D2)' -ForEach $script:Tools -Tag 'Slow' {
+
+    BeforeAll {
+        $script:Parsed = @($Scripts | ForEach-Object { Get-ScriptAst -Rel $_ })
+        $script:Calls  = @($script:Parsed | ForEach-Object { Get-LCalls -Parsed $_ })
+        $script:Mine   = @($script:Calls | Where-Object { $_.Key -like "$Prefix*" })
+    }
+
+    It 'every script parses' {
+        $errs = @($script:Parsed | ForEach-Object { $_.Errors })
+        $errs.Count | Should -Be 0
+    }
+
+    It 'reads its text through L, with a literal key and default on every call' {
+        $script:Mine.Count | Should -BeGreaterThan $MinCalls
+        $bad = @($script:Calls | Where-Object { -not $_.Key -or $null -eq $_.Default } | ForEach-Object { $_.Where })
+        $bad | Should -BeNullOrEmpty -Because "a computed key cannot be audited: $($bad -join ', ')"
+    }
+
+    It 'every key it asks for exists in both bundles' {
+        $missing = @()
+        foreach ($k in ($script:Calls.Key | Sort-Object -Unique)) {
+            if (-not $script:En.ContainsKey($k)) { $missing += "en:$k" }
+            if (-not $script:Fr.ContainsKey($k)) { $missing += "fr:$k" }
+        }
+        $missing | Should -BeNullOrEmpty -Because "a missing key falls back to English in a French run: $($missing -join ', ')"
+    }
+
+    It 'every English default equals en.json, so a broken bundle changes nothing' -Skip:(-not $CheckDefaults) {
+        $drift = @($script:Mine | Where-Object { $script:En.ContainsKey($_.Key) -and $script:En[$_.Key] -cne $_.Default } |
+                   ForEach-Object { "$($_.Key) ($($_.Where))" })
+        $drift | Should -BeNullOrEmpty -Because "default and en.json disagree: $($drift -join ', ')"
+    }
+
+    It 'no key under its prefix is orphaned' -Skip:(-not $CheckOrphans) {
+        $read    = @($script:Calls.Key | Sort-Object -Unique)
+        $orphans = @($script:En.Keys | Where-Object { $_ -like "$Prefix*" -and $read -notcontains $_ } | Sort-Object)
+        $orphans | Should -BeNullOrEmpty -Because "translated and never displayed: $($orphans -join ', ')"
+    }
+
+    It 'no console string bypasses the bundle' {
+        $unrouted = @($script:Parsed | ForEach-Object { Find-UnroutedText -Parsed $_ })
+        if ($unrouted.Count -gt 0) {
+            Write-Host '  Console text not routed through the bundle:'
+            $unrouted | ForEach-Object { Write-Host "    $_" }
+        }
+        $unrouted.Count | Should -Be 0
+    }
+
+    It 'the French under its prefix carries its accents' -Skip:(-not $CheckOrphans) {
+        # The keys shipped in v0.6.0 were French with every accent stripped:
+        # "Instantane enregistre", "Protocole enregistre avec succes". That
+        # passes parity and still reads as broken. These are common words in
+        # this vocabulary that are only ever correct with an accent.
+        $stripped = '(?i)\b(instantanes?|enregistree?s?|terminee?s?|executee?s?|executez|execution|etapes?|succes|systeme|cles?|references?|prete?|recue?|demarree?|supprimee?s?|apres|echec|generee?|detectee?s?|integrite|securite|verifiez|verification|parametres?|regles?|ameliorations?|regressions?|categories?)\b'
+        $bad = @($script:Fr.Keys | Where-Object { $_ -like "$Prefix*" -and $script:Fr[$_] -match $stripped } |
+                 ForEach-Object { "$_ = $($script:Fr[$_])" })
+        $bad | Should -BeNullOrEmpty -Because "accent stripped: $($bad -join '; ')"
+    }
+}

@@ -395,16 +395,39 @@
     "registering": "Registering fieldops:// protocol...",
     "registered": "Protocol registered successfully",
     "unregistering": "Unregistering fieldops:// protocol...",
-    "unregistered": "Protocol unregistered",
+    "unregistered": "Protocol unregistered from {key}",
     "handlerTitle": "PROTOCOL HANDLER",
-    "received": "Received URL: {url}",
-    "launching": "Launching: {path}",
-    "launched": "Process started successfully",
     "setupComplete": "SETUP COMPLETE",
     "setupSteps": "Next steps:",
-    "step1": "Open the Dashboard: .\\Invoke-Dashboard.ps1 -OpenDashboard",
-    "step2": "Click any command button — the browser will ask permission",
-    "step3": "The script runs in a new PowerShell window."
+    "step1": "Open the Dashboard: {cmd}",
+    "step2": "Click any command button -- the browser will ask permission",
+    "step3": "The script runs in a new PowerShell window.",
+    "usbRoot": "USB Root",
+    "scriptsDir": "Scripts Dir",
+    "handler": "Handler",
+    "errNotAdmin": "This script must run as Administrator.",
+    "runAsAdminHint": "Right-click PowerShell and choose \"Run as Administrator\".",
+    "notRegistered": "Protocol was not registered.",
+    "errUnregister": "Failed to unregister: {error}",
+    "errHandlerMissing": "Handler script not found: {path}",
+    "handlerHint": "Make sure Invoke-FieldOpsHandler.ps1 is in the same folder as this script.",
+    "commandLine": "Command line: {cmd}",
+    "testIt": "Test it:",
+    "step2b": "the first time. Check \"Always allow\" for seamless clicks.",
+    "toRemove": "To remove:",
+    "errRegister": "Registration failed: {error}",
+    "avHint": "You may need to disable antivirus temporarily if registry writes are blocked.",
+    "pressAnyKey": "Press any key to close...",
+    "scriptLabel": "Script",
+    "folderLabel": "Folder",
+    "argsLabel": "Args",
+    "openingWindow": "Opening in new PowerShell window...",
+    "validVerbs": "Valid verbs:",
+    "verbRun": "launch a script from {dir}",
+    "verbDoc": "open a doc from {dir}",
+    "verbOpen": "open a file/folder under USB root",
+    "verbPlaybook": "run a playbook from {dir}",
+    "opFailed": "Operation failed. See log for details:"
   },
   "reportTypes": {
     "health": "Health",
@@ -518,7 +541,9 @@
       "title": "QUIT FIELDOPS PRO"
     },
     "tools": {
-      "unavailable": "Portable Tools Menu is unavailable -- FieldOps-Tools.ps1 was not loaded."
+      "unavailable": "Portable Tools Menu is unavailable -- FieldOps-Tools.ps1 was not loaded.",
+      "loadFailed": "FieldOps-Tools.ps1 failed to load: {error}",
+      "notFound": "FieldOps-Tools.ps1 not found at: {path}"
     },
     "common": {
       "anykey": "Press any key to return..."
@@ -541,7 +566,8 @@
       "openerr": "Could not open file",
       "folderr": "Could not open folder",
       "opened": "Opened",
-      "choice": "Choice"
+      "choice": "Choice",
+      "more": "... and {count} more"
     }
   },
   "autofixplan": {
