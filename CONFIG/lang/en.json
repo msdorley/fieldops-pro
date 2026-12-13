@@ -2397,6 +2397,7 @@
         "thHash": "SHA-256 fingerprint",
         "ageDays": "{days} d",
         "staleNote": "A gap of more than 30 days is flagged in red: the configuration may have changed since the collection. Re-run the probe concerned before concluding.",
+        "missingSources": "Not collected for this machine: {engines}. The rules that rely on them are not verified by this report; nothing was taken from another machine's logs. Run the missing probe on this machine, then rebuild the report.",
         "verdictTitle": "Findings fingerprint",
         "verdictBody": "SHA-256 of the canonical list of verdicts — rule identifier, status, finding class, severity, source — sorted by rule number. It depends on neither the report's language nor its layout: two reports of the same machine in the same state carry the same fingerprint, in French as in English. A single changed verdict transforms it entirely. The pattern alongside is its visual rendering, comparable at a glance.",
         "documentTitle": "Document fingerprint",

@@ -28,6 +28,13 @@
       - Top-findings selection prefers concrete numeric problems.
 
 .PARAMETER LogsDir         Directory with engine JSON. Default <ProjectRoot>\LOGS
+.PARAMETER ComputerName    Machine whose logs are read. Default: this machine.
+                          A stick's LOGS\ holds every machine it visited; only
+                          files named <Engine>_<ComputerName>_<timestamp>.json
+                          whose Hostname agrees are used, and on this machine
+                          PCHealth must also carry this machine's serial. An
+                          engine with no such file is reported as missing,
+                          never filled in from another machine.
 .PARAMETER OutputFile      report-data.json path. Default <ProjectRoot>\REPORTS\report-data.json
 .PARAMETER Technician      Technician name. Default from CONFIG\technician.json then env.
 .PARAMETER CustomerContact Recipient name. Empty by default: the tool does not
@@ -45,6 +52,7 @@
 [CmdletBinding()]
 param(
     [string]$LogsDir,
+    [string]$ComputerName = '',
     [string]$OutputFile,
     [string]$Technician,
     [string]$CustomerContact = '',
@@ -143,11 +151,51 @@ function Get-CheckValue {
     return (Get-DictValue $c 'Detail' '')
 }
 
+# v0.9.1 : un stick garde les journaux de tous les postes visites. Prendre le
+# plus recent par sonde, quel que soit le poste, melangeait deux machines dans
+# un meme rapport. Seuls comptent les fichiers de -ComputerName (nom de
+# fichier ET champ Hostname) ; PCHealth doit en plus porter le numero de serie
+# de ce poste quand on le connait (deux postes peuvent porter le meme nom).
+function Get-LiveSerial {
+    if (-not $script:IsLocalMachine) { return '' }
+    try {
+        $sn = "$((Get-CimInstance -ClassName Win32_BIOS -ErrorAction Stop).SerialNumber)".Trim()
+        if ($sn -match 'To Be Filled|System Serial|Default|None') { return '' }
+        return $sn
+    } catch { return '' }
+}
+
 function Get-LatestEngineJson {
     param([string]$Prefix)
-    $files = Get-ChildItem -Path $LogsDir -Filter "${Prefix}_*.json" -ErrorAction SilentlyContinue
-    if (-not $files -or @($files).Count -eq 0) { return $null }
-    return (@($files) | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
+    $sel = [PSCustomObject]@{ Path = $null; Foreign = 0; SerialMismatch = 0 }
+    $files = @(Get-ChildItem -Path $LogsDir -Filter "${Prefix}_*.json" -ErrorAction SilentlyContinue |
+               Sort-Object LastWriteTime -Descending)
+    $rx = '^' + [regex]::Escape($Prefix) + '_' + [regex]::Escape($ComputerName) + '_\d{8}_\d{6}\.json$'
+    foreach ($f in $files) {
+        if ($f.Name -notmatch $rx) { $sel.Foreign++; continue }
+        $j = $null
+        try { $j = Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
+        $h = "$(Get-DictValue $j 'Hostname' '')"
+        if ($h -and ($h -ine $ComputerName)) { $sel.Foreign++; continue }
+        if ($Prefix -eq 'PCHealth' -and $script:LiveSerial) {
+            $sid = Find-Check -EngineData $j -Category 'Identity' -CheckLike 'System Identified'
+            if ($sid -and ("$(Get-CheckValue $sid)" -match '\|\s*SN:\s*(.+)$') -and ($matches[1].Trim() -ine $script:LiveSerial)) {
+                $sel.SerialMismatch++; continue
+            }
+        }
+        $sel.Path = $f.FullName
+        break
+    }
+    return $sel
+}
+
+function Write-SourceLine {
+    param([string]$Label, $Sel)
+    if ($Sel.Path) { Write-OK ("{0}: {1}" -f $Label, (Split-Path $Sel.Path -Leaf)); return }
+    $why = "no log from $ComputerName"
+    if ($Sel.Foreign -gt 0)        { $why += "; $($Sel.Foreign) from other machines ignored" }
+    if ($Sel.SerialMismatch -gt 0) { $why += "; $($Sel.SerialMismatch) with the same name but another serial ignored" }
+    Write-Warn ("{0}: MISSING ({1}). The rules that rely on it are not verified; run it on this machine first." -f $Label, $why)
 }
 
 function Import-EngineJson {
@@ -606,14 +654,25 @@ Write-Step "LOGS dir   : $LogsDir"
 Write-Step "Output file: $OutputFile"
 Write-Host ''
 
-$ssPath = Get-LatestEngineJson -Prefix 'SecurityScan'
-$pcPath = Get-LatestEngineJson -Prefix 'PCHealth'
-$nrPath = Get-LatestEngineJson -Prefix 'NetRepair'
-$cdPaths = @(Get-ChildItem -Path $LogsDir -Filter 'ComplianceDiff_*.json' -ErrorAction SilentlyContinue)
+$script:IsLocalMachine = (-not $ComputerName) -or ($ComputerName -ieq $env:COMPUTERNAME) -or ($ComputerName -ieq [Environment]::MachineName)
+if (-not $ComputerName) { $ComputerName = $env:COMPUTERNAME }
+if (-not $ComputerName) { $ComputerName = [Environment]::MachineName }
+$script:LiveSerial = Get-LiveSerial
+Write-Step "Machine    : $ComputerName"
 
-if ($ssPath) { Write-OK "SecurityScan: $(Split-Path $ssPath -Leaf)" } else { Write-Warn 'SecurityScan: no JSON found' }
-if ($pcPath) { Write-OK "PCHealth    : $(Split-Path $pcPath -Leaf)" } else { Write-Warn 'PCHealth    : no JSON found' }
-if ($nrPath) { Write-OK "NetRepair   : $(Split-Path $nrPath -Leaf)" } else { Write-Warn 'NetRepair   : no JSON found' }
+$ssSel = Get-LatestEngineJson -Prefix 'SecurityScan'
+$pcSel = Get-LatestEngineJson -Prefix 'PCHealth'
+$nrSel = Get-LatestEngineJson -Prefix 'NetRepair'
+$ssPath = $ssSel.Path; $pcPath = $pcSel.Path; $nrPath = $nrSel.Path
+$cdPaths = @(Get-ChildItem -Path $LogsDir -Filter "ComplianceDiff_${ComputerName}_*.json" -ErrorAction SilentlyContinue)
+
+Write-SourceLine 'SecurityScan' $ssSel
+Write-SourceLine 'PCHealth    ' $pcSel
+Write-SourceLine 'NetRepair   ' $nrSel
+$missingSources = @()
+if (-not $ssPath) { $missingSources += 'SecurityScan' }
+if (-not $pcPath) { $missingSources += 'PCHealth' }
+if (-not $nrPath) { $missingSources += 'NetRepair' }
 Write-OK "ComplianceDiff snapshots: $($cdPaths.Count)"
 Write-Host ''
 
@@ -622,7 +681,7 @@ $pch = Import-EngineJson -Path $pcPath
 $net = Import-EngineJson -Path $nrPath
 
 # --- Machine identification ---
-$hostname      = $env:COMPUTERNAME
+$hostname      = $ComputerName
 $machineMake   = 'Non determine'
 $machineSerial = 'Non determine'
 $machineOs     = 'Windows'
@@ -1014,7 +1073,7 @@ $reportData = [PSCustomObject]@{
     Report = [PSCustomObject]@{
         Id=$reportId; GeneratedAt=$now.ToString('o'); GeneratedAtHuman=$reportDateHuman
         Technician=$Technician; CustomerContact=$CustomerContact
-        Sources=$sourceList; VerdictDigest=$verdictDigest
+        Sources=$sourceList; MissingSources=@($missingSources); VerdictDigest=$verdictDigest
         Client=$ClientOrganisation; Classification=$Classification
     }
     Machine = [PSCustomObject]@{

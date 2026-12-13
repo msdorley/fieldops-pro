@@ -2397,6 +2397,7 @@
         "thHash": "Empreinte SHA-256",
         "ageDays": "{days} j",
         "staleNote": "Un écart supérieur à 30 jours est signalé en rouge : la configuration a pu changer depuis le relevé. Relancer la sonde concernée avant de conclure.",
+        "missingSources": "Non collecté pour ce poste : {engines}. Les règles qui en dépendent ne sont pas vérifiées par ce rapport ; rien n'a été repris des journaux d'un autre poste. Lancer la sonde manquante sur ce poste, puis régénérer le rapport.",
         "verdictTitle": "Empreinte des constats",
         "verdictBody": "SHA-256 de la liste canonique des verdicts — identifiant de règle, état, classe de constat, sévérité, source — triée par numéro de règle. Elle ne dépend ni de la langue du rapport ni de sa mise en page : deux rapports du même poste dans le même état portent la même empreinte, en français comme en anglais. Un seul verdict qui change la transforme entièrement. Le motif ci-contre en est le rendu visuel, comparable d'un coup d'œil.",
         "documentTitle": "Empreinte du document",

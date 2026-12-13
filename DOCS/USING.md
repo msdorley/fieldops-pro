@@ -135,6 +135,14 @@ Each writes an HTML report to `REPORTS\` and a JSON sidecar to `LOGS\`. **The
 JSON is what the compliance engine consumes**, which is why running the
 diagnostics before the compliance report produces a more complete result.
 
+The compliance report uses only the sidecars of the machine it is built on
+(file name and `Hostname` must match, and on that machine the PC Health serial
+must match too). A stick that has visited ten machines therefore never mixes
+them. A probe that has not run on this machine is shown as **MISSING** on the
+console and named in the report's provenance section; its rules are not
+verified. To build the report for another machine from a collected `LOGS\`
+folder, pass `-ComputerName <name>` to `Build-ANSSIData.ps1`.
+
 ---
 
 ## Deployment tools

@@ -1017,7 +1017,7 @@ function Get-FrameworkBlocks {
 # taire serait une faute : la fraicheur de chaque source est imprimee, et
 # l'ecart en jours avec l'emission avec elle.
 function Get-ProvenanceBlocks {
-    param($Sources, [string]$VerdictDigest, [string]$Language)
+    param($Sources, [string]$VerdictDigest, [string]$Language, $Missing = @())
     $b = @()
     $b += New-IntroBlock -Eyebrow (TX 'rh.provenance') -Title (TX 'provenance.title') -Lead (TX 'provenance.lead')
 
@@ -1042,6 +1042,14 @@ function Get-ProvenanceBlocks {
             $b += New-Block -Html $row -HeightMm 12.0 -Wrap 'prov'
         }
         $b += New-Block -Html ('<p class="sm" style="margin-top:var(--u2)">' + (ConvertTo-HtmlSafe (TX 'provenance.staleNote')) + '</p>') -HeightMm 10.0
+    }
+
+    # v0.9.1 : une sonde absente pour CE poste est dite, pas comblee.
+    $miss = @($Missing | Where-Object { $_ })
+    if ($miss.Count -gt 0) {
+        $mt = TX 'provenance.missingSources' @{ engines = ($miss -join ', ') }
+        $b += New-Block -Html ('<p class="sm" style="margin-top:var(--u2);color:var(--seal)"><b>' + (ConvertTo-HtmlSafe $mt) + '</b></p>') `
+                        -HeightMm (6.0 + (Get-TextMm -Text $mt -Pt 9.2 -Lh 1.5 -Cpl 86))
     }
 
     # Empreinte des constats : independante de la langue et de la mise en page.
@@ -1666,6 +1674,8 @@ $script:WrapClose['toc'] = '</div>'
 # --- Provenance et empreinte des constats ---------------------------------
 $sources = @()
 if (@($data.Report.PSObject.Properties.Name) -contains 'Sources') { $sources = @($data.Report.Sources) }
+$missingSources = @()
+if (@($data.Report.PSObject.Properties.Name) -contains 'MissingSources') { $missingSources = @($data.Report.MissingSources) }
 $verdictDigest = ''
 if (@($data.Report.PSObject.Properties.Name) -contains 'VerdictDigest') { $verdictDigest = "$($data.Report.VerdictDigest)" }
 if (-not $verdictDigest) {
@@ -1703,7 +1713,7 @@ foreach ($f in $ranked) { $findBlocks += New-FindingBlock -F $f -Index $i -Langu
 
 $modBlocks  = Get-ModuleBlocks     -Items $allItems -Language $Language
 $oosBlocks  = Get-OutOfScopeBlocks -ModuleDetails $data.ModuleDetails -HpCount ([int]$data.Summary.CountHP) -Language $Language
-$provBlocks = Get-ProvenanceBlocks -Sources $sources -VerdictDigest $verdictDigest -Language $Language
+$provBlocks = Get-ProvenanceBlocks -Sources $sources -VerdictDigest $verdictDigest -Language $Language -Missing $missingSources
 
 # NIS2 / ISO 27001 : omis, et dit, si la table ne se lit pas. Le rapport ANSSI
 # ne doit jamais tomber parce qu'une section additionnelle est cassee.
