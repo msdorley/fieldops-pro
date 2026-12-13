@@ -33,7 +33,10 @@ BeforeAll {
     function Invoke-Build {
         param([string]$Logs, [string]$Computer)
         $out = Join-Path $Logs ('..\out-' + [guid]::NewGuid().ToString('N').Substring(0, 6) + '\report-data.json')
-        $con = & $script:Build -LogsDir $Logs -ComputerName $Computer -OutputFile $out -Technician 'Test' *>&1 | Out-String
+        # Out of process: the collector initialises the shared locale module,
+        # and running it here would leave that state behind for later tests.
+        $con = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script:Build `
+            -LogsDir $Logs -ComputerName $Computer -OutputFile $out -Technician 'Test' 2>&1 | Out-String
         $data = Get-Content -LiteralPath $out -Raw -Encoding UTF8 | ConvertFrom-Json
         return [PSCustomObject]@{ Console = $con; Data = $data; Path = $out }
     }
