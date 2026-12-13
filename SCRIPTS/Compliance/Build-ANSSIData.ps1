@@ -37,6 +37,9 @@
                           never filled in from another machine.
 .PARAMETER OutputFile      report-data.json path. Default <ProjectRoot>\REPORTS\report-data.json
 .PARAMETER Technician      Technician name. Default from CONFIG\technician.json then env.
+.PARAMETER FleetStore      Fleet scan history store (8.2a). Default: a Fleet
+                          folder next to OutputFile, so REPORTS\Fleet.
+.PARAMETER NoFleetArchive  Do not file this scan into the fleet store.
 .PARAMETER CustomerContact Recipient name. Empty by default: the tool does not
                           know it, and a placeholder written into a value is
                           printed and signed as though it were data.
@@ -61,7 +64,12 @@ param(
     [string]$ClientOrganisation = '',
     # Marquage de diffusion. Vide = celui du bundle. Un rapport qui enumere les
     # faiblesses d'un poste nomme doit dire qui peut le lire.
-    [string]$Classification = ''
+    [string]$Classification = '',
+    # Phase 8.2a: every scan is also filed into the fleet history store, so
+    # the fleet drift dashboard has something to compare. The store sits
+    # next to the report data unless told otherwise.
+    [string]$FleetStore = '',
+    [switch]$NoFleetArchive
 )
 
 Set-StrictMode -Version 1.0
@@ -1089,6 +1097,22 @@ $reportData = [PSCustomObject]@{
 $reportData | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $OutputFile -Encoding UTF8 -Force
 Write-Host ''
 Write-OK "Report data written: $OutputFile"
+
+# --- Fleet history (8.2a) ---
+# report-data.json is overwritten on the next run; the store keeps a copy of
+# every scan. Filing is best effort: the scan above is the deliverable, and a
+# full or read-only stick must not take it down.
+if (-not $NoFleetArchive) {
+    try {
+        if (-not $FleetStore) { $FleetStore = Join-Path (Split-Path $OutputFile -Parent) 'Fleet' }
+        $storeModule = Join-Path (Split-Path $ScriptRoot -Parent) 'Fleet\FieldOps-FleetStore.psm1'
+        Import-Module $storeModule -Force -DisableNameChecking -ErrorAction Stop
+        $filed = Add-FleetScan -Root $FleetStore -Path $OutputFile
+        Write-OK "Fleet history: scan filed for machine $($filed.MachineId.Substring(0, 12)) in $FleetStore"
+    } catch {
+        Write-Warn "Fleet history: scan not filed ($($_.Exception.Message))"
+    }
+}
 Write-Host "  Machine : $machineMake / $machineOs / $machineDir" -ForegroundColor DarkGray
 Write-Host ''
 Write-Host "  Next: .\SCRIPTS\Compliance\Invoke-ANSSIDiagnostic-POC.ps1 -DataFile `"$OutputFile`"" -ForegroundColor DarkGray
