@@ -475,6 +475,7 @@ function Draw-Menu {
     MenuRowWide '9' Yellow   (L 'launcher.menu.compliance' 'Compliance Snapshot & Diff (16 categories, MITRE ATT&CK mappings, GZip)')
     MenuRowWide 'D' Yellow   (L 'launcher.menu.dashboard'  'Build HTML Dashboard (single-file report from latest snapshots)')
     MenuRowWide 'F' Yellow   (L 'launcher.menu.fleet'      'Fleet Report (multi-host rollup of last 90 days)')
+    MenuRowWide 'R' Yellow   (L 'launcher.menu.fleetdrift' 'Fleet Drift Dashboard (machines and frameworks over time)')
     MenuRowWide 'P' Yellow   (L 'launcher.menu.playbook'   'Run Playbook (hardware-audit, security-hardening, etc.)')
     MenuRowWide 'A' Yellow   (L 'launcher.menu.autofix'    'AutoFix (guided remediation)')
     MenuRowWide 'N' Magenta  (L 'launcher.menu.autofixplan' 'AutoFix Plan-Before-Execute (AI risk analysis per fix, full audit trail)')
@@ -800,6 +801,7 @@ while ($true) {
         '9' { Invoke-FieldScript 'Core\Invoke-ComplianceDiff.ps1'       (L 'launcher.menu.compliance' 'Compliance Snapshot & Diff (16 categories, MITRE ATT&CK mappings, GZip)') }
         'D' { Invoke-FieldScript 'Core\Invoke-Dashboard.ps1'            (L 'launcher.menu.dashboard'  'Build HTML Dashboard (single-file report from latest snapshots)') @{ OpenDashboard = $true } }
         'F' { Invoke-FieldScript 'Core\Invoke-FleetReport.ps1'          (L 'launcher.menu.fleet'      'Fleet Report (multi-host rollup of last 90 days)') }
+        'R' { Invoke-FieldScript 'Fleet\Invoke-FleetDrift.ps1'          (L 'launcher.menu.fleetdrift' 'Fleet Drift Dashboard (machines and frameworks over time)') @{ OpenReport = $true } }
         'P' { Invoke-FieldScript 'Core\Invoke-Playbook.ps1'             (L 'launcher.menu.playbook'   'Run Playbook (hardware-audit, security-hardening, etc.)') }
         'A' { Invoke-FieldScript 'Core\Invoke-AutoFix.ps1'              (L 'launcher.menu.autofix'    'AutoFix (guided remediation)') }
         'N' { Invoke-FieldScript 'Core\Invoke-AutoFixPlan.ps1'          (L 'launcher.menu.autofixplan' 'AutoFix Plan-Before-Execute (AI risk analysis per fix, full audit trail)') }

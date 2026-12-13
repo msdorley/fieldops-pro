@@ -30,6 +30,8 @@
       7.2f  Invoke-Dashboard.ps1                          dashboard.*
       7.2f  Invoke-AutoFixPlan.ps1                        autofixplan.*
       7.2f  Test-Installation.ps1                         testInstall.*
+      8.2b  Invoke-FleetDrift.ps1 and
+            FieldOps-FleetDashboard.psm1 (the page)       fleetDrift.*
 
     The dashboard reads the bundle through its own T helper; the table names
     the lookup per tool. Test-Installation routes its banner and verdict only:
@@ -127,6 +129,10 @@ BeforeDiscovery {
            CheckDefaults = $true; CheckOrphans = $true; MinCalls = 30 }
         @{ Name = 'installation self-test'; Prefix = 'testInstall.'; Scripts = @('SCRIPTS\Core\Test-Installation.ps1');
            CheckDefaults = $true; CheckOrphans = $true; MinCalls = 8 }
+        # 8.2b: the dashboard page is written by the module, through the same L.
+        @{ Name = 'fleet drift'; Prefix = 'fleetDrift.';
+           Scripts = @('SCRIPTS\Fleet\Invoke-FleetDrift.ps1', 'SCRIPTS\Fleet\FieldOps-FleetDashboard.psm1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 80 }
         # The launcher's [T] menu, dot-sourced into the launcher: its lookup is TL
         # so that it does not replace the launcher's own L. hdr prints titles.
         @{ Name = 'portable tools menu'; Prefix = 'portableTools.'; Scripts = @('SCRIPTS\Core\FieldOps-Tools.ps1');

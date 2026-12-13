@@ -1443,7 +1443,8 @@
       "logsuffix": "fichiers de log sur USB",
       "quit": "Quitter / Redémarrer / Arrêter",
       "invalid": "Option invalide.",
-      "autofixplan": "AutoFix avec Plan (analyse IA par correction, journal complet)"
+      "autofixplan": "AutoFix avec Plan (analyse IA par correction, journal complet)",
+      "fleetdrift": "Tableau de bord de dérive du parc (machines et référentiels dans le temps)"
     },
     "prompt": {
       "option": "Choisissez une option"
@@ -2840,5 +2841,121 @@
         "A8_34": "Protection des systèmes pendant les tests d'audit"
       }
     }
+  },
+  "fleetDrift": {
+    "banner": "FIELDOPS PRO -- TABLEAU DE BORD DE DÉRIVE DU PARC",
+    "html": {
+      "anonymized": "Export anonymisé : les machines sont nommées Machine-A, Machine-B, et ainsi de suite.",
+      "cell": {
+        "blind": "Non observable",
+        "defect": "Défaut constaté",
+        "gap": "Évaluation incomplète",
+        "hp": "Hors périmètre",
+        "none": "Pas de donnée",
+        "ok": "Vérifié",
+        "partial": "Partiel"
+      },
+      "changes": "{new} nouveau(x), {regressed} aggravé(s), {resolved} résolu(s), {improved} amélioré(s)",
+      "chart": {
+        "barTitle": "Machines par état",
+        "heatCapped": "Les {shown} premières machines sur {total} sont affichées ; la liste complète figure dans fleet-drift.json.",
+        "heatEmpty": "Chaque mesure évaluée est vérifiée sur chaque machine du périmètre",
+        "heatTitle": "Dernier état de chaque mesure ANSSI sur chaque machine",
+        "lineTitle": "Posture du parc dans le temps, par référentiel",
+        "noData": "Aucun relevé sur cette période",
+        "noMachines": "Aucune machine dans le parc pour l'instant",
+        "pointTip": "{framework} : {score} le {date}, {machines} machine(s)"
+      },
+      "col": {
+        "bettered": "Mieux",
+        "changes": "Évolutions ANSSI",
+        "item": "Élément",
+        "lastScan": "Dernier relevé",
+        "machine": "Machine",
+        "machines": "Machines",
+        "new": "Nouveaux constats",
+        "regressed": "Aggravés",
+        "scans": "Relevés sur la période",
+        "state": "État",
+        "title": "Intitulé"
+      },
+      "footer": "FieldOps Pro {version} - tableau de bord de dérive du parc",
+      "fw": {
+        "anssi": "Hygiène ANSSI",
+        "iso27001": "ISO/IEC 27001 annexe A",
+        "nis2": "NIS2 art. 21"
+      },
+      "h": {
+        "aiSummary": "Synthèse rédigée",
+        "heatmap": "Les mesures ANSSI sur l'ensemble du parc",
+        "machines": "Machines",
+        "method": "Comment lire cette page",
+        "posture": "Posture dans le temps",
+        "states": "Machines par état",
+        "summary": "Synthèse",
+        "worsened": "Ce qui s'est dégradé, et sur combien de machines"
+      },
+      "kpi": {
+        "inScope": "dans le périmètre (actives)",
+        "machines": "machines dans l'historique",
+        "regressing": "en régression",
+        "silent": "silencieuses"
+      },
+      "level": {
+        "actionRequired": "Action requise",
+        "advisory": "À surveiller",
+        "critical": "Critique",
+        "informational": "Pour information"
+      },
+      "method": {
+        "baseline": "La dérive compare le dernier relevé de chaque machine à son dernier relevé avant la période, ou à défaut à son premier relevé dans la période.",
+        "disclaimer": "Cette page montre la posture technique observée sur chaque poste. Elle ne constitue pas une attestation de conformité à NIS2 ou à l'ISO/IEC 27001, qui couvrent aussi l'organisation, les processus et des preuves qu'un poste de travail ne montre pas.",
+        "scores": "Score ANSSI : part des mesures observables trouvées vérifiées. Scores NIS2 et ISO : part des contrôles observables sans anomalie, au travers de la correspondance FieldOps Pro. Les mesures non observables et hors périmètre sont exclues de tous les scores.",
+        "states": "En régression : au moins un constat nouveau ou aggravé, même si d'autres se sont améliorés. Silencieuse : aucun relevé depuis {days} jours. Les machines en pause ou retirées sont listées mais n'entrent dans aucun score ni décompte."
+      },
+      "none": "-",
+      "note": {
+        "posture": "Chaque point est le score moyen des machines du périmètre, chacune prise à son dernier relevé à cette date. Une machine silencieuse depuis plus longtemps que le seuil de silence à cette date est exclue."
+      },
+      "nothingWorsened": "Rien ne s'est dégradé sur cette période.",
+      "pct": "{n} %",
+      "points": "{n} pts",
+      "state": {
+        "baseline": "Premier relevé seul",
+        "decommissioned": "Retirée",
+        "improving": "En amélioration",
+        "paused": "En pause",
+        "regressing": "En régression",
+        "silent": "Silencieuse",
+        "stable": "Stable"
+      },
+      "summary": {
+        "empty": "L'historique du parc est vide. Lancez un diagnostic ANSSI sur chaque machine, ou importez des fichiers report-data.json, puis générez à nouveau ce tableau de bord.",
+        "fleet": "{inScope} machine(s) sur {machines} dans le périmètre sur cette période : {regressing} en régression, {improving} en amélioration, {stable} stable(s), {baseline} avec un premier relevé seulement et {silent} silencieuse(s).",
+        "noWorse": "Aucune mesure ne s'est dégradée sur aucune machine du périmètre sur cette période.",
+        "posture": "{framework} : {start} en début de période, {end} en fin de période ({delta}).",
+        "silent": "{silent} machine(s) sans relevé depuis {days} jours ; leur posture n'est pas connue.",
+        "top": "La mesure dégradée sur le plus de machines est {item} ({title}) : {count} machine(s)."
+      },
+      "title": "Tableau de bord de dérive du parc",
+      "window": "Période : du {start} au {end} ({days} jours), générée le {generated}"
+    },
+    "import": {
+      "done": "Import : {added} nouveau(x) relevé(s), {known} déjà classé(s), {skipped} fichier(s) ignoré(s) (pas des données de rapport).",
+      "notFound": "Introuvable : {path}"
+    },
+    "loaded": "Machines      : {machines} ({scans} relevé(s) en historique)",
+    "mapWarning": "La table d'anonymisation est dans {path}. Elle nomme chaque machine : ne l'envoyez pas avec le tableau de bord.",
+    "posture": "Posture {framework} : {end} ({delta} pts sur la période)",
+    "scanUnreadable": "Relevé illisible, écarté : {path}",
+    "states": "États         : {regressing} en régression, {improving} en amélioration, {stable} stable(s), {baseline} premier relevé seul, {silent} silencieuse(s)",
+    "status": {
+      "failed": "Statut inchangé : {error}",
+      "needMachine": "-SetStatus nécessite -Machine (nom d'hôte ou identifiant).",
+      "set": "{hostname} est désormais {status}."
+    },
+    "store": "Historique    : {path}",
+    "window": "Période       : du {start} au {end}",
+    "written": "Tableau de bord écrit : {path}"
   }
 }
