@@ -2938,7 +2938,13 @@
         "top": "The measure that worsened on the most machines is {item} ({title}): {count} machine(s)."
       },
       "title": "Fleet drift dashboard",
-      "window": "Window: {start} to {end} ({days} days), generated {generated}"
+      "window": "Window: {start} to {end} ({days} days), generated {generated}",
+      "ai": {
+        "edited": "Edited by the operator from the AI text; the original is kept in ai-summary-original.txt.",
+        "note": "Written by {model} from the aggregate figures on this page; no machine name or id was sent. Cost {cost} USD.",
+        "operator": "Written by the operator.",
+        "unavailable": "Narrative summary unavailable: {reason}."
+      }
     },
     "import": {
       "done": "Import: {added} new scan(s), {known} already filed, {skipped} file(s) skipped (not report data).",
@@ -2956,6 +2962,16 @@
     },
     "store": "Fleet history : {path}",
     "window": "Window        : {start} to {end}",
-    "written": "Dashboard written: {path}"
+    "written": "Dashboard written: {path}",
+    "summaryFile": {
+      "missing": "Summary file not found, not used: {path}"
+    },
+    "narration": {
+      "failed": "Narrative summary not written: {reason}. The dashboard is complete without it.",
+      "done": "Narrative summary written ({cost} USD).",
+      "asking": "Narrative summary: asking the AI client (ceiling {ceiling} USD)...",
+      "skipped": "Narrative summary skipped: no scans in this window (no cost).",
+      "blocked": "Narrative summary blocked by the privacy check: a machine identifier would have been sent. Nothing was sent."
+    }
   }
 }

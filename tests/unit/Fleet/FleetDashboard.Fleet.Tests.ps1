@@ -246,6 +246,18 @@ Describe 'Invoke-FleetDrift end to end (6.3-SC-1)' -Tag 'Slow' {
         (Get-Content -LiteralPath (Join-Path $anonOut 'fleet-drift.json') -Raw) | Should -Not -Match 'DEMO-'
     }
 
+    It 'an operator summary is shown on the page and kept (6.3-R9)' {
+        $txt = Join-Path $script:Work 'summary.txt'
+        [System.IO.File]::WriteAllText($txt, 'Operator wrote this summary for the board.')
+        $o = Join-Path $script:Work 'withsummary'
+        $r = & $script:Tool -Store $script:Store -AsOf ([datetime]'2026-07-20') -OutputDir $o -SummaryFile $txt -Language en -PassThru 6>$null
+        (Get-Content -LiteralPath (Join-Path $o 'fleet-drift.html') -Raw) | Should -Match 'Operator wrote this summary for the board\.'
+        Test-Path -LiteralPath (Join-Path $o 'ai-summary-final.txt') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $o 'ai-summary-original.txt') | Should -BeFalse
+        $r.Model.narration.operatorText | Should -BeTrue
+        $r.Model.narration.requested | Should -BeFalse
+    }
+
     It 'a decommissioned machine leaves the scores and keeps its row' {
         & $script:Tool -Store $script:Store -Machine 'DEMO-REGRESSED-003' -SetStatus decommissioned 6>$null | Out-Null
         $r = & $script:Tool -Store $script:Store -AsOf ([datetime]'2026-07-20') -OutputDir (Join-Path $script:Work 'after') -Language en -PassThru 6>$null

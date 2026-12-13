@@ -45,6 +45,16 @@ them across machines and over time.
   Machine-B, ... and leaves every hostname and machine id out of the HTML and
   the JSON. The mapping is written apart, to `anonymization-map.json`, with a
   warning not to send it.
+- **Narrative summary, opt-in (8.2c).** `-Narrate` asks the Narration tier of
+  the AI client for a 200-400 word stakeholder summary, under a per-dashboard
+  ceiling (`-AIBudgetUSD`, default 1.00), audited like every other call. Only
+  aggregate figures are sent; `Assert-NoMachineIdentifiersInInput` refuses a
+  prompt carrying any fleet hostname, serial or id, an IP or e-mail address,
+  or a serial-like token, and a refused prompt is never sent.
+  `-SummaryFile` shows the operator's edited text; the model's original is
+  kept beside it. Without a key or network the dashboard is written anyway.
+  New audit `Audit-NoMachineIdentifiersInAIPrompts` (20-machine fleet with
+  awkward names). Guide: `DOCS/FLEET-DRIFT.md`.
 - **Demo fleet history (8.2a).** `TOOLS/New-DemoFleet.ps1 -History N` scans each
   synthetic machine N times, 14 days apart, and plays out a drift story per
   profile: stable, improving, regressing, silent, mixed, hardening.

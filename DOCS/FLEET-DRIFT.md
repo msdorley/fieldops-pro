@@ -1,0 +1,173 @@
+# Fleet drift dashboard
+
+FieldOps Pro - Phase 8.2 (from design 6.3)
+
+A single ANSSI report describes one machine on one day. The fleet drift
+dashboard puts every machine a stick has visited side by side and over time,
+and shows what is getting worse, where, and on how many machines. It reads the
+same 42 ANSSI findings, along with their NIS2 and ISO/IEC 27001 reading (see
+[MULTI-FRAMEWORK.md](MULTI-FRAMEWORK.md)).
+
+---
+
+## How the history builds itself
+
+Every run of `Build-ANSSIData.ps1` writes `REPORTS\report-data.json` as it
+always has, and also files a copy in the fleet history:
+
+```
+REPORTS\Fleet\
+  fleet-manifest.json      one entry per machine: status, first and last scan
+  fleet-secret.json        the fleet salt -- keep it with the folder
+  machines\<id>\scans\<UTC time>.json
+  dashboards\<UTC time>\   each dashboard you build
+```
+
+- A machine's id is a salted SHA-256 of its hostname and serial number. The
+  same machine always gets the same id in this store, and an unrelated id in
+  any other store.
+- A stored scan is the report data byte for byte, so its integrity digest
+  still checks.
+- Filing is best effort. If it fails (a full or read-only stick), the scan
+  still completes and prints `[WARN] Fleet history: scan not filed`.
+- `-NoFleetArchive` turns filing off for a run, and `-FleetStore` puts the
+  history somewhere else.
+
+**Keep `fleet-secret.json` with the folder.** Without it, every machine gets a
+new id on its next scan and its history splits in two.
+
+The history holds hostnames and serial numbers, so treat `REPORTS\Fleet` as
+you treat the reports themselves.
+
+### Several sticks, one fleet
+
+To merge history from another stick or a shared folder, give `-Import` the
+`report-data.json` files or any folder that contains them:
+
+```powershell
+.\SCRIPTS\Fleet\Invoke-FleetDrift.ps1 -Import E:\REPORTS
+```
+
+Filing the same scan twice does nothing. Files that are not report data are
+skipped and counted.
+
+## Building the dashboard
+
+Use launcher option **R**, or run:
+
+```powershell
+.\SCRIPTS\Fleet\Invoke-FleetDrift.ps1                   # last 90 days
+.\SCRIPTS\Fleet\Invoke-FleetDrift.ps1 -Days 180 -OpenReport
+.\SCRIPTS\Fleet\Invoke-FleetDrift.ps1 -AsOf 2026-06-30  # rebuild a past view
+```
+
+Each run writes `fleet-drift.html`, a single file with no scripts that loads
+nothing from the network and prints to PDF, and `fleet-drift.json`, the same
+figures as data. The page follows the console language, and `-Language fr|en`
+overrides it.
+
+## Reading it
+
+**States.** Each machine is compared with its last scan before the window
+starts (or its first scan inside the window, if it is newer):
+
+| State | Meaning |
+|---|---|
+| Regressing | At least one new or worsened finding, even if others improved |
+| Improving | Findings resolved or eased, nothing worse |
+| Stable | Scanned again, nothing changed |
+| Baseline only | One scan so far: nothing to compare yet |
+| Silent | No scan for longer than `-SilentDays` (default 30) |
+| Paused / Decommissioned | Set by you; listed, but kept out of every score and count |
+
+**Scores.** The ANSSI score is the share of the observable measures found
+verified. The NIS2 and ISO scores are the share of observable controls with no
+issue. Measures the probe could not observe, and out-of-scope measures, are
+left out of every score. A probe that stops seeing something is a change of
+visibility, never drift. A score with nothing observable is shown as a dash,
+not 0.
+
+**What worsened.** These are the measures and controls that got worse on the
+most machines, together with which machines.
+
+**Level.** The overall level is set by thresholds: Critical when 20% or more
+of the machines in scope worsened on a severity-3 measure, Action required at
+10%, Advisory when any machine is regressing, and Informational otherwise.
+
+**It is not compliance.** Like the framework section of the ANSSI report, this
+page shows technical posture observed on workstations. It says so at the
+bottom, and that line should stay in anything sent to a customer.
+
+## Machines that leave the fleet
+
+```powershell
+.\SCRIPTS\Fleet\Invoke-FleetDrift.ps1 -Machine WS-0142 -SetStatus decommissioned
+.\SCRIPTS\Fleet\Invoke-FleetDrift.ps1 -Machine 9f2acce1 -SetStatus paused
+.\SCRIPTS\Fleet\Invoke-FleetDrift.ps1 -Machine WS-0142 -SetStatus active
+```
+
+A machine can be identified by its hostname or by an id prefix of 8 or more
+characters. A new scan never changes a status you set.
+
+## Sharing it outside the IT team
+
+```powershell
+.\SCRIPTS\Fleet\Invoke-FleetDrift.ps1 -Anonymize
+```
+
+Machines become Machine-A, Machine-B, and so on, and no hostname or machine id
+appears in the HTML or the JSON. The mapping back is written beside them as
+`anonymization-map.json`. **Do not send that file.**
+
+## The narrative summary (optional, AI)
+
+The dashboard always has a summary written from the numbers. It needs no
+network and costs nothing. To add a 200-400 word narrative for a stakeholder
+email:
+
+```powershell
+.\SCRIPTS\Fleet\Invoke-FleetDrift.ps1 -Narrate                  # ceiling USD 1.00
+.\SCRIPTS\Fleet\Invoke-FleetDrift.ps1 -Narrate -AIBudgetUSD 0.50
+```
+
+- **What is sent:** aggregate figures only. That means machine counts per
+  state, posture per framework at the start and end of the window, and the
+  measures and controls that worsened, with a machine count. No hostname,
+  serial or machine id is sent. Before anything leaves the machine, a privacy
+  check refuses the prompt if it contains any identifier the fleet knows, an
+  IP address, an e-mail address, or a serial-like token. A refused prompt is
+  not sent.
+- **How the call is made:** through the same AI client as the rest of the
+  toolkit, with the same cost ceilings and the same audit record in
+  `LOGS\ai-audit.jsonl`.
+- **Without a key or network:** the page is written anyway and says why the
+  narrative is missing.
+
+**Editing it.** Edit `ai-summary-final.txt` from a run, then build again with
+it:
+
+```powershell
+.\SCRIPTS\Fleet\Invoke-FleetDrift.ps1 -Narrate -SummaryFile .\my-summary.txt
+```
+
+The page shows your text and says that it was edited. The model's original
+stays in `ai-summary-original.txt`. `-SummaryFile` without `-Narrate` shows
+your own text, marked as written by the operator.
+
+## Trying it without a fleet
+
+```powershell
+.\TOOLS\New-DemoFleet.ps1 -Count 10 -History 4 -OutputDir C:\Temp\demo-fleet
+.\SCRIPTS\Fleet\Invoke-FleetDrift.ps1 -Store C:\Temp\demo-store -Import C:\Temp\demo-fleet -AsOf 2026-07-20 -OpenReport
+```
+
+The demo machines are synthetic (`DEMO-` hostnames). Each one plays out a
+story: stable, improving, regressing, silent, mixed, or newly imaged and
+hardening.
+
+## Not yet
+
+- **Per-day and per-month AI ceilings** for scheduled fleet runs (design
+  6.3-R8). Today the per-call ceiling and the client's session ceiling apply.
+- **Retention and archiving** of old scans (design 6.3-R15). The history
+  grows by about 40 KB per scan (one copy of report-data.json).
