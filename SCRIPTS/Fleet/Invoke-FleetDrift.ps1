@@ -38,6 +38,17 @@
     Where to write. Default a new timestamped folder under <Store>\dashboards.
 .PARAMETER Language
     'en' or 'fr'. Empty inherits the launcher's language, or detects it.
+.PARAMETER Narrate
+    Also ask the AI client (Narration tier) for a 200-400 word narrative.
+    Off by default: the dashboard's own summary needs no network and costs
+    nothing. Only aggregate figures are sent, never a machine name or id;
+    a privacy check refuses the prompt otherwise.
+.PARAMETER AIBudgetUSD
+    Ceiling for that one call. Default 1.00.
+.PARAMETER SummaryFile
+    A text file with the narrative as the operator wants it (for example
+    the AI text, edited). It is shown on the page; with -Narrate the AI's
+    original is kept beside it as ai-summary-original.txt.
 .PARAMETER OpenReport
     Open the dashboard when it is written.
 .EXAMPLE
@@ -58,6 +69,9 @@ param(
     [ValidateSet('', 'active', 'paused', 'decommissioned')][string]$SetStatus = '',
     [string]$OutputDir = '',
     [ValidateSet('', 'en', 'fr')][string]$Language = '',
+    [switch]$Narrate,
+    [ValidateRange(0.01, 25)][double]$AIBudgetUSD = 1.00,
+    [string]$SummaryFile = '',
     [switch]$OpenReport,
     [switch]$PassThru
 )
@@ -122,6 +136,7 @@ if ($script:FdLocaleReady) {
 Import-Module (Join-Path $scriptDir 'FieldOps-FleetStore.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path $scriptDir 'FieldOps-FleetDrift.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path $scriptDir 'FieldOps-FleetDashboard.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $scriptDir 'FieldOps-FleetNarration.psm1') -Force -DisableNameChecking
 
 # The page reads the same bundle as the console. The block is created here,
 # so it resolves Get-LocaleString in this script's session.
@@ -223,7 +238,51 @@ try { $productVersion = 'v' + (Get-Content (Join-Path $configDir 'version.json')
 $generated = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
 $built = New-FleetDriftModel -Aggregation $agg -Set $set -Anonymize:$Anonymize -GeneratedAtUtc $generated -ProductVersion $productVersion
 $model = $built.Model
-$html = ConvertTo-FleetDriftHtml -Model $model -Language $reportLanguage
+
+# ==============================================================
+# NARRATIVE (opt-in, 8.2c)
+# ==============================================================
+$aiText = ''; $aiNote = ''; $aiOriginal = ''; $finalText = ''
+$narration = [PSCustomObject]@{ requested = [bool]$Narrate; success = $false; model = ''; costUSD = 0.0; failureReason = ''; edited = $false; operatorText = $false }
+if ($Narrate) {
+    Write-Host ('  ' + (L 'fleetDrift.narration.asking' 'Narrative summary: asking the AI client (ceiling {ceiling} USD)...' @{ ceiling = $AIBudgetUSD.ToString('0.00', [System.Globalization.CultureInfo]::InvariantCulture) }))
+    $ids = Get-FleetIdentifiers -Manifest (Get-FleetManifest -Root $Store) -Model $model
+    $n = Invoke-FleetNarration -Model $model -Identifiers $ids -Language $reportLanguage -MaxCostUSD $AIBudgetUSD -ConfigDir $configDir -LogsDir (Join-Path $usbRoot 'LOGS')
+    $narration.success = $n.Success; $narration.model = $n.Model; $narration.costUSD = $n.CostUSD; $narration.failureReason = $n.FailureReason
+    $cost = $n.CostUSD.ToString('0.0000', [System.Globalization.CultureInfo]::InvariantCulture)
+    if ($n.Success) {
+        $aiOriginal = $n.Text
+        $aiText = $n.Text
+        $aiNote = L 'fleetDrift.html.ai.note' 'Written by {model} from the aggregate figures on this page; no machine name or id was sent. Cost {cost} USD.' @{ model = $n.Model; cost = $cost }
+        Write-Host ('  [OK] ' + (L 'fleetDrift.narration.done' 'Narrative summary written ({cost} USD).' @{ cost = $cost })) -ForegroundColor Green
+    } elseif ($n.FailureReason -eq 'PrivacyCheck') {
+        $aiNote = L 'fleetDrift.html.ai.unavailable' 'Narrative summary unavailable: {reason}.' @{ reason = $n.FailureReason }
+        Write-Host ('  [!] ' + (L 'fleetDrift.narration.blocked' 'Narrative summary blocked by the privacy check: a machine identifier would have been sent. Nothing was sent.')) -ForegroundColor Yellow
+    } elseif ($n.FailureReason -eq 'NoScansInWindow') {
+        Write-Host ('  ' + (L 'fleetDrift.narration.skipped' 'Narrative summary skipped: no scans in this window (no cost).'))
+    } else {
+        $aiNote = L 'fleetDrift.html.ai.unavailable' 'Narrative summary unavailable: {reason}.' @{ reason = $n.FailureReason }
+        Write-Host ('  [!] ' + (L 'fleetDrift.narration.failed' 'Narrative summary not written: {reason}. The dashboard is complete without it.' @{ reason = $n.FailureReason })) -ForegroundColor Yellow
+    }
+}
+if ($SummaryFile) {
+    $sf = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($SummaryFile)
+    if (Test-Path -LiteralPath $sf) {
+        $finalText = ([System.IO.File]::ReadAllText($sf)).Trim()
+        $aiText = $finalText
+        if ($aiOriginal) {
+            $narration.edited = $true
+            $aiNote = L 'fleetDrift.html.ai.edited' 'Edited by the operator from the AI text; the original is kept in ai-summary-original.txt.'
+        } else {
+            $narration.operatorText = $true
+            $aiNote = L 'fleetDrift.html.ai.operator' 'Written by the operator.'
+        }
+    } else {
+        Write-Host ('  [WARN] ' + (L 'fleetDrift.summaryFile.missing' 'Summary file not found, not used: {path}' @{ path = $sf })) -ForegroundColor Yellow
+    }
+}
+$model | Add-Member -NotePropertyName narration -NotePropertyValue $narration -Force
+$html = ConvertTo-FleetDriftHtml -Model $model -Language $reportLanguage -AiSummary $aiText -AiNote $aiNote
 
 # ==============================================================
 # WRITE
@@ -239,6 +298,9 @@ $htmlPath = Join-Path $OutputDir 'fleet-drift.html'
 $jsonPath = Join-Path $OutputDir 'fleet-drift.json'
 [System.IO.File]::WriteAllText($htmlPath, $html, $utf8)
 [System.IO.File]::WriteAllText($jsonPath, ($model | ConvertTo-Json -Depth 12), $utf8)
+# Both versions are kept (6.3-R9): what the model wrote, and what was shown.
+if ($aiOriginal) { [System.IO.File]::WriteAllText((Join-Path $OutputDir 'ai-summary-original.txt'), $aiOriginal, $utf8) }
+if ($aiText)     { [System.IO.File]::WriteAllText((Join-Path $OutputDir 'ai-summary-final.txt'), $aiText, $utf8) }
 $mapPath = $null
 if ($Anonymize) {
     $mapPath = Join-Path $OutputDir 'anonymization-map.json'

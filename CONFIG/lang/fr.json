@@ -2938,7 +2938,13 @@
         "top": "La mesure dégradée sur le plus de machines est {item} ({title}) : {count} machine(s)."
       },
       "title": "Tableau de bord de dérive du parc",
-      "window": "Période : du {start} au {end} ({days} jours), générée le {generated}"
+      "window": "Période : du {start} au {end} ({days} jours), générée le {generated}",
+      "ai": {
+        "edited": "Modifiée par l'opérateur à partir du texte de l'IA ; l'original est conservé dans ai-summary-original.txt.",
+        "note": "Rédigé par {model} à partir des chiffres agrégés de cette page ; aucun nom ni identifiant de machine n'a été envoyé. Coût {cost} USD.",
+        "operator": "Rédigée par l'opérateur.",
+        "unavailable": "Synthèse rédigée indisponible : {reason}."
+      }
     },
     "import": {
       "done": "Import : {added} nouveau(x) relevé(s), {known} déjà classé(s), {skipped} fichier(s) ignoré(s) (pas des données de rapport).",
@@ -2956,6 +2962,16 @@
     },
     "store": "Historique    : {path}",
     "window": "Période       : du {start} au {end}",
-    "written": "Tableau de bord écrit : {path}"
+    "written": "Tableau de bord écrit : {path}",
+    "summaryFile": {
+      "missing": "Fichier de synthèse introuvable, non utilisé : {path}"
+    },
+    "narration": {
+      "failed": "Synthèse rédigée non écrite : {reason}. Le tableau de bord est complet sans elle.",
+      "done": "Synthèse rédigée écrite ({cost} USD).",
+      "asking": "Synthèse rédigée : appel au client IA (plafond {ceiling} USD)...",
+      "skipped": "Synthèse rédigée ignorée : aucun relevé sur cette période (aucun coût).",
+      "blocked": "Synthèse rédigée bloquée par le contrôle de confidentialité : un identifiant de machine aurait été envoyé. Rien n'a été envoyé."
+    }
   }
 }

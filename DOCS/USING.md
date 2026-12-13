@@ -214,6 +214,7 @@ field technician already uses.
 |----------|----------|----------------|
 | `REPORTS\` | HTML and PDF reports | Yes |
 | `LOGS\` | Run logs, JSON sidecars, snapshots | Yes, but you lose diff history |
+| `REPORTS\Fleet\` | Fleet scan history and dashboards | Yes, but you lose the fleet's history |
 | `LOGS\ai-audit.jsonl` | One record per AI call | Yes, but it is your cost and usage evidence |
 
 **On the target machine: nothing.** No registry keys, no services, no scheduled
@@ -240,6 +241,12 @@ Force local-only with `-NoAI` on any script.
 The ANSSI report also reads its findings against NIS2 Article 21(2) and
 ISO/IEC 27001:2022 Annex A, as technical posture, not compliance. See
 [MULTI-FRAMEWORK.md](MULTI-FRAMEWORK.md); `-Frameworks none` turns it off.
+
+## Fleet drift
+
+Every ANSSI scan is also filed in `REPORTS\Fleet\`. Launcher option **R**
+builds a dashboard comparing machines and their scans over time, and
+`-Anonymize` makes a version that can be shared. See [FLEET-DRIFT.md](FLEET-DRIFT.md).
 
 ## Language
 
