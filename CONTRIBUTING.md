@@ -265,7 +265,7 @@ Changelogs live in `CHANGELOG.md` at the repo root, organized by date and compon
 - **Project questions, design discussions:** GitHub Discussions
 - **Bug reports:** GitHub Issues
 - **Security:** see [`SECURITY.md`](SECURITY.md)
-- **Other contact:** `contact@domotikchezvous.com`
+- **Other contact:** `contact@stackfaro.com`
 
 <!-- TODO: contact@domotikchezvous.com is a temporary inbox. Replace with a permanent address once the project domain is finalized. -->
 
