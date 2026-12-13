@@ -315,7 +315,7 @@ Describe 'Engines whose console Invoke-FieldOps reads stay English there (7.2-D1
         $script:FieldOpsSrc | Should -Match ([regex]::Escape("'Grade:\s*([A-F][+-]?)\s*\((\d+)%\)'"))
     }
 
-    It '<_> honours the pin' -ForEach @('SCRIPTS\Security\Invoke-SecurityScan.ps1', 'SCRIPTS\Network\Invoke-NetRepair.ps1', 'SCRIPTS\Diagnostics\Invoke-DiskAnalysis.ps1', 'SCRIPTS\Deployment\Invoke-AzureADJoin.ps1', 'SCRIPTS\Diagnostics\Invoke-PCHealth.ps1') {
+    It '<_> honours the pin' -ForEach @('SCRIPTS\Security\Invoke-SecurityScan.ps1', 'SCRIPTS\Network\Invoke-NetRepair.ps1', 'SCRIPTS\Diagnostics\Invoke-DiskAnalysis.ps1', 'SCRIPTS\Deployment\Invoke-AzureADJoin.ps1', 'SCRIPTS\Diagnostics\Invoke-PCHealth.ps1', 'SCRIPTS\Core\Test-Installation.ps1', 'SCRIPTS\Core\Invoke-FieldOps.ps1') {
         $src = Get-Content -LiteralPath (Join-Path $script:RepoRoot $_) -Raw
         $src | Should -Match ([regex]::Escape('$env:FIELDOPS_CONSOLE_LANGUAGE'))
         $src | Should -Match ([regex]::Escape('Initialize-Locale -Language $consoleLang'))

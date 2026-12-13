@@ -25,7 +25,7 @@ Every console the launcher opens now speaks the operator's language (Stream
 compliance diff, and `FIELDOPS_CONSOLE_LANGUAGE`, which a full run uses to keep
 its engines in English. Reports, JSON and compliance verdicts are unchanged.
 
-856 tests: 855 pass and 1 is skipped on purpose (A8, with its reason recorded).
+858 tests: 857 pass and 1 is skipped on purpose (A8, with its reason recorded).
 
 ### Changed
 

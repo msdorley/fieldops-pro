@@ -20,6 +20,13 @@
 #>
 
 BeforeAll {
+    # The verdict and banner follow the operator's language since 7.2f, and
+    # these tests read them in English. On a French machine they printed
+    # "PRET" and failed, so every run below is pinned to English; the child
+    # powershell.exe inherits the variable. Restored in AfterAll.
+    $script:SavedConsoleLang = $env:FIELDOPS_CONSOLE_LANGUAGE
+    $env:FIELDOPS_CONSOLE_LANGUAGE = 'en'
+
     $script:RepoRoot = Split-Path -Parent $PSCommandPath
     while ($script:RepoRoot -and -not (Test-Path -LiteralPath (Join-Path $script:RepoRoot 'LICENSE'))) {
         $parent = Split-Path -Parent $script:RepoRoot
@@ -104,6 +111,7 @@ BeforeAll {
 }
 
 AfterAll {
+    $env:FIELDOPS_CONSOLE_LANGUAGE = $script:SavedConsoleLang
     if ($script:Fresh -and (Test-Path -LiteralPath $script:Fresh)) {
         Remove-Item -LiteralPath $script:Fresh -Recurse -Force -ErrorAction SilentlyContinue
     }

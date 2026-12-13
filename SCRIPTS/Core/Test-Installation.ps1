@@ -73,7 +73,10 @@ try {
         $localeModPath = Join-Path $PSScriptRoot 'FieldOps-Locale.psm1'
         if (Test-Path $localeModPath) {
             Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
-            $null = Initialize-Locale -ConfigDir (Join-Path $Root 'CONFIG')
+            # FIELDOPS_CONSOLE_LANGUAGE wins over every other source, as in the
+            # engines: Audit-SelfTest pins it to English to read the verdict.
+            $consoleLang = if ($env:FIELDOPS_CONSOLE_LANGUAGE) { $env:FIELDOPS_CONSOLE_LANGUAGE } else { '' }
+            $null = Initialize-Locale -Language $consoleLang -ConfigDir (Join-Path $Root 'CONFIG')
             $script:TiLocaleReady = $true
         }
     }
