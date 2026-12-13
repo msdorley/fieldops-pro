@@ -14,6 +14,14 @@ only lists additions is a marketing document.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-13
+
+MINOR release: a new script, a new launcher option and
+new parameters; a single-machine ANSSI report is unchanged apart from the
+fleet history it now files.
+
+1065 tests: 1064 pass and 1 is skipped on purpose (A8, with its reason recorded).
+
 Phase 8.2: fleet drift. Scans now build a history, and a drift engine compares
 them across machines and over time.
 
@@ -715,7 +723,8 @@ Initial release.
 
 ---
 
-[Unreleased]: https://github.com/msdorley/fieldops-pro/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/msdorley/fieldops-pro/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/msdorley/fieldops-pro/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/msdorley/fieldops-pro/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/msdorley/fieldops-pro/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/msdorley/fieldops-pro/compare/v0.7.1...v0.8.0
