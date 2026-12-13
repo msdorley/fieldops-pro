@@ -129,7 +129,9 @@ function Status {
         default { 'DarkGray' }
     }
     c "  $badgeStr " $bc
-    c ("{0,-24}" -f $Label) DarkGray
+    # A label as long as the column (a DIMM slot, an adapter, a driver, or a
+    # longer French label) used to run straight into its value.
+    c $(if ($Label.Length -ge 24) { $Label + ' ' } else { "{0,-24}" -f $Label }) DarkGray
     cn $Value $Color
 }
 
@@ -201,8 +203,8 @@ function Invoke-PCHealth {
     $bios = Get-CimInstance Win32_BIOS -EA SilentlyContinue
     $os   = Get-CimInstance Win32_OperatingSystem -EA SilentlyContinue
 
-    Status 'Manufacturer' $cs.Manufacturer 'White' 'INFO'
-    Status 'Model' $cs.Model 'White' 'INFO'
+    Status (L 'pcHealth.label.manufacturer' 'Manufacturer') $cs.Manufacturer 'White' 'INFO'
+    Status (L 'pcHealth.label.model' 'Model') $cs.Model 'White' 'INFO'
     Status (L 'pcHealth.serialNumber' 'Serial Number') $bios.SerialNumber 'Yellow' 'INFO'
     Status (L 'pcHealth.biosVersion' 'BIOS Version') $bios.SMBIOSBIOSVersion 'White' 'INFO'
     Status 'OS' "$($os.Caption -replace 'Microsoft ','') ($(($os).Version))" 'White' 'INFO'
@@ -220,7 +222,7 @@ function Invoke-PCHealth {
     cn ('  [2/9] ' + (L 'pcHealth.section.cpuHealth' 'CPU HEALTH')) Cyan; nl
 
     $cpu = Get-CimInstance Win32_Processor -EA SilentlyContinue | Select-Object -First 1
-    Status 'Processor' ($cpu.Name -replace '\s+',' ') 'Cyan' 'INFO'
+    Status (L 'pcHealth.label.processor' 'Processor') ($cpu.Name -replace '\s+',' ') 'Cyan' 'INFO'
     Status (L 'pcHealth.coresThreads' 'Cores / Threads') "$($cpu.NumberOfCores)C / $($cpu.NumberOfLogicalProcessors)T" 'White' 'INFO'
 
     $load = $cpu.LoadPercentage
@@ -244,7 +246,7 @@ function Invoke-PCHealth {
             $celsius = [math]::Round(($_.CurrentTemperature / 10) - 273.15, 1)
             $tBadge = if ($celsius -gt 85) { 'FAIL' } elseif ($celsius -gt 70) { 'WARN' } else { 'PASS' }
             $tColor = if ($celsius -gt 85) { 'Red' } elseif ($celsius -gt 70) { 'Yellow' } else { 'Green' }
-            Status 'Temperature' "${celsius}C" $tColor $tBadge
+            Status (L 'pcHealth.label.temperature' 'Temperature') "${celsius}C" $tColor $tBadge
             if ($celsius -gt 85) {
                 Add-Check 'CPU' 'Temperature' 'Critical' "${celsius}C -- thermal throttling likely" 'Clean fans, check thermal paste, improve ventilation'
                 $thermalWarn = $true
@@ -273,7 +275,7 @@ function Invoke-PCHealth {
     $ramBadge = if ($ramPct -gt 90) { 'FAIL' } elseif ($ramPct -gt 75) { 'WARN' } else { 'PASS' }
     $ramColor = if ($ramPct -gt 90) { 'Red' } elseif ($ramPct -gt 75) { 'Yellow' } else { 'Green' }
     Status (L 'pcHealth.totalRam' 'Total RAM') (L 'pcHealth.gb' '{totalRAM} GB' @{ totalRAM = $totalRAM }) 'White' 'INFO'
-    Status 'Usage' (L 'pcHealth.gbGb' '{usedRAM}GB / {totalRAM}GB ({ramPct}%)' @{ usedRAM = $usedRAM; totalRAM = $totalRAM; ramPct = $ramPct }) $ramColor $ramBadge
+    Status (L 'pcHealth.label.usage' 'Usage') (L 'pcHealth.gbGb' '{usedRAM}GB / {totalRAM}GB ({ramPct}%)' @{ usedRAM = $usedRAM; totalRAM = $totalRAM; ramPct = $ramPct }) $ramColor $ramBadge
 
     if ($ramPct -gt 90) {
         Add-Check 'Memory' 'RAM Usage' 'Critical' "$ramPct% used -- system may be swapping" 'Close unnecessary apps or upgrade RAM'
@@ -332,7 +334,7 @@ function Invoke-PCHealth {
                 Add-Check 'Storage' "SMART $name" 'Critical' 'Drive is predicting imminent failure' 'REPLACE THIS DRIVE IMMEDIATELY. Backup all data now.'
                 $smartFail = $true
             } else {
-                Status "  $name" 'Healthy' 'Green' 'PASS'
+                Status "  $name" (L 'pcHealth.value.healthy' 'Healthy') 'Green' 'PASS'
             }
         }
     } catch { cn ('    ' + (L 'pcHealth.smartDataNotAvailable' '(SMART data not available via WMI)')) DarkGray }
@@ -406,7 +408,7 @@ function Invoke-PCHealth {
             Add-Check 'Battery' 'Battery Health' 'Info' 'Detailed WMI battery data unavailable'
         }
     } else {
-        Status 'Battery' (L 'pcHealth.desktopNoBatteryDetected' 'Desktop / No battery detected') 'DarkGray' 'INFO'
+        Status (L 'pcHealth.label.battery' 'Battery') (L 'pcHealth.desktopNoBatteryDetected' 'Desktop / No battery detected') 'DarkGray' 'INFO'
         Add-Check 'Battery' 'Battery' 'Pass' 'No battery (desktop or docked)'
     }
 
@@ -447,7 +449,7 @@ function Invoke-PCHealth {
         $result = try { & $t.Test } catch { $false }
         $badge = if ($result) { 'PASS' } else { 'FAIL' }
         $color = if ($result) { 'Green' } else { 'Red' }
-        Status "  $($t.Name)" $(if ($result) { 'Reachable' } else { 'UNREACHABLE' }) $color $badge
+        Status "  $($t.Name)" $(if ($result) { L 'pcHealth.value.reachable' 'Reachable' } else { L 'pcHealth.value.unreachable' 'UNREACHABLE' }) $color $badge
         if (-not $result) {
             Add-Check 'Network' $t.Name 'Warning' 'Connectivity test failed' 'Check network configuration'
         }
@@ -478,7 +480,7 @@ function Invoke-PCHealth {
         if ($mpStatus) {
             $rtpBadge = if ($mpStatus.RealTimeProtectionEnabled) { 'PASS' } else { 'FAIL' }
             $rtpColor = if ($mpStatus.RealTimeProtectionEnabled) { 'Green' } else { 'Red' }
-            Status (L 'pcHealth.defenderRealtime' 'Defender Realtime') $(if ($mpStatus.RealTimeProtectionEnabled) { 'Active' } else { 'DISABLED' }) $rtpColor $rtpBadge
+            Status (L 'pcHealth.defenderRealtime' 'Defender Realtime') $(if ($mpStatus.RealTimeProtectionEnabled) { L 'pcHealth.value.active' 'Active' } else { L 'pcHealth.value.disabled' 'DISABLED' }) $rtpColor $rtpBadge
 
             $defsAge = ((Get-Date) - $mpStatus.AntivirusSignatureLastUpdated).Days
             $defsBadge = if ($defsAge -gt 7) { 'FAIL' } elseif ($defsAge -gt 3) { 'WARN' } else { 'PASS' }
@@ -505,7 +507,7 @@ function Invoke-PCHealth {
         Get-NetFirewallProfile -EA SilentlyContinue | ForEach-Object {
             $fwBadge = if ($_.Enabled) { 'PASS' } else { 'FAIL' }
             $fwColor = if ($_.Enabled) { 'Green' } else { 'Red' }
-            Status ('  ' + (L 'pcHealth.firewall' 'Firewall ({name})' @{ name = $_.Name })) $(if ($_.Enabled) { 'Enabled' } else { 'DISABLED' }) $fwColor $fwBadge
+            Status ('  ' + (L 'pcHealth.firewall' 'Firewall ({name})' @{ name = $_.Name })) $(if ($_.Enabled) { L 'pcHealth.value.enabled' 'Enabled' } else { L 'pcHealth.value.disabled' 'DISABLED' }) $fwColor $fwBadge
             if (-not $_.Enabled) {
                 Add-Check 'Security' "Firewall $($_.Name)" 'Critical' 'Firewall profile is DISABLED' 'Enable firewall immediately'
             }
@@ -575,7 +577,7 @@ function Invoke-PCHealth {
             Where-Object { $_.ResultCode -eq 4 -or $_.ResultCode -eq 5 } |
             Select-Object -First 5 | ForEach-Object {
                 $updateFails += $_
-                Status "  $($_.Date.ToString('yyyy-MM-dd'))" $_.Title 'Red' 'FAIL'
+                Status "  $($_.Date.ToString('yyyy-MM-dd'))" $_.Title 'Yellow' 'WARN'
                 Add-Check 'Updates' $_.Title 'Warning' "Failed on $($_.Date.ToString('yyyy-MM-dd'))" 'Retry via Windows Update or WSUS'
             }
         }
@@ -596,7 +598,7 @@ function Invoke-PCHealth {
     $uptime   = (Get-Date) - $lastBoot
     $uptimeDays = [int]$uptime.TotalDays
     $uptimeBadge = if ($uptimeDays -gt 14) { 'WARN' } elseif ($uptimeDays -gt 30) { 'FAIL' } else { 'PASS' }
-    Status 'Uptime' (L 'pcHealth.hMDays' '{totalHours}h {minutes}m ({uptimeDays} days)' @{ totalHours = ([int]$uptime.TotalHours); minutes = $uptime.Minutes; uptimeDays = $uptimeDays }) $(if ($uptimeDays -gt 14) { 'Yellow' } else { 'Green' }) $uptimeBadge
+    Status (L 'pcHealth.label.uptime' 'Uptime') (L 'pcHealth.hMDays' '{totalHours}h {minutes}m ({uptimeDays} days)' @{ totalHours = ([int]$uptime.TotalHours); minutes = $uptime.Minutes; uptimeDays = $uptimeDays }) $(if ($uptimeDays -gt 14) { 'Yellow' } else { 'Green' }) $uptimeBadge
     Status (L 'pcHealth.lastBoot' 'Last Boot') $lastBoot.ToString('yyyy-MM-dd HH:mm') 'DarkGray' 'INFO'
 
     if ($uptimeDays -gt 14) {

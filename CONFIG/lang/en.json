@@ -864,7 +864,24 @@
     "totalRam": "Total RAM",
     "unavailableWmiReturnedNull": "Unavailable (WMI returned null)",
     "warning": "WARNING: {warnCount}",
-    "yOld": "{dd} ({ageYears}y old)"
+    "yOld": "{dd} ({ageYears}y old)",
+    "label": {
+      "manufacturer": "Manufacturer",
+      "model": "Model",
+      "processor": "Processor",
+      "temperature": "Temperature",
+      "usage": "Usage",
+      "battery": "Battery",
+      "uptime": "Uptime"
+    },
+    "value": {
+      "healthy": "Healthy",
+      "reachable": "Reachable",
+      "unreachable": "UNREACHABLE",
+      "active": "Active",
+      "enabled": "Enabled",
+      "disabled": "DISABLED"
+    }
   },
   "softwareDeploy": {
     "allAvailablePackagesAlready": "All available packages already installed.",

@@ -201,11 +201,12 @@ BeforeAll {
             '  [WARN] Locale module failed to load: $_'
         )
         $prose = '\b[A-Za-z]{4,}\s+[A-Za-z]{4,}\b'
+        $colours = @('Black','Blue','Cyan','Gray','Green','Magenta','Red','White','Yellow','DarkBlue','DarkCyan','DarkGray','DarkGreen','DarkMagenta','DarkRed','DarkYellow')
         $found = @()
         $cmds = $Parsed.Ast.FindAll({
             param($n)
             $n -is [System.Management.Automation.Language.CommandAst] -and
-            $outputCommands -contains $n.GetCommandName()
+            $n.GetCommandName() -and ($outputCommands -contains $n.GetCommandName())
         }, $true)
         foreach ($cmd in $cmds) {
             $strings = $cmd.FindAll({
@@ -220,7 +221,16 @@ BeforeAll {
                 if ($text -match '\.ps1\b') { continue }   # a command line to type is syntax
                 # Expanded subexpressions and variables are data, not prose.
                 $static = $text -replace '\$\([^)]*\)', '' -replace '\$[A-Za-z_:]+', ''
-                if ($static -match $prose) {
+                # A lone capitalised word ('Manufacturer', 'Healthy') is a label
+                # or a value just as much as a sentence is; the prose pattern
+                # missed them, and PC health shipped eight in v0.7.0. Console
+                # colour names are arguments, not text.
+                # Only a direct argument of the print call counts: a word deeper
+                # in an expression is a property name or a comparison value.
+                $isWord = ($s -is [System.Management.Automation.Language.StringConstantExpressionAst]) -and
+                          ($s.Parent -eq $cmd) -and ($s.StringConstantType -ne 'BareWord') -and
+                          ($text.Trim() -cmatch '^[A-Z][a-z]{3,}$') -and ($colours -notcontains $text.Trim())
+                if ($static -match $prose -or $isWord) {
                     $found += ("{0}:{1}: {2}" -f $Parsed.Rel, $s.Extent.StartLineNumber, $text)
                 }
             }
