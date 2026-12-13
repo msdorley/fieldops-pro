@@ -66,7 +66,9 @@ BeforeAll {
 
     # --- StrictMode allowlist (A3). Opt-in, grows by deliberate decision. ---
     $script:StrictModeAllowlist = @(
-        'Compliance\Build-ANSSIData.ps1'
+        'Compliance\Build-ANSSIData.ps1',
+        'Fleet\FieldOps-FleetStore.psm1',
+        'Fleet\FieldOps-FleetDrift.psm1'
     )
 
     # --- Documented exclusions (printed for visibility). ---
@@ -402,6 +404,8 @@ Describe 'A8 - one product version, displayed once (7.0-D2)' -Tag 'Slow' {
 Describe 'A3 - StrictMode contract (production allowlist)' -Tag 'Slow' {
     It '<File> declares Set-StrictMode -Version 1.0' -ForEach @(
         @{ File = 'Compliance\Build-ANSSIData.ps1' }
+        @{ File = 'Fleet\FieldOps-FleetStore.psm1' }
+        @{ File = 'Fleet\FieldOps-FleetDrift.psm1' }
     ) {
         $full = Join-Path $script:ScriptsRoot $File
         Test-Path $full | Should -BeTrue -Because "allowlisted script must exist: $File"

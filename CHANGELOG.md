@@ -14,7 +14,41 @@ only lists additions is a marketing document.
 
 ## [Unreleased]
 
-Nothing yet.
+Phase 8.2: fleet drift. Scans now build a history, and a drift engine compares
+them across machines and over time.
+
+### Added
+
+- **Fleet scan history (8.2a).** `SCRIPTS/Fleet/FieldOps-FleetStore.psm1` keeps
+  every ANSSI scan of every machine under `REPORTS/Fleet/`: one folder per
+  machine, named by a salted SHA-256 of hostname and serial, holding each
+  `report-data.json` byte for byte. `fleet-manifest.json` records each machine's
+  first and last scan and its status (active, paused, decommissioned), which
+  only the operator changes.
+- **Drift engine (8.2a).** `SCRIPTS/Fleet/FieldOps-FleetDrift.psm1` compares two
+  scans of a machine measure by measure and control by control (ANSSI, NIS2,
+  ISO 27001): new findings, regressions, improvements, resolutions, and changes
+  of visibility, which are never counted as drift. Over a window it gives each
+  machine a state (regressing, improving, stable, baseline, silent, paused,
+  decommissioned) and the fleet a weekly posture series and the list of
+  controls that worsened on the most machines. Pure functions, property-tested.
+- **Demo fleet history (8.2a).** `TOOLS/New-DemoFleet.ps1 -History N` scans each
+  synthetic machine N times, 14 days apart, and plays out a drift story per
+  profile: stable, improving, regressing, silent, mixed, hardening.
+
+### Changed
+
+- **`Build-ANSSIData.ps1` files every scan into the fleet history (8.2a).** The
+  store sits next to the report data (`REPORTS/Fleet/` by default; `-FleetStore`
+  to choose, `-NoFleetArchive` to skip). Filing is best effort: a failure prints
+  a warning and never fails the scan.
+
+### Fixed
+
+- **Demo fleet verdicts agree with themselves.** `New-DemoFleet.ps1` changed a
+  rule's Status but left the sample's FindingClass and Severity, so a rule
+  turned partial could still say `ok`. FindingClass and Severity now follow
+  the verdict.
 
 ---
 

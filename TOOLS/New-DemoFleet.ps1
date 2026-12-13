@@ -71,7 +71,17 @@ param(
     [switch]$PassThru,
 
     [ValidateSet('fr', 'en')]
-    [string]$Language = 'fr'
+    [string]$Language = 'fr',
+
+    # Scans per machine (8.2a). 1 keeps the single-scan fleet. Above 1, each
+    # machine is scanned every IntervalDays and its profile's drift story
+    # plays out across the scans, which is what the fleet drift dashboard
+    # and its tests are built against.
+    [ValidateRange(1, 26)]
+    [int]$History = 1,
+
+    [ValidateRange(1, 90)]
+    [int]$IntervalDays = 14
 )
 
 $ErrorActionPreference = 'Stop'
@@ -109,6 +119,11 @@ $DemoOs = @(
 # --------------------------------------------------------------------- profiles
 # Each profile is a story a buyer needs to see. The middle two matter most:
 # they are what makes the three-state vocabulary legible.
+#
+# Drift (8.2a) is the same idea over time, used when -History is above 1:
+# stable, improving (one fix per scan), regressing (two controls break per
+# scan), silent (scanned once, never again), mixed (one fix and one break per
+# scan) and hardening (three fixes per scan, a newly imaged machine).
 
 # TargetCv is an exact count, not a probability. A first version used a bias
 # and let the draw decide; on the default seed it gave 'no-tpm' and
@@ -121,6 +136,7 @@ $DemoOs = @(
 $Profiles = @(
     @{
         Key      = 'healthy'
+        Drift    = 'stable'
         Label    = 'Well-managed domain workstation'
         # Deliberately not 26. A machine reporting every rule verified would
         # advertise that the tool cannot tell verified from unverifiable.
@@ -130,6 +146,7 @@ $Profiles = @(
     },
     @{
         Key      = 'no-tpm'
+        Drift    = 'improving'
         Label    = 'Older machine with no TPM'
         # The profile that demonstrates why pv exists. This machine is not
         # misconfigured; it physically cannot answer the question.
@@ -139,6 +156,7 @@ $Profiles = @(
     },
     @{
         Key      = 'regressed'
+        Drift    = 'regressing'
         Label    = 'Machine with genuine findings'
         TargetCv = 8
         NoTpm    = $false
@@ -146,6 +164,7 @@ $Profiles = @(
     },
     @{
         Key      = 'vm'
+        Drift    = 'silent'
         Label    = 'Virtual machine, no SMART or firmware data'
         TargetCv = 11
         NoTpm    = $true
@@ -153,6 +172,7 @@ $Profiles = @(
     },
     @{
         Key      = 'laptop'
+        Drift    = 'mixed'
         Label    = 'Mobile user, Wi-Fi and VPN in scope'
         TargetCv = 18
         NoTpm    = $false
@@ -160,6 +180,7 @@ $Profiles = @(
     },
     @{
         Key      = 'fresh'
+        Drift    = 'hardening'
         Label    = 'Newly imaged, not yet hardened'
         TargetCv = 5
         NoTpm    = $false
@@ -189,7 +210,7 @@ function Copy-JsonObject {
 }
 
 function Set-DemoEvidence {
-    param($Rule, [string]$NewStatus, [string]$OriginalStatus, [string]$Language)
+    param($Rule, [string]$NewStatus, [string]$OriginalStatus, [string]$Language, [string]$FindingClass = '')
 
     # A rule whose verdict changed can no longer carry the sample's evidence.
     # The sample's R34 Meta describes three specific failed updates; leaving
@@ -198,7 +219,11 @@ function Set-DemoEvidence {
     #
     # Rules whose verdict did NOT change keep their original prose, so the
     # fleet still shows what real evidence text looks like.
-    if ($NewStatus -eq $OriginalStatus) { return }
+    # A scripted break (8.2a) keeps Status pv but changes the class, which is
+    # a change of verdict too; a rule whose class is unchanged keeps its text.
+    $origClass = ''
+    if (@($Rule.PSObject.Properties.Name) -contains 'FindingClass') { $origClass = "$($Rule.FindingClass)" }
+    if ($NewStatus -eq $OriginalStatus -and (-not $FindingClass -or $FindingClass -eq $origClass)) { return }
 
     $en = switch ($NewStatus) {
         'cv' { 'Control observed in place on this demonstration machine.' }
@@ -209,6 +234,10 @@ function Set-DemoEvidence {
         'cv' { 'Controle observe en place sur cette machine de demonstration.' }
         'pv' { 'Preuve incomplete sur cette machine de demonstration : le releve n''a pas pu confirmer le controle, ou le materiel necessaire est absent.' }
         default { '' }
+    }
+    if ($FindingClass -eq 'defect') {
+        $en = 'Control found failing on this demonstration machine at this scan.'
+        $fr = 'Controle trouve en echec sur cette machine de demonstration lors de ce releve.'
     }
     $text = $fr
     if ($Language -eq 'en') { $text = $en }
@@ -265,16 +294,109 @@ function Get-DemoCvSelection {
     return @{ Cv = @($eligible | Select-Object -First $take) }
 }
 
-function Get-DemoStatus {
+function Set-DemoFindingClass {
+    param($Rule, [string]$Class)
+
+    # FindingClass and Severity must agree with Status. The first version of
+    # this generator changed Status only, so a rule turned pv kept the
+    # sample's 'ok' class and the drift engine, which reads FindingClass, saw
+    # nothing change. The severity scale is Build-ANSSIData's.
+    $names = @($Rule.PSObject.Properties.Name)
+    $sev = switch ($Class) { 'defect' { 3 } 'blind' { 3 } 'gap' { 2 } 'partial' { 1 } default { 0 } }
+    if ($names -contains 'FindingClass') { $Rule.FindingClass = $Class }
+    else { $Rule | Add-Member -NotePropertyName FindingClass -NotePropertyValue $Class }
+    if ($names -contains 'Severity') { $Rule.Severity = $sev }
+    else { $Rule | Add-Member -NotePropertyName Severity -NotePropertyValue $sev }
+}
+
+function Get-DemoDriftPlan {
     param(
-        [string]$OriginalStatus,
+        [int]$Seed,
+        $Skeleton,
         [string[]]$CvSet,
-        [string]$RuleId
+        [bool]$NoTpm,
+        [string]$Drift,
+        [int]$Scans
     )
 
-    if ($OriginalStatus -eq 'hp') { return 'hp' }
-    if ($CvSet -contains $RuleId) { return 'cv' }
-    return 'pv'
+    # First-scan verdicts. A rule whose verdict the profile leaves as the
+    # sample had it keeps the sample's class and evidence: that is real
+    # evidence text. A rule the profile moves becomes plain 'ok' or
+    # 'partial'.
+    $base = @{}
+    $pvPool = @()
+    foreach ($module in $Skeleton.ModuleDetails) {
+        foreach ($rule in $module.Rules) {
+            $orig = "$($rule.Status)"
+            $origClass = ''
+            if (@($rule.PSObject.Properties.Name) -contains 'FindingClass') { $origClass = "$($rule.FindingClass)" }
+            if ($orig -eq 'hp') { $base[$rule.Id] = @{ Status = 'hp'; Class = 'hp' }; continue }
+            if ($CvSet -contains $rule.Id) {
+                # Unchanged verdict, unchanged class: the sample has cv rules
+                # with a noted gap (R17) and they keep it.
+                $cls = 'ok'
+                if ($orig -eq 'cv' -and $origClass) { $cls = $origClass }
+                $base[$rule.Id] = @{ Status = 'cv'; Class = $cls }
+                continue
+            }
+            $cls = 'partial'
+            if ($orig -eq 'pv' -and $origClass) { $cls = $origClass }
+            $base[$rule.Id] = @{ Status = 'pv'; Class = $cls }
+            # Blind rules stay blind: the probe cannot look, so no story can
+            # pretend it later saw them. Hardware-bound rules on a machine
+            # without the hardware stay out too.
+            if ($cls -ne 'blind' -and -not ($NoTpm -and ($script:TpmDependentRules -contains $rule.Id))) { $pvPool += $rule.Id }
+        }
+    }
+
+    $drng = New-Object System.Random($Seed)
+    $shuffle = {
+        param([string[]]$a)
+        $a = @($a)
+        for ($x = $a.Count - 1; $x -gt 0; $x--) {
+            $y = $drng.Next(0, $x + 1)
+            $t = $a[$x]; $a[$x] = $a[$y]; $a[$y] = $t
+        }
+        return ,$a
+    }
+    # Only a clean rule can break into a new finding; a cv rule that already
+    # carries a noted defect (R34, R35 in the sample) would not move.
+    $cvClean = @($CvSet | Where-Object { $base[$_].Class -eq 'ok' })
+    $cvOrder = & $shuffle (@($cvClean | Sort-Object { [int]($_.Substring(1)) }))
+    $pvOrder = & $shuffle (@($pvPool | Sort-Object { [int]($_.Substring(1)) }))
+
+    # Per scan after the first: which rules get fixed and which break.
+    # Changes are cumulative: scan k carries every step up to k.
+    $steps = @()
+    $ci = 0; $pi = 0
+    for ($k = 1; $k -lt $Scans; $k++) {
+        $fix = @(); $break = @()
+        switch ($Drift) {
+            'improving'  { $fix = @($pvOrder | Select-Object -Skip $pi -First 1); $pi += 1 }
+            'hardening'  { $fix = @($pvOrder | Select-Object -Skip $pi -First 3); $pi += 3 }
+            'regressing' { $break = @($cvOrder | Select-Object -Skip $ci -First 2); $ci += 2 }
+            'mixed'      {
+                $break = @($cvOrder | Select-Object -Skip $ci -First 1); $ci += 1
+                $fix   = @($pvOrder | Select-Object -Skip $pi -First 1); $pi += 1
+            }
+            default { }
+        }
+        $steps += ,@{ Fix = $fix; Break = $break }
+    }
+    return @{ Base = $base; Steps = $steps }
+}
+
+function Get-DemoVerdicts {
+    param([hashtable]$Plan, [int]$Scan)
+    $v = @{}
+    foreach ($id in $Plan.Base.Keys) { $v[$id] = @{ Status = $Plan.Base[$id].Status; Class = $Plan.Base[$id].Class } }
+    for ($k = 0; $k -lt $Scan -and $k -lt $Plan.Steps.Count; $k++) {
+        foreach ($id in $Plan.Steps[$k].Fix)   { $v[$id] = @{ Status = 'cv'; Class = 'ok' } }
+        # A broken control is a defect the probe observed: pv with class
+        # 'defect', as Build-ANSSIData writes a failed check.
+        foreach ($id in $Plan.Steps[$k].Break) { $v[$id] = @{ Status = 'pv'; Class = 'defect' } }
+    }
+    return $v
 }
 
 # ------------------------------------------------------------------------- main
@@ -310,82 +432,104 @@ $baseDate = [datetime]'2026-06-01T09:00:00'
 for ($i = 1; $i -le $Count; $i++) {
 
     $prof     = $Profiles[($i - 1) % $Profiles.Count]
-    $machine  = Copy-JsonObject $skeleton
     $hostname = Get-DemoHostname -Index $i -ProfileKey $prof.Key
-    $stamp    = $baseDate.AddHours($i * 3)
+    $osName   = $DemoOs[$rng.Next(0, $DemoOs.Count)]
 
-    # --- identity: entirely synthetic, nothing read from the environment ---
-    $machine.Report.Id               = ('FOPS-DEMO-{0:D3}-{1}' -f $i, $prof.Key.ToUpper())
-    $machine.Report.GeneratedAt      = $stamp.ToString('yyyy-MM-ddTHH:mm:ss+02:00')
-    $machine.Report.GeneratedAtHuman = $stamp.ToString('dd/MM/yyyy HH:mm')
-    $machine.Report.Technician       = $DemoTechnician[$Language]
-    $machine.Report.CustomerContact  = $DemoCustomer[$Language]
-
-    $machine.Machine.Hostname  = $hostname
-    $machine.Machine.MakeModel = $DemoModels[$prof.ModelIdx]
-    $machine.Machine.Serial    = Get-DemoSerial -Index $i
-    $machine.Machine.Os        = $DemoOs[$rng.Next(0, $DemoOs.Count)]
-    $machine.Machine.Directory = if ($prof.Key -eq 'fresh') { 'Not joined' } else { 'Workplace Joined' }
-
-    # --- verdicts: exact per profile, recount from what was actually set ---
+    # --- verdicts: exact per profile ---
     $selection = Get-DemoCvSelection -Rng $rng -Skeleton $skeleton `
         -TargetCv $prof.TargetCv -NoTpm $prof.NoTpm
     $cvSet = $selection.Cv
 
-    $cv = 0; $pv = 0; $hp = 0
+    # The drift story is drawn from its own generator, seeded per machine, so
+    # asking for history does not shift the draws the single-scan fleet
+    # makes: -History 1 gives the same machines with or without this block.
+    $plan = Get-DemoDriftPlan -Seed ($Seed + $i * 7919) -Skeleton $skeleton `
+        -CvSet $cvSet -NoTpm $prof.NoTpm -Drift $prof.Drift -Scans $History
+    $scanCount = $History
+    if ($prof.Drift -eq 'silent' -and $History -gt 1) {
+        # The silent machine was scanned once and never again: the case a
+        # fleet view exists to make visible.
+        $scanCount = 1
+    }
 
-    foreach ($module in $machine.ModuleDetails) {
-        $mCv = 0; $mPv = 0; $mHp = 0
+    for ($k = 0; $k -lt $scanCount; $k++) {
 
-        foreach ($rule in $module.Rules) {
-            $originalStatus = $rule.Status
+        $machine = Copy-JsonObject $skeleton
+        $stamp   = $baseDate.AddDays($k * $IntervalDays).AddHours($i * 3)
 
-            $rule.Status = Get-DemoStatus -OriginalStatus $originalStatus `
-                -CvSet $cvSet -RuleId $rule.Id
+        # --- identity: entirely synthetic, nothing read from the environment ---
+        $machine.Report.Id               = ('FOPS-DEMO-{0:D3}-{1}' -f $i, $prof.Key.ToUpper())
+        if ($History -gt 1) { $machine.Report.Id += ('-S{0:D2}' -f ($k + 1)) }
+        $machine.Report.GeneratedAt      = $stamp.ToString('yyyy-MM-ddTHH:mm:ss+02:00', [System.Globalization.CultureInfo]::InvariantCulture)
+        $machine.Report.GeneratedAtHuman = $stamp.ToString('dd/MM/yyyy HH:mm', [System.Globalization.CultureInfo]::InvariantCulture)
+        $machine.Report.Technician       = $DemoTechnician[$Language]
+        $machine.Report.CustomerContact  = $DemoCustomer[$Language]
 
-            Set-DemoEvidence -Rule $rule -NewStatus $rule.Status `
-                -OriginalStatus $originalStatus -Language $Language
+        $machine.Machine.Hostname  = $hostname
+        $machine.Machine.MakeModel = $DemoModels[$prof.ModelIdx]
+        $machine.Machine.Serial    = Get-DemoSerial -Index $i
+        $machine.Machine.Os        = $osName
+        $machine.Machine.Directory = if ($prof.Key -eq 'fresh') { 'Not joined' } else { 'Workplace Joined' }
 
-            switch ($rule.Status) {
-                'cv' { $cv++; $mCv++ }
-                'pv' { $pv++; $mPv++ }
-                'hp' { $hp++; $mHp++ }
+        $verdicts = Get-DemoVerdicts -Plan $plan -Scan $k
+        $cv = 0; $pv = 0; $hp = 0
+
+        foreach ($module in $machine.ModuleDetails) {
+            $mCv = 0; $mPv = 0; $mHp = 0
+
+            foreach ($rule in $module.Rules) {
+                $originalStatus = $rule.Status
+                $v = $verdicts[$rule.Id]
+
+                $rule.Status = $v.Status
+                Set-DemoEvidence -Rule $rule -NewStatus $rule.Status `
+                    -OriginalStatus $originalStatus -Language $Language -FindingClass $v.Class
+                Set-DemoFindingClass -Rule $rule -Class $v.Class
+
+                switch ($rule.Status) {
+                    'cv' { $cv++; $mCv++ }
+                    'pv' { $pv++; $mPv++ }
+                    'hp' { $hp++; $mHp++ }
+                }
+            }
+
+            # Per-module counts are recomputed from the rules just assigned rather
+            # than adjusted incrementally, so they cannot drift from the detail.
+            $summaryModule = $machine.Modules | Where-Object { $_.Number -eq $module.Number }
+            if ($summaryModule) {
+                $summaryModule.Counts.Cv = $mCv
+                $summaryModule.Counts.Pv = $mPv
+                $summaryModule.Counts.Hp = $mHp
             }
         }
 
-        # Per-module counts are recomputed from the rules just assigned rather
-        # than adjusted incrementally, so they cannot drift from the detail.
-        $summaryModule = $machine.Modules | Where-Object { $_.Number -eq $module.Number }
-        if ($summaryModule) {
-            $summaryModule.Counts.Cv = $mCv
-            $summaryModule.Counts.Pv = $mPv
-            $summaryModule.Counts.Hp = $mHp
+        $machine.Summary.CountCV = $cv
+        $machine.Summary.CountPV = $pv
+        $machine.Summary.CountHP = $hp
+        $machine.Summary.Total   = $cv + $pv + $hp
+
+        $name = 'report-data.{0}.json' -f $hostname.ToLower()
+        if ($History -gt 1) { $name = 'report-data.{0}.{1}.json' -f $hostname.ToLower(), $stamp.ToString('yyyyMMdd', [System.Globalization.CultureInfo]::InvariantCulture) }
+        $outFile = Join-Path $OutputDir $name
+        $json    = $machine | ConvertTo-Json -Depth 12
+
+        # ASCII-safe write. The sample carries accented French, so this file is
+        # UTF-8; it is data, not source, and A1 does not apply to it.
+        [System.IO.File]::WriteAllText($outFile, $json, (New-Object System.Text.UTF8Encoding($false)))
+
+        $generated += [PSCustomObject]@{
+            Hostname = $hostname
+            Profile  = $prof.Label
+            Scan     = $k + 1
+            Cv       = $cv
+            Pv       = $pv
+            Hp       = $hp
+            Path     = $outFile
         }
+
+        Write-Host ("  [OK  ] {0,-22} {1,-38} cv:{2,2} pv:{3,2} hp:{4,2}" -f `
+            $hostname, $prof.Label, $cv, $pv, $hp)
     }
-
-    $machine.Summary.CountCV = $cv
-    $machine.Summary.CountPV = $pv
-    $machine.Summary.CountHP = $hp
-    $machine.Summary.Total   = $cv + $pv + $hp
-
-    $outFile = Join-Path $OutputDir ('report-data.{0}.json' -f $hostname.ToLower())
-    $json    = $machine | ConvertTo-Json -Depth 12
-
-    # ASCII-safe write. The sample carries accented French, so this file is
-    # UTF-8; it is data, not source, and A1 does not apply to it.
-    [System.IO.File]::WriteAllText($outFile, $json, (New-Object System.Text.UTF8Encoding($false)))
-
-    $generated += [PSCustomObject]@{
-        Hostname = $hostname
-        Profile  = $prof.Label
-        Cv       = $cv
-        Pv       = $pv
-        Hp       = $hp
-        Path     = $outFile
-    }
-
-    Write-Host ("  [OK  ] {0,-22} {1,-38} cv:{2,2} pv:{3,2} hp:{4,2}" -f `
-        $hostname, $prof.Label, $cv, $pv, $hp)
 }
 
 # ------------------------------------------------------------------- rendering
@@ -414,7 +558,12 @@ if ($Render) {
 
 Write-Host ''
 Write-Host '--------------------------------------------------------------------------'
-Write-Host ("  {0} machine(s) written to {1}" -f $generated.Count, $OutputDir)
+$hostCount = @($generated | ForEach-Object { $_.Hostname } | Sort-Object -Unique).Count
+if ($History -gt 1) {
+    Write-Host ("  {0} machine(s), {1} scan(s) written to {2}" -f $hostCount, $generated.Count, $OutputDir)
+} else {
+    Write-Host ("  {0} machine(s) written to {1}" -f $generated.Count, $OutputDir)
+}
 Write-Host '--------------------------------------------------------------------------'
 Write-Host ''
 
