@@ -194,8 +194,9 @@ report under its own name is an MSP that does not buy. `COMMERCIAL-LICENSING.md`
 already lists "signed reports under an organisation's own identity" as a
 commercial-tier candidate.
 
-One file, `CONFIG/branding.json`, is the single source of identity: product
-name, short name, colours, logo, report letterhead, support contact.
+One file, `CONFIG/brand.json`, is the single source of identity: product
+name, colours, logo, report letterhead. (It already existed when 7.3 started;
+the design first called it `branding.json`. No second file was added.)
 
 **Brand and version become tokens, not literals.** Today `common.appName` is
 `"FieldOps Pro"` and `launcher.banner.title` contains `"FIELDOPS PRO v2.1"`.
@@ -258,8 +259,25 @@ disable a security control to run it.
 
 ## Decisions required before 7.3 starts
 
-- [ ] OV or EV code-signing certificate -- and under which legal entity
-- [ ] Is white-labelling free-tier or commercial-tier? (affects `COMMERCIAL-LICENSING.md` section 4)
-- [ ] Does the signing identity also sign reports, or only scripts?
+- [x] OV or EV code-signing certificate -- and under which legal entity
+- [x] Is white-labelling free-tier or commercial-tier? (affects `COMMERCIAL-LICENSING.md` section 4)
+- [x] Does the signing identity also sign reports, or only scripts?
 
 None of these can be answered by engineering.
+
+**Decided 2026-12-13 by the owner:**
+
+- **Signing: Azure Artifact Signing**, neither OV nor EV. About USD 10 a
+  month, no hardware token, the key never leaves Azure. Since 2024 an EV
+  certificate no longer skips SmartScreen, so EV buys nothing here. It needs
+  a registered organisation in the EU (individuals are eligible only in the
+  US and Canada), which is the same entity question `COMMERCIAL-LICENSING.md`
+  raises.
+- **Branding is free; reports signed under a customer's own identity are
+  the commercial tier.** The code is Apache 2.0, so anyone may rebrand it
+  anyway; selling the rebrand would be selling nothing. Attribution and
+  `NOTICE` stay whatever the branding.
+- **The release identity signs scripts only.** A report is produced on the
+  customer's machine, often offline; signing it with the release key would
+  mean shipping the key or calling Azure from there. Reports keep their
+  SHA-256 integrity block, and the manifest covers every shipped file.

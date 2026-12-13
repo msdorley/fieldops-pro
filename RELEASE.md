@@ -115,6 +115,16 @@ Remove-Item "$stage\tests"           -Recurse -Force -ErrorAction SilentlyContin
 Remove-Item "$stage\schemas"         -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item "$stage\SCRIPTS\Archive" -Recurse -Force -ErrorAction SilentlyContinue
 
+# Sign every deployed script (7.3-D1). Azure Artifact Signing: sign in
+# first (az login); metadata.json names the account and certificate profile
+# and stays off the stick. See "Signing" below for the one-time setup.
+.\TOOLS\Invoke-ReleaseSigning.ps1 -Root $stage -Mode ArtifactSigning `
+    -SignToolPath $signtool -DlibPath $dlib -MetadataPath $signingMetadata
+
+# Last step before compressing: a SHA-256 for every shipped file (7.3-D2).
+# Anything that changes a file after this, signing included, must come first.
+.\TOOLS\New-ReleaseManifest.ps1 -Root $stage -Version $ver
+
 Compress-Archive -Path "$stage\*" -DestinationPath ".\fieldops-pro-$ver.zip" -Force
 ```
 
@@ -132,6 +142,38 @@ The two exclusion lists -- what A5 declines to audit, and what this build remove
 -- must stay identical. `Audit.Repo.Tests.ps1` asserts exactly that, so the pair
 cannot drift apart silently.
 
+### Signing (one-time setup, 7.3-D1)
+
+Signed scripts run under `RemoteSigned` and `AllSigned`, so customers no
+longer have to bypass their execution policy. The route is **Azure Artifact
+Signing** (decided 2026-12-13): the key stays in Azure, there is no token to
+lose, and every signature is timestamped so it outlives the certificate.
+
+1. An Azure subscription, an Artifact Signing account and a certificate
+   profile for the business entity (identity validation takes a few
+   business days; individuals outside the US and Canada are not eligible).
+2. The Windows SDK SignTool (10.0.2261.755 or later) and the Artifact
+   Signing dlib, both x64. Set `$signtool` and `$dlib` to their paths.
+3. A `metadata.json` outside the repository, `$signingMetadata`:
+
+   ```json
+   { "Endpoint": "https://weu.codesigning.azure.net",
+     "CodeSigningAccountName": "<account>",
+     "CertificateProfileName": "<profile>" }
+   ```
+
+   The endpoint must match the account's region (West Europe shown).
+
+`Invoke-ReleaseSigning.ps1` refuses to sign a repository checkout, checks
+every file is signed afterwards, and stops the release if signing ever
+broke the ASCII and no-BOM laws (A1, A2).
+
+**Test once on a genuinely offline machine** before the first signed
+release: run the launcher from the stick with networking disabled and
+record whether signature or revocation checking delays or blocks it.
+Write the result into `DOCS/INSTALL.md`; it decides what we may claim
+about air-gapped use.
+
 ### Verify the artifact
 
 Extract it somewhere clean and treat it as a customer would:
@@ -141,9 +183,11 @@ Expand-Archive .\fieldops-pro-v0.6.0.zip -DestinationPath $env:TEMP\fieldops-ver
 & "$env:TEMP\fieldops-verify\SCRIPTS\Core\Test-Installation.ps1"
 ```
 
-It must report **READY**. If it does not, the zip is wrong -- not the self-test.
+It must report **READY**, with a `Release manifest` line saying every file
+matches. If it does not, the zip is wrong -- not the self-test.
 
-- [ ] Self-test reports READY from the extracted zip
+- [ ] Self-test reports READY from the extracted zip, `Release manifest` OK
+- [ ] `Get-AuthenticodeSignature .\SCRIPTS\FieldOps-Launcher.ps1` reports `Valid`
 - [ ] `Get-ChildItem -Recurse -Filter *.json | Select-String 'sk-ant'` finds nothing
 - [ ] A French report renders with correct accents from the extracted copy
 

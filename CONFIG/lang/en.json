@@ -2403,7 +2403,8 @@
         "signedCopyTitle": "Signed copy",
         "signedCopyBody": "The HTML file is the writable original; the PDF is its fixed impression. The document fingerprint above is computed on the report with the signature fields empty. To verify a signed copy: clear the eight marked fields, recompute the fingerprint, compare. The findings fingerprint verifies on either copy with no manipulation at all — that is the one that carries the substance.",
         "engineTitle": "Evaluation engine",
-        "engineBody": "The 42 rules were evaluated by {product} {version}. A verdict depends on the version that produced it: a rule marked compliant under an earlier version does not assert the same thing. The findings fingerprint above is to be read together with this number."
+        "engineBody": "The 42 rules were evaluated by {product} {version}. A verdict depends on the version that produced it: a rule marked compliant under an earlier version does not assert the same thing. The findings fingerprint above is to be read together with this number.",
+        "attribution": "Built on FieldOps Pro, open-source software published under the Apache License 2.0. The NOTICE file shipped with this tool names the original work and must stay with it."
       },
       "classification": {
         "default": "Restricted distribution",

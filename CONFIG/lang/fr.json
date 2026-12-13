@@ -2403,7 +2403,8 @@
         "signedCopyTitle": "Exemplaire signé",
         "signedCopyBody": "Le fichier HTML est l'original inscriptible ; le PDF en est le tirage, figé. L'empreinte du document ci-dessus est calculée sur le rapport dont les champs de signature sont vides. Pour vérifier un exemplaire signé : vider les huit champs marqués, recalculer l'empreinte, la comparer. L'empreinte des constats, elle, se vérifie sur les deux exemplaires sans manipulation — c'est elle qui porte le fond.",
         "engineTitle": "Moteur d'évaluation",
-        "engineBody": "Les 42 règles ont été évaluées par {product} {version}. Un verdict dépend de la version qui l'a produit : une règle « conforme » sous une version antérieure n'affirme pas la même chose. L'empreinte des constats ci-dessus est donc à lire avec ce numéro."
+        "engineBody": "Les 42 règles ont été évaluées par {product} {version}. Un verdict dépend de la version qui l'a produit : une règle « conforme » sous une version antérieure n'affirme pas la même chose. L'empreinte des constats ci-dessus est donc à lire avec ce numéro.",
+        "attribution": "Construit sur FieldOps Pro, logiciel libre publié sous licence Apache 2.0. Le fichier NOTICE livré avec cet outil nomme l'œuvre d'origine et doit l'accompagner."
       },
       "classification": {
         "default": "Diffusion restreinte",

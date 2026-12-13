@@ -169,7 +169,9 @@ irrelevant to a single technician:
 - Central aggregation across sites over time
 - Multi-tenant reporting for a managed service provider
 - Integration with a customer's existing systems (SIEM, ticketing, MDM)
-- Signed reports under an organisation's own identity
+- Signed reports under an organisation's own identity (confirmed as the
+  commercial white-label feature, 2026-12-13; rebranding through
+  `CONFIG/brand.json` stays free, with attribution kept)
 - Custom rule sets beyond the ANSSI 42
 - Priority support and a response commitment
 

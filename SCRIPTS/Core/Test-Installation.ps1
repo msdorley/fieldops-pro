@@ -254,6 +254,7 @@ $core = @(
     'SCRIPTS\Core\Utils.psm1',
     'SCRIPTS\Core\Logger.psm1',
     'SCRIPTS\Core\FieldOps-Locale.psm1',
+    'SCRIPTS\Core\FieldOps-Manifest.psm1',
     'SCRIPTS\Templates\anssi-diagnostic.html'
 )
 
@@ -424,6 +425,64 @@ try {
 } catch {
     Add-Check 'Writable media' 'WARN' 'deployment root is not writable' `
               'Reports and logs cannot be written here. Use -OutputRoot to redirect them.'
+}
+
+# --------------------------------------------------------------------------
+# 9. Release manifest (7.3-D2)
+# --------------------------------------------------------------------------
+# A release carries MANIFEST.json, a SHA-256 for every file it ships. Every
+# file matching means the stick is complete and unmodified since the build;
+# a difference names the file. A development checkout has no manifest and
+# says so without a warning; anything else without one is not a release
+# build. Files in a code directory that the release does not ship are what
+# extracting over an older version leaves behind.
+$manifestMod = Join-Path $Root 'SCRIPTS\Core\FieldOps-Manifest.psm1'
+if (-not (Test-Path -LiteralPath $manifestMod)) {
+    Add-Check 'Release manifest' 'FAIL' 'FieldOps-Manifest.psm1 missing; the stick cannot be verified' `
+              'Re-extract from the release zip.'
+} else {
+    $mf = $null
+    try {
+        Import-Module $manifestMod -Force -DisableNameChecking -ErrorAction Stop
+        $mf = Test-ReleaseManifest -Root $Root
+    } catch {
+        Add-Check 'Release manifest' 'FAIL' ("verification failed: {0}" -f $_) 'Re-extract from the release zip.'
+    }
+    if ($mf) {
+        switch ($mf.State) {
+            'Verified' {
+                Add-Check 'Release manifest' 'OK' ("all {0} files match release v{1}" -f $mf.FileCount, $mf.Product)
+            }
+            'Modified' {
+                $named = @($mf.Changed | ForEach-Object { "changed: $_" }) + @($mf.Missing | ForEach-Object { "missing: $_" })
+                $shown = @($named | Select-Object -First 5) -join '; '
+                if ($named.Count -gt 5) { $shown += ("; and {0} more" -f ($named.Count - 5)) }
+                Add-Check 'Release manifest' 'FAIL' ("{0} changed, {1} missing since release v{2}" -f $mf.Changed.Count, $mf.Missing.Count, $mf.Product) `
+                          ($shown + '. Re-extract from the release zip.')
+            }
+            'Unreadable' {
+                Add-Check 'Release manifest' 'FAIL' 'MANIFEST.json cannot be read' 'Re-extract from the release zip.'
+            }
+            default {
+                if (Test-Path -LiteralPath (Join-Path $Root '.git')) {
+                    Add-Check 'Release manifest' 'OK' 'development checkout; no manifest expected'
+                } else {
+                    Add-Check 'Release manifest' 'WARN' 'no MANIFEST.json; this is not a release build' `
+                              'Files cannot be verified. Deploy from a release zip.'
+                }
+            }
+        }
+        if ($mf.State -eq 'Verified' -or $mf.State -eq 'Modified') {
+            if ($mf.Unexpected.Count -gt 0) {
+                $shown = @($mf.Unexpected | Select-Object -First 5) -join ', '
+                if ($mf.Unexpected.Count -gt 5) { $shown += (", and {0} more" -f ($mf.Unexpected.Count - 5)) }
+                Add-Check 'Stale files' 'WARN' ("{0} file(s) the release does not ship" -f $mf.Unexpected.Count) `
+                          ("Left by an older version? " + $shown + '. Delete them, or extract to an empty stick.')
+            } else {
+                Add-Check 'Stale files' 'OK' 'none'
+            }
+        }
+    }
 }
 
 # --------------------------------------------------------------------------

@@ -14,7 +14,37 @@ only lists additions is a marketing document.
 
 ## [Unreleased]
 
-Nothing yet.
+Stream 7.3 (provenance). This will be a MINOR release: it adds new release
+tooling and a new self-test check. Nothing changes in the compliance verdicts
+or the JSON sidecars.
+
+### Added
+
+- **A release now proves it is complete and unmodified (7.3-D2).** The build
+  writes `MANIFEST.json`, the SHA-256 of every file it ships
+  (`TOOLS/New-ReleaseManifest.ps1`, module `SCRIPTS/Core/FieldOps-Manifest.psm1`).
+  The self-test gains a "Release manifest" check: it FAILs and names the file
+  when a file was edited or deleted, and WARNs on scripts that an older release
+  left behind. Reports, logs, `technician.json` and operator tools in `TOOLS/`
+  are runtime files and are not checked. A development checkout (with `.git`)
+  is reported as such, not as a failure.
+- **Release signing step (7.3-D1).** `TOOLS/Invoke-ReleaseSigning.ps1` signs
+  every script of a staged release with Azure Artifact Signing (the chosen
+  route) or a local certificate, then checks each file still parses as ASCII
+  with no BOM. RELEASE.md now signs before writing the manifest, so the
+  manifest covers the signed bytes. It is ready to use once the signing
+  account exists; until then releases stay unsigned.
+- **A rebranded report still names its origin (7.3-D3).** Branding through
+  `CONFIG/brand.json` stays free. When the product name is changed, the
+  report's provenance page adds one line saying it is built on FieldOps Pro
+  under the Apache License 2.0 and that NOTICE travels with it.
+
+### Decided
+
+- Code signing through Azure Artifact Signing; branding free for everyone,
+  reports signed under a customer's own identity as the commercial tier; the
+  release identity signs scripts only, while reports keep their SHA-256
+  integrity block. Recorded in `DOCS/PHASE-7-DESIGN.md`.
 
 ---
 

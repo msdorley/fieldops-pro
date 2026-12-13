@@ -926,6 +926,10 @@ function Get-ProvenanceBlocks {
     $b += New-Block -Html $vd -HeightMm 58.0
 
     $eng = TX 'provenance.engineBody' @{ version = $script:ProductVersion }
+    # 7.3-D3 : une marque blanche change le nom, jamais l'origine. Sous un autre
+    # nom, le moteur dit encore sur quoi il est construit (Apache 2.0, NOTICE).
+    # La cle porte le nom en clair, pas {product} : la substitution ne la touche pas.
+    if ($script:IsRebranded) { $eng = $eng + ' ' + (TX 'provenance.attribution') }
     $b += New-Block -Html ('<h3 style="margin-top:var(--u)">' + (ConvertTo-HtmlSafe (TX 'provenance.engineTitle')) + '</h3>' +
                            '<p class="sm">' + (ConvertTo-HtmlSafe $eng) + '</p>') `
                     -HeightMm (12.0 + (Get-TextMm -Text $eng -Pt 9.2 -Lh 1.5 -Cpl 86) + 4.5)
@@ -1505,6 +1509,7 @@ $script:ProductVersion = $productVersion
 $brand = Get-BrandProfile -ConfigDir (Join-Path $ProjectRoot 'CONFIG')
 $script:Mark          = Get-BrandMark -Brand $brand -Size 11
 $script:BrandNameHtml = Get-BrandNameHtml -Brand $brand
+$script:IsRebranded   = ($brand.ProductName -ne 'FieldOps Pro')
 
 # Marquage de diffusion : celui demande a la collecte, sinon celui du bundle.
 $script:Classification = ''

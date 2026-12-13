@@ -73,6 +73,7 @@ BeforeAll {
         'SCRIPTS\Core\Utils.psm1'
         'SCRIPTS\Core\Logger.psm1'
         'SCRIPTS\Core\FieldOps-Locale.psm1'
+        'SCRIPTS\Core\FieldOps-Manifest.psm1'
         'SCRIPTS\Compliance\Build-ANSSIData.ps1'
         'SCRIPTS\Templates\anssi-diagnostic.html'
         'CONFIG\lang\fr.json'
@@ -99,6 +100,11 @@ BeforeAll {
         throw ("Fixture cannot be built; these files are missing from the tree: {0}. " +
                "If one was renamed, update the list in this test -- do not stub it." -f ($missing -join ', '))
     }
+
+    # A real release carries MANIFEST.json (7.3-D2), written by the build as its
+    # last step. The fixture is a freshly extracted release, so it has one too.
+    Import-Module (Join-Path $script:Fresh 'SCRIPTS\Core\FieldOps-Manifest.psm1') -Force -DisableNameChecking
+    $null = New-ReleaseManifest -Root $script:Fresh -Version '0.0.0-test'
 
     function Invoke-SelfTest {
         param([string]$Root)
@@ -320,5 +326,76 @@ Describe 'A genuinely broken deployment still fails (6.4-D17)' {
         finally {
             Remove-Item -LiteralPath $broken -Recurse -Force -ErrorAction SilentlyContinue
         }
+    }
+}
+
+Describe 'The stick proves itself against its manifest (7.3-D2)' {
+
+    # Each case works on its own copy of the fixture, so a deliberate
+    # corruption here cannot leak into the clean-deployment tests above.
+    BeforeAll {
+        function New-FixtureCopy {
+            $c = Join-Path ([System.IO.Path]::GetTempPath()) ("fosman-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+            Copy-Item -LiteralPath $script:Fresh -Destination $c -Recurse -Force
+            return $c
+        }
+    }
+
+    It 'a clean release reports every file matching' {
+        $out = Invoke-SelfTest -Root $script:Fresh
+        $out | Should -Match '\[OK\s*\]\s*Release manifest\s+all \d+ files match release v0\.0\.0-test'
+        $out | Should -Match '\[OK\s*\]\s*Stale files\s+none'
+    }
+
+    It 'an edited file is a FAIL that names the file' {
+        $c = New-FixtureCopy
+        try {
+            Add-Content -LiteralPath (Join-Path $c 'SCRIPTS\Core\Utils.psm1') -Value '# edited'
+            $out = Invoke-SelfTest -Root $c
+            $out | Should -Match '\[FAIL\]\s*Release manifest'
+            $out | Should -Match 'changed: SCRIPTS/Core/Utils\.psm1'
+            $out | Should -Not -Match 'FAIL:\s*0'
+        } finally { Remove-Item -LiteralPath $c -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'a deleted file is a FAIL that names the file' {
+        $c = New-FixtureCopy
+        try {
+            Remove-Item -LiteralPath (Join-Path $c 'NOTICE') -Force
+            $out = Invoke-SelfTest -Root $c
+            $out | Should -Match 'missing: NOTICE'
+        } finally { Remove-Item -LiteralPath $c -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'a script the release does not ship is reported as stale' {
+        $c = New-FixtureCopy
+        try {
+            Set-Content -LiteralPath (Join-Path $c 'SCRIPTS\Core\Old-Leftover.ps1') -Value '# from an older release'
+            $out = Invoke-SelfTest -Root $c
+            $out | Should -Match '\[WARN\]\s*Stale files'
+            $out | Should -Match 'SCRIPTS/Core/Old-Leftover\.ps1'
+        } finally { Remove-Item -LiteralPath $c -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'reports and operator files are not stale' {
+        $c = New-FixtureCopy
+        try {
+            New-Item -ItemType Directory -Path (Join-Path $c 'REPORTS') -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $c 'REPORTS\PCHealth_X.html') -Value 'report'
+            New-Item -ItemType Directory -Path (Join-Path $c 'TOOLS\Diagnostics') -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $c 'TOOLS\Diagnostics\HWiNFO64.exe') -Value 'tool'
+            $out = Invoke-SelfTest -Root $c
+            $out | Should -Match 'WARN:\s*0'
+            $out | Should -Match 'FAIL:\s*0'
+        } finally { Remove-Item -LiteralPath $c -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'a copy with no manifest and no .git is a WARN, not READY' {
+        $c = New-FixtureCopy
+        try {
+            Remove-Item -LiteralPath (Join-Path $c 'MANIFEST.json') -Force
+            $out = Invoke-SelfTest -Root $c
+            $out | Should -Match '\[WARN\]\s*Release manifest\s+no MANIFEST\.json'
+        } finally { Remove-Item -LiteralPath $c -Recurse -Force -ErrorAction SilentlyContinue }
     }
 }
