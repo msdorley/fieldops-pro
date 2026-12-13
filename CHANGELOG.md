@@ -14,7 +14,18 @@ only lists additions is a marketing document.
 
 ## [Unreleased]
 
-Phase 8.1: the ANSSI findings mapped to NIS2 and ISO/IEC 27001.
+Nothing yet.
+
+---
+
+## [0.9.0] - 2026-12-13
+
+Phase 8.1: the ANSSI report reads its findings against NIS2 and ISO/IEC 27001.
+This is a MINOR release: a new report section and a new `-Frameworks` option.
+The 42 ANSSI verdicts, the JSON sidecar and `-Frameworks none` output are
+unchanged. Guide: `DOCS/MULTI-FRAMEWORK.md`.
+
+961 tests: 960 pass and 1 is skipped on purpose (A8, with its reason recorded).
 
 ### Added
 
@@ -597,7 +608,8 @@ Initial release.
 
 ---
 
-[Unreleased]: https://github.com/msdorley/fieldops-pro/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/msdorley/fieldops-pro/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/msdorley/fieldops-pro/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/msdorley/fieldops-pro/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/msdorley/fieldops-pro/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/msdorley/fieldops-pro/compare/v0.6.1...v0.7.0

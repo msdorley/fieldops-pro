@@ -227,6 +227,12 @@ Force local-only with `-NoAI` on any script.
 
 ---
 
+## NIS2 and ISO/IEC 27001
+
+The ANSSI report also reads its findings against NIS2 Article 21(2) and
+ISO/IEC 27001:2022 Annex A, as technical posture, not compliance. See
+[MULTI-FRAMEWORK.md](MULTI-FRAMEWORK.md); `-Frameworks none` turns it off.
+
 ## Language
 
 Set `Language` in `CONFIG\technician.json`, or per run:

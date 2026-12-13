@@ -63,7 +63,7 @@ country or framework.
 
 ```powershell
 # 1. Extract the release to a USB stick
-Expand-Archive .\fieldops-pro-v0.8.0.zip -DestinationPath E:\ -Force
+Expand-Archive .\fieldops-pro-v0.9.0.zip -DestinationPath E:\ -Force
 
 # 2. Verify the deployment before trusting it in the field
 E:\SCRIPTS\Core\Test-Installation.ps1
@@ -220,7 +220,7 @@ product.
 
 ## Status
 
-**v0.8.0**, pre-1.0. The schemas, status vocabulary, script parameters and
+**v0.9.0**, pre-1.0. The schemas, status vocabulary, script parameters and
 directory layout are treated as a public contract and versioned accordingly,
 even though `0.x` under SemVer would permit otherwise -- see
 [VERSIONING.md](VERSIONING.md).

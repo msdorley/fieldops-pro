@@ -9,7 +9,7 @@
     that changes a file (signing included) and immediately before
     Compress-Archive. Test-Installation.ps1 checks the stick against it.
 .EXAMPLE
-    .\TOOLS\New-ReleaseManifest.ps1 -Root $stage -Version 0.8.0
+    .\TOOLS\New-ReleaseManifest.ps1 -Root $stage -Version 0.9.0
 #>
 [CmdletBinding()]
 param(
