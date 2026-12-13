@@ -726,12 +726,9 @@
       "rule": "R38",
       "nis2": {
         "controls": [
-          "Art21-2-f",
-          "Art21-2-a"
+          "Art21-2-f"
         ],
         "irSections": [
-          "2.2",
-          "2.3",
           "7"
         ],
         "confidence": "high"

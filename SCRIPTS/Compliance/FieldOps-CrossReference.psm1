@@ -120,7 +120,9 @@ function Get-FrameworkPosture {
 
         $gap = $null
         if ($c.PSObject.Properties.Name -contains 'gapCategory') { $gap = "$($c.gapCategory)" }
-        $irAll = @($links | ForEach-Object { $_.IrSections } | Sort-Object -Unique)
+        # Numeric order: 4.2 before 13.2, 6.9 before 6.10.
+        $irAll = @($links | ForEach-Object { $_.IrSections } | Sort-Object -Unique |
+                   Sort-Object { (@($_.Split('.') | ForEach-Object { $_.PadLeft(3, '0') })) -join '.' })
 
         $controls += [PSCustomObject]@{
             Id          = "$($c.id)"

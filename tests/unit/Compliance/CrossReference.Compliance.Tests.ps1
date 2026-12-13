@@ -87,6 +87,16 @@ Describe 'Cross-reference posture' -Tag 'Fast' {
         $s.Mapped | Should -Be 2
     }
 
+    It 'lists Regulation sections in numeric order' {
+        $set = New-Set
+        $set.Mappings = @(
+            [PSCustomObject]@{ rule = 'R1'; iso27001 = [PSCustomObject]@{ controls = @('C1'); confidence = 'high'; irSections = @('13.2', '6.10') } }
+            [PSCustomObject]@{ rule = 'R2'; iso27001 = [PSCustomObject]@{ controls = @('C1'); confidence = 'high'; irSections = @('4.2', '6.9') } }
+        )
+        $p = Get-FrameworkPosture -Verdicts @{} -FrameworkId 'iso27001' -Set $set
+        @($p.Controls[0].IrSections) | Should -Be @('4.2', '6.9', '6.10', '13.2')
+    }
+
     It 'reads the verdicts out of report-data.json' {
         $rd = [PSCustomObject]@{ ModuleDetails = @(
             [PSCustomObject]@{ Rules = @([PSCustomObject]@{ Id = 'R1'; FindingClass = 'ok' }) }
