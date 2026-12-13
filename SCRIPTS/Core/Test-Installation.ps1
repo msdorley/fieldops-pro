@@ -473,6 +473,9 @@ if (-not (Test-Path -LiteralPath $manifestMod)) {
             }
         }
         if ($mf.State -eq 'Verified' -or $mf.State -eq 'Modified') {
+            if ($mf.Customised.Count -gt 0) {
+                Add-Check 'Customised files' 'OK' ("{0} edited by the operator: {1}" -f $mf.Customised.Count, (@($mf.Customised) -join ', '))
+            }
             if ($mf.Unexpected.Count -gt 0) {
                 $shown = @($mf.Unexpected | Select-Object -First 5) -join ', '
                 if ($mf.Unexpected.Count -gt 5) { $shown += (", and {0} more" -f ($mf.Unexpected.Count - 5)) }

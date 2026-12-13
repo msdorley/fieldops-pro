@@ -95,6 +95,27 @@ Describe 'Release manifest' -Tag 'Fast' {
         @($j.files.path) | Should -Not -Contain 'CONFIG/technician.json'
     }
 
+    It 'treats an edited brand.json as customised, not as a failure' {
+        $r = New-Tree
+        Set-Content -LiteralPath (Join-Path $r 'CONFIG\brand.json') -Value '{"productName":"FieldOps Pro"}'
+        $null = New-ReleaseManifest -Root $r -Version '9.9.9'
+        Set-Content -LiteralPath (Join-Path $r 'CONFIG\brand.json') -Value '{"productName":"Acme IT"}'
+        $m = Test-ReleaseManifest -Root $r
+        $m.State      | Should -Be 'Verified'
+        $m.Changed    | Should -BeNullOrEmpty
+        $m.Customised | Should -Be @('CONFIG/brand.json')
+    }
+
+    It 'still fails when brand.json is deleted' {
+        $r = New-Tree
+        Set-Content -LiteralPath (Join-Path $r 'CONFIG\brand.json') -Value '{}'
+        $null = New-ReleaseManifest -Root $r -Version '9.9.9'
+        Remove-Item -LiteralPath (Join-Path $r 'CONFIG\brand.json')
+        $m = Test-ReleaseManifest -Root $r
+        $m.State   | Should -Be 'Modified'
+        $m.Missing | Should -Be @('CONFIG/brand.json')
+    }
+
     It 'says Absent when there is no manifest' {
         (Test-ReleaseManifest -Root (New-Tree)).State | Should -Be 'Absent'
     }

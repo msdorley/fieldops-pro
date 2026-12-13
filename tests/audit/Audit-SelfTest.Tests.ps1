@@ -78,6 +78,7 @@ BeforeAll {
         'SCRIPTS\Templates\anssi-diagnostic.html'
         'CONFIG\lang\fr.json'
         'CONFIG\lang\en.json'
+        'CONFIG\brand.json'
         # One face of each family. If the font assets stop shipping, this list
         # fails here rather than in a customer's hands three weeks later, when
         # the only symptom is a report that looks subtly wrong and nobody can
@@ -386,6 +387,19 @@ Describe 'The stick proves itself against its manifest (7.3-D2)' {
             Set-Content -LiteralPath (Join-Path $c 'TOOLS\Diagnostics\HWiNFO64.exe') -Value 'tool'
             $out = Invoke-SelfTest -Root $c
             $out | Should -Match 'WARN:\s*0'
+            $out | Should -Match 'FAIL:\s*0'
+        } finally { Remove-Item -LiteralPath $c -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'white-label branding (an edited brand.json) is reported, not a FAIL' {
+        $c = New-FixtureCopy
+        try {
+            $bp = Join-Path $c 'CONFIG\brand.json'
+            $b = [System.IO.File]::ReadAllText($bp) -replace '"productName":\s*"[^"]*"', '"productName": "Acme IT"'
+            [System.IO.File]::WriteAllText($bp, $b, (New-Object System.Text.UTF8Encoding($false)))
+            $out = Invoke-SelfTest -Root $c
+            $out | Should -Match '\[OK\s*\]\s*Release manifest\s+all \d+ files match'
+            $out | Should -Match '\[OK\s*\]\s*Customised files\s+1 edited by the operator: CONFIG/brand\.json'
             $out | Should -Match 'FAIL:\s*0'
         } finally { Remove-Item -LiteralPath $c -Recurse -Force -ErrorAction SilentlyContinue }
     }

@@ -29,6 +29,11 @@ $script:RuntimePrefixes = @(
     'DRIVERS/', 'ISO/', 'ISOs/', 'System Volume Information/', '$RECYCLE.BIN/'
 )
 $script:RuntimeFiles = @('CONFIG/technician.json', 'CONFIG/secrets.json')
+# Shipped files the operator is invited to edit (free white-label branding).
+# They stay in the manifest, so a re-extract restores them, but an edit is
+# reported as Customised, not as a change that fails verification. A missing
+# one is still Missing: the renderer needs it.
+$script:CustomisableFiles = @('CONFIG/brand.json')
 $script:RuntimePatterns = @('^CONFIG/[^/]+\.local\.json$', '^\.fieldops-write-probe-', '(^|/)desktop\.ini$', '(^|/)Thumbs\.db$')
 
 # Where a file the manifest does not list means something is wrong: code,
@@ -110,13 +115,15 @@ function Test-ReleaseManifest {
         Compare the tree at -Root with its MANIFEST.json.
     .OUTPUTS
         State: Verified, Modified, Absent or Unreadable; Changed and Missing
-        (listed files that differ or are gone); Unexpected (files in a code
-        directory that the release does not ship); Product; FileCount.
+        (listed files that differ or are gone); Customised (operator-editable
+        files such as CONFIG/brand.json that differ: reported, not a failure);
+        Unexpected (files in a code directory that the release does not ship);
+        Product; FileCount.
     #>
     param([Parameter(Mandatory)][string]$Root)
     $result = [PSCustomObject]@{
         State = 'Absent'; Product = ''; FileCount = 0
-        Changed = @(); Missing = @(); Unexpected = @(); Error = ''
+        Changed = @(); Missing = @(); Customised = @(); Unexpected = @(); Error = ''
     }
     $path = Join-Path $Root $script:ManifestName
     if (-not (Test-Path -LiteralPath $path)) { return $result }
@@ -133,7 +140,11 @@ function Test-ReleaseManifest {
         $listed[([string]$e.path).ToLowerInvariant()] = $true
         $full = Join-Path $Root ([string]$e.path)
         if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { $result.Missing += [string]$e.path; continue }
-        if ((Get-ManifestFileHash -LiteralPath $full) -ne ([string]$e.sha256).ToLowerInvariant()) { $result.Changed += [string]$e.path }
+        if ((Get-ManifestFileHash -LiteralPath $full) -ne ([string]$e.sha256).ToLowerInvariant()) {
+            $isCustom = $false
+            foreach ($cf in $script:CustomisableFiles) { if ([string]$e.path -ieq $cf) { $isCustom = $true } }
+            if ($isCustom) { $result.Customised += [string]$e.path } else { $result.Changed += [string]$e.path }
+        }
     }
     $result.FileCount = $listed.Count
     foreach ($c in @(Get-ManifestCandidateFiles -Root $Root)) {
