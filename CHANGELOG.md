@@ -25,7 +25,7 @@ release can be signed, and a rebranded report still names its origin. This is
 a MINOR release: it adds release tooling and a self-test check. The compliance
 verdicts and the JSON sidecars are unchanged.
 
-924 tests: 923 pass and 1 is skipped on purpose (A8, with its reason recorded).
+925 tests: 924 pass and 1 is skipped on purpose (A8, with its reason recorded).
 
 ### Added
 

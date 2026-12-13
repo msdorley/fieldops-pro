@@ -51,9 +51,30 @@ Describe 'Release signing keeps scripts lawful (7.3-D1)' -Tag 'Slow' -Skip:(-not
             New-Item -ItemType Directory -Path (Split-Path $dst -Parent) -Force | Out-Null
             Copy-Item -LiteralPath (Join-Path $script:RepoRoot $rel) -Destination $dst -Force
         }
-        $script:Cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=FieldOps Pro test signing (throwaway)' `
-            -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(1)
-        & $script:Signer -Root $script:Stage -Mode Certificate -Thumbprint $script:Cert.Thumbprint -TimestampUrl '' | Out-Null
+        # Two different failures, kept apart on purpose. A machine that cannot
+        # create a throwaway certificate (policy, a locked-down store) cannot
+        # run this test at all: that is a SKIP with the reason, never a FAIL.
+        # Signing that breaks a law is the very defect this file exists to
+        # catch: that stays a FAIL, reported once with the signer's own words
+        # rather than as a crash of the whole block.
+        $script:NoCert    = $null
+        $script:SignError = $null
+        $script:SignLog   = New-Object System.Collections.ArrayList
+        $script:Cert      = $null
+        try {
+            $script:Cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=FieldOps Pro test signing (throwaway)' `
+                -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(1) -ErrorAction Stop
+        } catch {
+            $script:NoCert = "this machine cannot create a throwaway code-signing certificate ($($_.Exception.Message))"
+        }
+        if ($script:Cert) {
+            try {
+                & $script:Signer -Root $script:Stage -Mode Certificate -Thumbprint $script:Cert.Thumbprint -TimestampUrl '' *>&1 |
+                    ForEach-Object { [void]$script:SignLog.Add("$_") }
+            } catch {
+                $script:SignError = $_.Exception.Message + ' ' + ((@($script:SignLog) | Where-Object { $_ -match '\[X\]' }) -join '; ')
+            }
+        }
     }
 
     AfterAll {
@@ -61,30 +82,40 @@ Describe 'Release signing keeps scripts lawful (7.3-D1)' -Tag 'Slow' -Skip:(-not
         if ($script:Stage -and (Test-Path -LiteralPath $script:Stage)) { Remove-Item -LiteralPath $script:Stage -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
+    It 'signs the stage without breaking a law' {
+        if ($script:NoCert) { Set-ItResult -Skipped -Because $script:NoCert }
+        $script:SignError | Should -BeNullOrEmpty
+    }
+
     It '<_> carries a signature by the signing certificate' -ForEach $Samples {
+        if ($script:NoCert) { Set-ItResult -Skipped -Because $script:NoCert }
         $sig = Get-AuthenticodeSignature -LiteralPath (Join-Path $script:Stage $_)
         $sig.SignerCertificate.Thumbprint | Should -Be $script:Cert.Thumbprint
     }
 
     It '<_> is still ASCII with no BOM (A1, A2)' -ForEach $Samples {
+        if ($script:NoCert) { Set-ItResult -Skipped -Because $script:NoCert }
         $bytes = [System.IO.File]::ReadAllBytes((Join-Path $script:Stage $_))
         ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) | Should -BeFalse
         @($bytes | Where-Object { $_ -gt 127 }).Count | Should -Be 0
     }
 
     It '<_> still parses' -ForEach @($Samples | Where-Object { $_ -notlike '*.psd1' }) {
+        if ($script:NoCert) { Set-ItResult -Skipped -Because $script:NoCert }
         $errors = $null
         $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:Stage $_), [ref]$null, [ref]$errors)
         @($errors).Count | Should -Be 0
     }
 
     It 'the manifest written after signing verifies the signed bytes' {
+        if ($script:NoCert) { Set-ItResult -Skipped -Because $script:NoCert }
         Import-Module (Join-Path $script:Stage 'SCRIPTS\Core\FieldOps-Manifest.psm1') -Force -DisableNameChecking
         $null = New-ReleaseManifest -Root $script:Stage -Version '0.0.0-test'
         (Test-ReleaseManifest -Root $script:Stage).State | Should -Be 'Verified'
     }
 
     It 'an edit after signing breaks the signature' {
+        if ($script:NoCert) { Set-ItResult -Skipped -Because $script:NoCert }
         $f = Join-Path $script:Stage 'SCRIPTS\Core\Logger.psm1'
         $text = [System.IO.File]::ReadAllText($f)
         [System.IO.File]::WriteAllText($f, $text.Replace('GDPR-compliant', 'GDPR compliant'), (New-Object System.Text.UTF8Encoding($false)))
