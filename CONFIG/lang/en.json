@@ -1658,7 +1658,8 @@
           "spectrum": "The 42 rules at a glance",
           "outOfScope": "Rules out of scope",
           "conclusion": "Conclusion",
-          "provenance": "Provenance and integrity"
+          "provenance": "Provenance and integrity",
+          "frameworks": "NIS2 and ISO/IEC 27001"
         }
       },
       "overview": {
@@ -2328,7 +2329,8 @@
         "outOfScope": "Out of scope",
         "conclusion": "Conclusion",
         "attestation": "Attestation",
-        "provenance": "Provenance"
+        "provenance": "Provenance",
+        "frameworks": "Frameworks"
       },
       "spectrum": {
         "title": "The 42 rules at a glance",
@@ -2409,6 +2411,47 @@
       "classification": {
         "default": "Restricted distribution",
         "coverNote": "This document enumerates the security weaknesses of a named machine. Its distribution should be limited to the commissioning party, the signing technician and those carrying out the measures."
+      },
+      "frameworksPage": {
+        "title": "The same findings, read against NIS2 and ISO/IEC 27001",
+        "lead": "Each ANSSI rule assessed on this machine also speaks to controls of other frameworks. This section shows where these findings land. It is a technical reading of one workstation, not an assessment of the organisation.",
+        "disclaimerLead": "Technical posture, not compliance.",
+        "disclaimerBody": "This mapping is FieldOps Pro's own reading of the texts, rated by confidence. It does not certify conformity with NIS2, ISO/IEC 27001 or any other regime: that requires a qualified human assessment and, where applicable, an accredited audit. Requirement names are short paraphrases; the binding texts are the Official Journal of the European Union and the ISO standard.",
+        "nis2Title": "NIS2 — Article 21(2)",
+        "nis2Version": "Directive (EU) 2022/2555, Article 21(2), points (a) to (j), with the sections of the Annex to Implementing Regulation (EU) 2024/2690 that detail them.",
+        "nis2Scope": "That Regulation binds digital service providers, managed service and managed security service providers among them; for other entities its sections are cited as the most concrete published reading of each point.",
+        "isoTitle": "ISO/IEC 27001:2022 — Annex A",
+        "isoVersion": "Certification also depends on clauses 4 to 10 of the standard, which no endpoint scan can assess.",
+        "isoMapped": "{mapped} of the {total} Annex A controls are backed by at least one ANSSI rule; they are listed below.",
+        "counts": "Issue: {issue} · Partial: {partial} · Nothing found: {clear} · Not assessed on this machine: {notAssessed}",
+        "thPoint": "Point",
+        "thControl": "Control",
+        "thRequirement": "Requirement",
+        "thState": "Posture",
+        "thRules": "ANSSI rules",
+        "thIr": "Reg. 2024/2690",
+        "thConfidence": "Confidence",
+        "state": {
+          "issue": "Issue",
+          "partial": "Partial",
+          "clear": "Nothing found",
+          "notAssessed": "Not assessed"
+        },
+        "confidence": {
+          "high": "High",
+          "medium": "Medium",
+          "low": "Low"
+        },
+        "gapsTitle": "Annex A controls this scan does not cover",
+        "gapsLead": "{count} controls are backed by no ANSSI rule. They call for an assessment this tool does not perform.",
+        "gapLine": "{label} ({count}): ",
+        "gap": {
+          "org": "Organisational processes",
+          "phys": "Physical security",
+          "dev": "Development practice",
+          "obs": "Not observable on a single workstation"
+        },
+        "legend": "Rules in bold were assessed on this machine; the others are out of its technical scope. Confidence is high when the ANSSI rule covers the substance of the requirement and medium when it covers one part of it. “Nothing found” is only as wide as the rules behind it."
       }
     }
   },

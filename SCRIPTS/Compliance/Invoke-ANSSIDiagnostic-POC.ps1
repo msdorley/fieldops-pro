@@ -44,7 +44,11 @@ param(
     [ValidateSet('Auto','Edge','Wkhtmltopdf')]
     [string]$PdfEngine = 'Auto',
     [switch]$NoPdf,
-    [string]$Language = 'fr'
+    [string]$Language = 'fr',
+    # Phase 8.1: the frameworks the ANSSI findings are also read against.
+    # 'none' leaves the report ANSSI-only, as it was before v0.9.0.
+    [ValidateSet('nis2', 'iso27001', 'none')]
+    [string[]]$Frameworks = @('nis2', 'iso27001')
 )
 
 Set-StrictMode -Version 1.0
@@ -879,6 +883,129 @@ function Get-OutOfScopeBlocks {
 }
 
 # --------------------------------------------------------------------------
+# NIS2 et ISO/IEC 27001 (Phase 8.1)
+# --------------------------------------------------------------------------
+# Les memes constats, relus contre deux autres referentiels. La table de
+# correspondance (CONFIG\frameworks) dit quelle regle ANSSI parle a quel
+# controle, et avec quelle assurance ; FieldOps-CrossReference en tire une
+# posture par controle. Cette section l'imprime -- et imprime aussi ce que le
+# scan ne couvre pas, parce qu'une liste de controles "rien a signaler" sans
+# la liste de ceux qu'on n'a pas regardes se lit comme une conformite.
+$script:FwStateClass = @{ 'issue' = 'fx'; 'partial' = 'pv'; 'clear' = 'cv'; 'notAssessed' = 'hp' }
+
+function TFW {
+    param([string]$Key)
+    return (Get-BundleValue -Root $script:BundleRoot -Path $Key)
+}
+
+function Get-FwRulesHtml {
+    param($Control)
+    $parts = @()
+    foreach ($r in @($Control.Rules)) {
+        $t = ConvertTo-HtmlSafe $r
+        if (@($Control.JudgedRules) -contains $r) { $t = "<b>$t</b>" }
+        $parts += $t
+    }
+    return ($parts -join ', ')
+}
+
+function Get-FwPill {
+    param([string]$State)
+    $cls = $script:FwStateClass[$State]
+    return "<span class=`"pl $cls`"><u></u>$(ConvertTo-HtmlSafe (TX ('frameworksPage.state.' + $State)))</span>"
+}
+
+function Get-FwCountsText {
+    param($Controls)
+    $c = @{ issue = 0; partial = 0; clear = 0; notAssessed = 0 }
+    foreach ($x in @($Controls)) { $c[$x.State]++ }
+    return (TX 'frameworksPage.counts' @{ issue = $c.issue; partial = $c.partial; clear = $c.clear; notAssessed = $c.notAssessed })
+}
+
+function Get-FrameworkBlocks {
+    param([hashtable]$Set, [hashtable]$Verdicts, [string[]]$Active)
+    $b = @()
+    $b += New-IntroBlock -Eyebrow (TX 'rh.frameworks') -Title (TX 'frameworksPage.title') -Lead (TX 'frameworksPage.lead')
+
+    $dl = TX 'frameworksPage.disclaimerLead'
+    $db = TX 'frameworksPage.disclaimerBody'
+    $b += New-Block -Html ('<div class="kf"><p class="sm"><b>' + (ConvertTo-HtmlSafe $dl) + '</b> ' + (ConvertTo-HtmlSafe $db) + '</p></div>') `
+                    -HeightMm (6.0 + (Get-TextMm -Text ($dl + ' ' + $db) -Pt 9.2 -Lh 1.5 -Cpl 86))
+
+    if ($Active -contains 'nis2') {
+        $p = Get-FrameworkPosture -Verdicts $Verdicts -FrameworkId 'nis2' -Set $Set
+        $v = TX 'frameworksPage.nis2Version'
+        $s = TX 'frameworksPage.nis2Scope'
+        $n = Get-FwCountsText $p.Controls
+        $b += New-Block -Html ('<h3 style="margin-top:var(--u)">' + (ConvertTo-HtmlSafe (TX 'frameworksPage.nis2Title')) + '</h3>' +
+                               '<p class="sm">' + (ConvertTo-HtmlSafe $v) + ' ' + (ConvertTo-HtmlSafe $s) + '</p>' +
+                               '<p class="sm"><b>' + (ConvertTo-HtmlSafe $n) + '</b></p>') `
+                        -HeightMm (14.0 + (Get-TextMm -Text ($v + ' ' + $s) -Pt 9.2 -Lh 1.5 -Cpl 86) + (Get-TextMm -Text $n -Pt 9.2 -Lh 1.5 -Cpl 86))
+        Register-TableWrap -Name 'fwn' -Class 'tbl tight' -Headers @(
+            (TX 'frameworksPage.thPoint'), (TX 'frameworksPage.thRequirement'), (TX 'frameworksPage.thState'),
+            (TX 'frameworksPage.thRules'), (TX 'frameworksPage.thIr'), (TX 'frameworksPage.thConfidence'))
+        foreach ($c in $p.Controls) {
+            $title = TFW $c.TitleKey
+            $point = $c.Id.Substring($c.Id.Length - 1)
+            $ir    = (@($c.IrSections) -join ', ')
+            $conf  = ''
+            if ($c.Confidence) { $conf = TX ('frameworksPage.confidence.' + $c.Confidence) }
+            $rulesTxt = (@($c.Rules) -join ', ')
+            $row = "<tr><td class=`"n`">$(ConvertTo-HtmlSafe $point)</td><td>$(ConvertTo-HtmlSafe $title)</td>" +
+                   "<td>$(Get-FwPill $c.State)</td><td>$(Get-FwRulesHtml $c)</td><td>$(ConvertTo-HtmlSafe $ir)</td><td>$(ConvertTo-HtmlSafe $conf)</td></tr>"
+            $b += New-Block -Html $row -HeightMm (Get-RowHeightMm -Cells @($point, $title, 'xxxxxxxxxxxx', $rulesTxt, $ir, $conf) -Widths @(4, 24, 14, 15, 13, 10) -Tight $true) -Wrap 'fwn'
+        }
+    }
+
+    if ($Active -contains 'iso27001') {
+        $p = Get-FrameworkPosture -Verdicts $Verdicts -FrameworkId 'iso27001' -Set $Set
+        $mapped = @($p.Controls | Where-Object { $_.Mapped })
+        $v = TX 'frameworksPage.isoVersion'
+        $m = TX 'frameworksPage.isoMapped' @{ mapped = $mapped.Count; total = $p.Summary.Total }
+        $n = Get-FwCountsText $mapped
+        $b += New-Block -Html ('<h3 style="margin-top:var(--u)">' + (ConvertTo-HtmlSafe (TX 'frameworksPage.isoTitle')) + '</h3>' +
+                               '<p class="sm">' + (ConvertTo-HtmlSafe $v) + ' ' + (ConvertTo-HtmlSafe $m) + '</p>' +
+                               '<p class="sm"><b>' + (ConvertTo-HtmlSafe $n) + '</b></p>') `
+                        -HeightMm (14.0 + (Get-TextMm -Text ($v + ' ' + $m) -Pt 9.2 -Lh 1.5 -Cpl 86) + (Get-TextMm -Text $n -Pt 9.2 -Lh 1.5 -Cpl 86))
+        Register-TableWrap -Name 'fwi' -Class 'tbl tight' -Headers @(
+            (TX 'frameworksPage.thControl'), (TX 'frameworksPage.thRequirement'), (TX 'frameworksPage.thState'),
+            (TX 'frameworksPage.thRules'), (TX 'frameworksPage.thConfidence'))
+        foreach ($c in $mapped) {
+            $title = TFW $c.TitleKey
+            $conf  = ''
+            if ($c.Confidence) { $conf = TX ('frameworksPage.confidence.' + $c.Confidence) }
+            $rulesTxt = (@($c.Rules) -join ', ')
+            $row = "<tr><td class=`"n`">$(ConvertTo-HtmlSafe $c.Id)</td><td>$(ConvertTo-HtmlSafe $title)</td>" +
+                   "<td>$(Get-FwPill $c.State)</td><td>$(Get-FwRulesHtml $c)</td><td>$(ConvertTo-HtmlSafe $conf)</td></tr>"
+            $b += New-Block -Html $row -HeightMm (Get-RowHeightMm -Cells @($c.Id, $title, 'xxxxxxxxxxxx', $rulesTxt, $conf) -Widths @(8, 33, 14, 18, 10) -Tight $true) -Wrap 'fwi'
+        }
+
+        # Ce que le scan ne couvre pas : nomme, pas seulement compte.
+        $unmapped = @($p.Controls | Where-Object { -not $_.Mapped })
+        if ($unmapped.Count -gt 0) {
+            $gl = TX 'frameworksPage.gapsLead' @{ count = $unmapped.Count }
+            $html = '<h3 style="margin-top:var(--u)">' + (ConvertTo-HtmlSafe (TX 'frameworksPage.gapsTitle')) + '</h3>' +
+                    '<p class="sm">' + (ConvertTo-HtmlSafe $gl) + '</p>'
+            $h = 12.0 + (Get-TextMm -Text $gl -Pt 9.2 -Lh 1.5 -Cpl 86)
+            foreach ($g in @('org', 'phys', 'dev', 'obs')) {
+                $ids = @($unmapped | Where-Object { $_.GapCategory -eq $g } | ForEach-Object { $_.Id })
+                if ($ids.Count -eq 0) { continue }
+                $line = TX 'frameworksPage.gapLine' @{ label = (TX ('frameworksPage.gap.' + $g)); count = $ids.Count }
+                $txt = $line + ($ids -join ', ')
+                $html += '<p class="sm"><b>' + (ConvertTo-HtmlSafe $line) + '</b>' + (ConvertTo-HtmlSafe ($ids -join ', ')) + '</p>'
+                $h += 1.5 + (Get-TextMm -Text $txt -Pt 9.2 -Lh 1.5 -Cpl 86)
+            }
+            $b += New-Block -Html $html -HeightMm $h
+        }
+    }
+
+    $lg = TX 'frameworksPage.legend'
+    $b += New-Block -Html ('<p class="sm" style="margin-top:var(--u2)">' + (ConvertTo-HtmlSafe $lg) + '</p>') `
+                    -HeightMm (6.0 + (Get-TextMm -Text $lg -Pt 9.2 -Lh 1.5 -Cpl 86))
+    return ,@($b)
+}
+
+# --------------------------------------------------------------------------
 # Provenance et integrite
 # --------------------------------------------------------------------------
 # La section que ce rapport n'avait pas et qu'un auditeur reclame en premier :
@@ -1478,7 +1605,8 @@ $script:Bundle = $null
 $measures = $null
 try {
     $bundleFile = Join-Path $localeBundleDir "$Language.json"
-    $script:Bundle = (Get-Content -LiteralPath $bundleFile -Raw -Encoding UTF8 | ConvertFrom-Json).report.anssi
+    $script:BundleRoot = Get-Content -LiteralPath $bundleFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    $script:Bundle = $script:BundleRoot.report.anssi
     $measures = $script:Bundle.measures
     Write-OK "Locale bundle loaded ($Language)"
 } catch {
@@ -1577,6 +1705,23 @@ $modBlocks  = Get-ModuleBlocks     -Items $allItems -Language $Language
 $oosBlocks  = Get-OutOfScopeBlocks -ModuleDetails $data.ModuleDetails -HpCount ([int]$data.Summary.CountHP) -Language $Language
 $provBlocks = Get-ProvenanceBlocks -Sources $sources -VerdictDigest $verdictDigest -Language $Language
 
+# NIS2 / ISO 27001 : omis, et dit, si la table ne se lit pas. Le rapport ANSSI
+# ne doit jamais tomber parce qu'une section additionnelle est cassee.
+$fwBlocks = @()
+$fwActive = @($Frameworks | Where-Object { $_ -and $_ -ne 'none' })
+if ($fwActive.Count -gt 0) {
+    try {
+        Import-Module (Join-Path $ScriptRoot 'FieldOps-CrossReference.psm1') -Force -DisableNameChecking -ErrorAction Stop
+        $fwSet      = Import-FrameworkSet -ConfigDir (Join-Path $ProjectRoot 'CONFIG')
+        $fwVerdicts = Get-RuleVerdicts -ReportData $data
+        $fwBlocks   = Get-FrameworkBlocks -Set $fwSet -Verdicts $fwVerdicts -Active $fwActive
+        Write-OK ("Frameworks: " + ($fwActive -join ', '))
+    } catch {
+        Write-Warn "Framework mapping unavailable ($($_.Exception.Message)): the NIS2 / ISO 27001 section is omitted."
+        $fwBlocks = @()
+    }
+}
+
 $summaryPages = Split-IntoPages -Items $summaryBlocks -Budget $script:UsablePageMm
 $planPages    = Split-IntoPages -Items $planBlocks    -Budget $script:UsablePageMm
 # Le spectre est la seule section dont la taille ne depend pas du poste :
@@ -1591,6 +1736,8 @@ $modPages     = Split-IntoPages -Items $modBlocks     -Budget ($script:UsablePag
 $modPages     = Add-ModuleContinuations -Pages $modPages -Items $allItems -Language $Language
 $oosPages     = Split-IntoPages -Items $oosBlocks     -Budget $script:UsablePageMm
 $provPages    = Split-IntoPages -Items $provBlocks    -Budget $script:UsablePageMm
+$fwPages      = @()
+if (@($fwBlocks).Count -gt 0) { $fwPages = Split-IntoPages -Items $fwBlocks -Budget $script:UsablePageMm }
 
 # Le sommaire tient sur une feuille par construction (une ligne par section) ;
 # il est neanmoins empaquete comme les autres, pour que personne n'ait a le
@@ -1606,6 +1753,7 @@ $nFind    = @($findPages).Count
 $nMod     = @($modPages).Count
 $nOos     = @($oosPages).Count
 $nProv    = @($provPages).Count
+$nFw      = @($fwPages).Count
 
 $tocPage        = 2
 $summaryPage    = $tocPage + $tocCount
@@ -1614,7 +1762,8 @@ $spectrumPage   = $planPage + $nPlan
 $findingsPage   = $spectrumPage + $nSpec
 $modulePage     = $findingsPage + $nFind
 $outOfScopePage = $modulePage + $nMod
-$provenancePage = $outOfScopePage + $nOos
+$frameworksPage = $outOfScopePage + $nOos
+$provenancePage = $frameworksPage + $nFw
 $conclusionBlocks = Get-ConclusionBlocks -Summary $data.Summary -BlindCount $blindCount `
                                          -EffortTotal $effortTotal -Language $Language
 $conclusionPages  = Split-IntoPages -Items $conclusionBlocks -Budget $script:UsablePageMm
@@ -1649,8 +1798,8 @@ if (@($attPages).Count -gt 1) {
 }
 
 Write-Step "Pages   : $pageTotal"
-Write-OK   ("Mesure : sommaire {0} | synthese {1} | plan {2} | spectre {3} | constats {4} | modules {5} | hors perimetre {6} | provenance {7} | conclusion 1 | attestation 1" -f `
-            $tocCount, $nSummary, $nPlan, $nSpec, $nFind, $nMod, $nOos, $nProv)
+Write-OK   ("Mesure : sommaire {0} | synthese {1} | plan {2} | spectre {3} | constats {4} | modules {5} | hors perimetre {6} | referentiels {8} | provenance {7} | conclusion 1 | attestation 1" -f `
+            $tocCount, $nSummary, $nPlan, $nSpec, $nFind, $nMod, $nOos, $nProv, $nFw)
 
 $tocSections = @(
     [PSCustomObject]@{ Key = 'summary';      Anchor = 'summary';     Page = $summaryPage }
@@ -1659,10 +1808,12 @@ $tocSections = @(
     [PSCustomObject]@{ Key = 'findings';     Anchor = 'findings';    Page = $findingsPage }
     [PSCustomObject]@{ Key = 'moduleDetail'; Anchor = 'modules';     Page = $modulePage }
     [PSCustomObject]@{ Key = 'outOfScope';   Anchor = 'outofscope';  Page = $outOfScopePage }
+    [PSCustomObject]@{ Key = 'frameworks';   Anchor = 'frameworks';  Page = $frameworksPage }
     [PSCustomObject]@{ Key = 'provenance';   Anchor = 'provenance';  Page = $provenancePage }
     [PSCustomObject]@{ Key = 'conclusion';   Anchor = 'conclusion';  Page = $conclusionPage }
     [PSCustomObject]@{ Key = 'attestation';  Anchor = 'attestation'; Page = $attestationPage }
 )
+$tocSections = @($tocSections | Where-Object { $_.Key -ne 'frameworks' -or $nFw -gt 0 })
 $tocBlocks = Get-TocBlocks -Sections $tocSections -PageTotal $pageTotal `
                            -Hostname "$($data.Machine.Hostname)" -ReportId "$($data.Report.Id)" `
                            -DateHuman "$($data.Report.GeneratedAtHuman)"
@@ -1679,6 +1830,8 @@ $spectrumBlock   = Out-Section -RhKey 'spectrum'   -Anchor 'spectrum'   -Pages $
 $findingsBlock   = Out-Section -RhKey 'findings'   -Anchor 'findings'   -Pages $findPages    -PageStart $findingsPage   -Total $pageTotal
 $moduleBlock     = Out-Section -RhKey 'module'     -Anchor 'modules'    -Pages $modPages     -PageStart $modulePage     -Total $pageTotal -UseTags $true
 $outOfScopeBlock = Out-Section -RhKey 'outOfScope' -Anchor 'outofscope' -Pages $oosPages     -PageStart $outOfScopePage -Total $pageTotal
+$frameworksBlock = ''
+if ($nFw -gt 0) { $frameworksBlock = Out-Section -RhKey 'frameworks' -Anchor 'frameworks' -Pages $fwPages -PageStart $frameworksPage -Total $pageTotal }
 $provenanceBlock = Out-Section -RhKey 'provenance' -Anchor 'provenance' -Pages $provPages    -PageStart $provenancePage -Total $pageTotal
 $conclusionBlock = Out-Section -RhKey 'conclusion' -Anchor 'conclusion' -Pages $conclusionPages -PageStart $conclusionPage  -Total $pageTotal
 $attestationBlock= Out-Section -RhKey 'attestation' -Anchor 'attestation' -Pages $attPages     -PageStart $attestationPage -Total $pageTotal
@@ -1752,6 +1905,7 @@ $replacements = @{
     '{{TOP_FINDINGS}}'      = $findingsBlock
     '{{MODULE_DETAILS}}'    = $moduleBlock
     '{{OUT_OF_SCOPE_PAGE}}' = $outOfScopeBlock
+    '{{FRAMEWORKS_PAGE}}'   = $frameworksBlock
     '{{PROVENANCE_PAGE}}'   = $provenanceBlock
     '{{PROV_PAGE}}'         = [string]$provenancePage
     '{{CONCLUSION_SECTION}}'= $conclusionBlock
@@ -1774,7 +1928,7 @@ $replacements = @{
 foreach ($key in $replacements.Keys) { $html = $html.Replace($key, $replacements[$key]) }
 # second pass: blocks may contain nested tokens (e.g. {{REPORT_ID}} in module footers)
 foreach ($key in $replacements.Keys) {
-    if ($key -in @('{{TOC_PAGE}}','{{SUMMARY_PAGE}}','{{ACTION_PLAN_PAGE}}','{{SPECTRUM_PAGE}}','{{TOP_FINDINGS}}','{{MODULE_DETAILS}}','{{OUT_OF_SCOPE_PAGE}}','{{PROVENANCE_PAGE}}','{{CONCLUSION_SECTION}}','{{ATTESTATION_PAGE}}','{{FINGERPRINT}}','{{FONT_FACES}}')) { continue }
+    if ($key -in @('{{TOC_PAGE}}','{{SUMMARY_PAGE}}','{{ACTION_PLAN_PAGE}}','{{SPECTRUM_PAGE}}','{{TOP_FINDINGS}}','{{MODULE_DETAILS}}','{{OUT_OF_SCOPE_PAGE}}','{{FRAMEWORKS_PAGE}}','{{PROVENANCE_PAGE}}','{{CONCLUSION_SECTION}}','{{ATTESTATION_PAGE}}','{{FINGERPRINT}}','{{FONT_FACES}}')) { continue }
     $html = $html.Replace($key, $replacements[$key])
 }
 

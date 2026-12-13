@@ -31,7 +31,16 @@ Phase 8.1: the ANSSI findings mapped to NIS2 and ISO/IEC 27001.
   turns the 42 verdicts into a posture per control: issue, partial, clear or
   not assessed. A measure that could not be observed never clears a control,
   and the weakest mapping sets the confidence. It reports technical posture,
-  not compliance. Nothing displays it yet; the report section comes next.
+  not compliance.
+- **NIS2 and ISO/IEC 27001 in the report (8.1b).** The ANSSI report gains a
+  section after "Rules out of scope": the ten NIS2 Article 21(2) points with
+  the Regulation 2024/2690 sections behind each, the 40 Annex A controls the
+  scan backs, a posture and a confidence for each, and the 53 Annex A
+  controls the scan does not cover, named and grouped by why. It opens with
+  the disclaimer that this is technical posture, not compliance. New
+  `-Frameworks` option: `nis2`, `iso27001` (both by default) or `none` for
+  the ANSSI-only report. If the mapping data cannot be read, the section is
+  left out with a warning and the ANSSI report is written as before.
 
 ---
 

@@ -1658,7 +1658,8 @@
           "spectrum": "Les 42 règles, d'un seul regard",
           "outOfScope": "Règles hors périmètre",
           "conclusion": "Conclusion",
-          "provenance": "Provenance et intégrité"
+          "provenance": "Provenance et intégrité",
+          "frameworks": "NIS2 et ISO/IEC 27001"
         }
       },
       "overview": {
@@ -2328,7 +2329,8 @@
         "outOfScope": "Hors périmètre",
         "conclusion": "Conclusion",
         "attestation": "Attestation",
-        "provenance": "Provenance"
+        "provenance": "Provenance",
+        "frameworks": "Référentiels"
       },
       "spectrum": {
         "title": "Les 42 règles, d'un seul regard",
@@ -2409,6 +2411,47 @@
       "classification": {
         "default": "Diffusion restreinte",
         "coverNote": "Ce document énumère les faiblesses de sécurité d'un poste nommé. Sa diffusion doit être limitée au commanditaire, au technicien signataire et aux personnes chargées d'exécuter les mesures."
+      },
+      "frameworksPage": {
+        "title": "Les mêmes constats, relus selon NIS2 et ISO/IEC 27001",
+        "lead": "Chaque règle ANSSI évaluée sur ce poste parle aussi à des exigences d'autres référentiels. Cette section montre où ces constats se situent. C'est une lecture technique d'un poste, pas une évaluation de l'organisation.",
+        "disclaimerLead": "Posture technique, pas conformité.",
+        "disclaimerBody": "Cette correspondance est la lecture propre à FieldOps Pro des textes, assortie d'un niveau de confiance. Elle n'atteste aucune conformité à NIS2, à l'ISO/IEC 27001 ni à aucun autre régime : cela exige une évaluation humaine qualifiée et, le cas échéant, un audit accrédité. Les intitulés des exigences sont de courtes reformulations ; les textes qui font foi sont le Journal officiel de l'Union européenne et la norme ISO.",
+        "nis2Title": "NIS2 — article 21, paragraphe 2",
+        "nis2Version": "Directive (UE) 2022/2555, article 21, paragraphe 2, points a) à j), avec les sections de l'annexe du règlement d'exécution (UE) 2024/2690 qui les précisent.",
+        "nis2Scope": "Ce règlement s'impose aux fournisseurs de services numériques, dont les fournisseurs de services gérés et de services de sécurité gérés ; pour les autres entités, ses sections sont citées comme la lecture publiée la plus concrète de chaque point.",
+        "isoTitle": "ISO/IEC 27001:2022 — annexe A",
+        "isoVersion": "La certification dépend aussi des chapitres 4 à 10 de la norme, qu'aucun audit de poste ne peut évaluer.",
+        "isoMapped": "{mapped} des {total} mesures de l'annexe A s'appuient sur au moins une règle ANSSI ; elles sont listées ci-dessous.",
+        "counts": "Écart : {issue} · Partiel : {partial} · Sans constat : {clear} · Non évalué sur ce poste : {notAssessed}",
+        "thPoint": "Point",
+        "thControl": "Mesure",
+        "thRequirement": "Exigence",
+        "thState": "Posture",
+        "thRules": "Règles ANSSI",
+        "thIr": "Règl. 2024/2690",
+        "thConfidence": "Confiance",
+        "state": {
+          "issue": "Écart",
+          "partial": "Partiel",
+          "clear": "Sans constat",
+          "notAssessed": "Non évalué"
+        },
+        "confidence": {
+          "high": "Élevée",
+          "medium": "Moyenne",
+          "low": "Faible"
+        },
+        "gapsTitle": "Mesures de l'annexe A que ce scan ne couvre pas",
+        "gapsLead": "{count} mesures ne s'appuient sur aucune règle ANSSI. Elles relèvent d'une évaluation que cet outil ne réalise pas.",
+        "gapLine": "{label} ({count}) : ",
+        "gap": {
+          "org": "Processus organisationnels",
+          "phys": "Sécurité physique",
+          "dev": "Pratiques de développement",
+          "obs": "Non observable sur un seul poste"
+        },
+        "legend": "Les règles en gras ont été évaluées sur ce poste ; les autres sortent de son périmètre technique. La confiance est élevée lorsque la règle ANSSI couvre la substance de l'exigence, moyenne lorsqu'elle n'en couvre qu'une partie. « Sans constat » ne vaut que pour l'étendue des règles qui le fondent."
       }
     }
   },
