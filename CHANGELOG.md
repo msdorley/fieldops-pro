@@ -32,6 +32,19 @@ them across machines and over time.
   machine a state (regressing, improving, stable, baseline, silent, paused,
   decommissioned) and the fleet a weekly posture series and the list of
   controls that worsened on the most machines. Pure functions, property-tested.
+- **Fleet drift dashboard (8.2b).** `SCRIPTS/Fleet/Invoke-FleetDrift.ps1`, launcher
+  option **R**. One self-contained HTML page (inline SVG, no script, nothing
+  fetched; prints to PDF) and its JSON model: summary and overall level,
+  posture over time per framework, machines by state, what worsened and on how
+  many machines (ANSSI, NIS2, ISO 27001), ANSSI measure x machine heat map, and
+  one row per machine. `-Import` files report-data.json gathered elsewhere;
+  `-Machine X -SetStatus paused|decommissioned|active`; `-Days`, `-AsOf`,
+  `-SilentDays`. Page and console follow the operator's language (bundle
+  section `fleetDrift.*`).
+- **Anonymised export (8.2b).** `-Anonymize` labels machines Machine-A,
+  Machine-B, ... and leaves every hostname and machine id out of the HTML and
+  the JSON. The mapping is written apart, to `anonymization-map.json`, with a
+  warning not to send it.
 - **Demo fleet history (8.2a).** `TOOLS/New-DemoFleet.ps1 -History N` scans each
   synthetic machine N times, 14 days apart, and plays out a drift story per
   profile: stable, improving, regressing, silent, mixed, hardening.

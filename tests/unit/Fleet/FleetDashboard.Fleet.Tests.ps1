@@ -1,0 +1,246 @@
+#Requires -Version 5.1
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ousman Dorley. See LICENSE at the repository root.
+<#
+    FieldOps Pro - Phase 8.2b
+    Tests for the fleet drift dashboard: SCRIPTS\Fleet\FieldOps-FleetDashboard.psm1
+    and SCRIPTS\Fleet\Invoke-FleetDrift.ps1.
+
+    The claims the page makes about itself, each with a test:
+
+      self-contained    no script, no external resource (6.3-R6, R11)
+      anonymised        no hostname and no machine id in the HTML or the JSON
+                        (6.3-R13, SC-6)
+      small fleets      an empty fleet and a single machine render, with words
+                        rather than errors (6.3-R10, SC-8, SC-9, SC-10)
+      escaped           a hostile hostname is text, not markup
+      bilingual         the French bundle gives a French page
+#>
+
+BeforeAll {
+    $script:RepoRoot = Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent
+    Import-Module (Join-Path $script:RepoRoot 'SCRIPTS\Fleet\FieldOps-FleetDrift.psm1') -Force -DisableNameChecking
+    Import-Module (Join-Path $script:RepoRoot 'SCRIPTS\Fleet\FieldOps-FleetDashboard.psm1') -Force -DisableNameChecking
+    Set-FleetDashboardLookup -Lookup $null
+
+    $script:T0 = [datetime]'2026-06-01T00:00:00'
+
+    function New-Snap {
+        param([hashtable]$Anssi)
+        $sev = @{}
+        foreach ($k in $Anssi.Keys) { $sev[$k] = switch ($Anssi[$k]) { 'defect' { 3 } 'gap' { 2 } 'partial' { 1 } default { 0 } } }
+        return @{ anssi = $Anssi; nis2 = @{ 'Art21-2-a' = 'clear' }; iso27001 = @{ 'A.8.1' = 'clear' }; Severity = $sev }
+    }
+
+    function New-Machine {
+        param([string]$Id, [string]$Label, [string]$Status = 'active', [object[]]$Snaps, [int[]]$Days)
+        $scans = @()
+        for ($i = 0; $i -lt $Snaps.Count; $i++) {
+            $scans += [PSCustomObject]@{ ScanUtc = $script:T0.AddDays($Days[$i]); Snapshot = $Snaps[$i] }
+        }
+        return [PSCustomObject]@{ Id = $Id; Label = $Label; Status = $Status; Scans = $scans }
+    }
+
+    function New-Fleet {
+        $ok  = New-Snap @{ R1 = 'ok'; R2 = 'ok'; R3 = 'partial' }
+        $bad = New-Snap @{ R1 = 'defect'; R2 = 'ok'; R3 = 'partial' }
+        $fix = New-Snap @{ R1 = 'ok'; R2 = 'ok'; R3 = 'ok' }
+        return @(
+            (New-Machine -Id ('a' * 64) -Label 'SECRET-HOST-ALPHA' -Snaps @($ok, $bad) -Days @(1, 20)),
+            (New-Machine -Id ('b' * 64) -Label 'SECRET-HOST-BRAVO' -Snaps @($ok, $fix) -Days @(2, 21)),
+            (New-Machine -Id ('c' * 64) -Label '<script>alert(1)</script>' -Snaps @($ok) -Days @(3)),
+            (New-Machine -Id ('d' * 64) -Label 'SECRET-HOST-DELTA' -Status 'decommissioned' -Snaps @($ok) -Days @(4))
+        )
+    }
+
+    function Get-Built {
+        param([object[]]$Machines, [switch]$Anonymize)
+        $agg = New-FleetAggregation -Machines $Machines -WindowStart $script:T0 -WindowEnd $script:T0.AddDays(28)
+        $b = New-FleetDriftModel -Aggregation $agg -Anonymize:$Anonymize -GeneratedAtUtc '2026-06-29T00:00:00Z' -ProductVersion 'v0.0.0'
+        return @{
+            Built = $b
+            Html  = (ConvertTo-FleetDriftHtml -Model $b.Model)
+            Json  = ($b.Model | ConvertTo-Json -Depth 12)
+        }
+    }
+}
+
+AfterAll {
+    Remove-Module 'FieldOps-FleetDashboard' -Force -ErrorAction SilentlyContinue
+    Remove-Module 'FieldOps-FleetDrift' -Force -ErrorAction SilentlyContinue
+}
+
+Describe 'The page is self-contained (6.3-R6, R11)' -Tag 'Fast' {
+
+    BeforeAll { $script:Page = (Get-Built -Machines (New-Fleet)).Html }
+
+    It 'carries no script' {
+        $script:Page | Should -Not -Match '(?i)<script'
+    }
+
+    It 'loads nothing from anywhere' {
+        $script:Page | Should -Not -Match '(?i)\b(src|href)\s*='
+        $script:Page | Should -Not -Match '(?i)@import|url\('
+        # The only URL allowed is the SVG namespace, which is a name, not a fetch.
+        $urls = @([regex]::Matches($script:Page, 'https?://[^"''\s<>]+') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+        $urls | Should -Be @('http://www.w3.org/2000/svg')
+    }
+
+    It 'draws its charts as inline SVG' {
+        ([regex]::Matches($script:Page, '<svg ')).Count | Should -BeGreaterOrEqual 3
+    }
+}
+
+Describe 'Anonymised export (6.3-R13, SC-6)' -Tag 'Fast' {
+
+    BeforeAll {
+        $script:Anon = Get-Built -Machines (New-Fleet) -Anonymize
+        $script:Plain = Get-Built -Machines (New-Fleet)
+    }
+
+    It 'names no machine in the HTML or the JSON' {
+        foreach ($text in @($script:Anon.Html, $script:Anon.Json)) {
+            $text | Should -Not -Match 'SECRET-HOST'
+            $text | Should -Not -Match 'alert\(1\)'
+        }
+    }
+
+    It 'carries no machine id in the HTML or the JSON' {
+        foreach ($c in @('a', 'b', 'c', 'd')) {
+            $id12 = $c * 12
+            $script:Anon.Html | Should -Not -Match $id12
+            $script:Anon.Json | Should -Not -Match $id12
+        }
+    }
+
+    It 'labels machines Machine-A, Machine-B, ... and hands back the mapping separately' {
+        $labels = @($script:Anon.Built.Model.machines | ForEach-Object { $_.label } | Sort-Object)
+        $labels | Should -Be @('Machine-A', 'Machine-B', 'Machine-C', 'Machine-D')
+        @($script:Anon.Built.Mapping).Count | Should -Be 4
+        @($script:Plain.Built.Mapping).Count | Should -Be 0
+    }
+
+    It 'does show hostnames and short ids when not anonymised' {
+        $script:Plain.Html | Should -Match 'SECRET-HOST-ALPHA'
+        $script:Plain.Html | Should -Match ('a' * 12)
+    }
+
+    It 'labels a fleet past 26 machines without repeating' {
+        Get-AnonLabel -Index 0  | Should -Be 'Machine-A'
+        Get-AnonLabel -Index 25 | Should -Be 'Machine-Z'
+        Get-AnonLabel -Index 26 | Should -Be 'Machine-AA'
+        Get-AnonLabel -Index 27 | Should -Be 'Machine-AB'
+    }
+}
+
+Describe 'Hostile input is text, not markup' -Tag 'Fast' {
+
+    It 'escapes a hostname that looks like markup' {
+        $page = (Get-Built -Machines (New-Fleet)).Html
+        $page | Should -Match '&lt;script&gt;alert\(1\)&lt;/script&gt;'
+    }
+}
+
+Describe 'Small fleets render with words, not errors (6.3-R10)' -Tag 'Fast' {
+
+    It 'an empty fleet says what to do (SC-9)' {
+        $r = Get-Built -Machines @()
+        $r.Html | Should -Match 'No machines in the fleet yet'
+        $r.Html | Should -Match 'No scans in this window'
+        $r.Html | Should -Match 'The fleet history is empty'
+    }
+
+    It 'a single machine with one scan is a baseline (SC-8, SC-10)' {
+        $one = New-Machine -Id ('e' * 64) -Label 'ONLY' -Snaps @(New-Snap @{ R1 = 'ok'; R2 = 'partial' }) -Days @(10)
+        $r = Get-Built -Machines @($one)
+        $r.Built.Model.machines[0].state | Should -Be 'baseline'
+        $r.Html | Should -Match 'Baseline only'
+    }
+}
+
+Describe 'Overall level' -Tag 'Fast' {
+
+    It 'is critical when 20% or more of the machines worsened on a severity-3 measure' {
+        $agg = New-FleetAggregation -Machines (New-Fleet) -WindowStart $script:T0 -WindowEnd $script:T0.AddDays(28)
+        # 1 of 3 machines in scope broke R1 into a defect.
+        Get-FleetSeverityLevel -Aggregation $agg | Should -Be 'critical'
+    }
+
+    It 'is informational when nothing worsened' {
+        $ok = New-Snap @{ R1 = 'ok' }
+        $m = @(New-Machine -Id ('f' * 64) -Label 'F' -Snaps @($ok, $ok) -Days @(1, 20))
+        $agg = New-FleetAggregation -Machines $m -WindowStart $script:T0 -WindowEnd $script:T0.AddDays(28)
+        Get-FleetSeverityLevel -Aggregation $agg | Should -Be 'informational'
+    }
+}
+
+Describe 'The page follows the bundle' -Tag 'Fast' {
+
+    BeforeAll {
+        $p = Join-Path $script:RepoRoot 'CONFIG\lang\fr.json'
+        $fr = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json
+        $script:FrFlat = @{}
+        $stack = New-Object System.Collections.Stack
+        $stack.Push(@('', $fr))
+        while ($stack.Count -gt 0) {
+            $pair = $stack.Pop()
+            foreach ($prop in $pair[1].PSObject.Properties) {
+                $name = if ($pair[0]) { $pair[0] + '.' + $prop.Name } else { $prop.Name }
+                if ($prop.Value -is [PSCustomObject]) { $stack.Push(@($name, $prop.Value)) } else { $script:FrFlat[$name] = [string]$prop.Value }
+            }
+        }
+        $flat = $script:FrFlat
+        Set-FleetDashboardLookup -Lookup { param($k, $d) if ($flat.ContainsKey($k)) { $flat[$k] } else { $d } }.GetNewClosure()
+        $agg = New-FleetAggregation -Machines (New-Fleet) -WindowStart $script:T0 -WindowEnd $script:T0.AddDays(28)
+        $script:FrPage = ConvertTo-FleetDriftHtml -Model (New-FleetDriftModel -Aggregation $agg).Model -Language 'fr'
+    }
+
+    AfterAll { Set-FleetDashboardLookup -Lookup $null }
+
+    It 'gives a French page from the French bundle' {
+        $script:FrPage | Should -Match 'lang="fr"'
+        $script:FrPage | Should -Match ([regex]::Escape([System.Net.WebUtility]::HtmlEncode($script:FrFlat['fleetDrift.html.title'])))
+        $script:FrPage | Should -Not -Match 'Fleet drift dashboard'
+    }
+}
+
+Describe 'Invoke-FleetDrift end to end (6.3-SC-1)' -Tag 'Slow' {
+
+    BeforeAll {
+        $script:Work = Join-Path ([System.IO.Path]::GetTempPath()) ('fofleetdash-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $gen = Join-Path $script:Work 'gen'
+        New-Item -ItemType Directory -Path $gen -Force | Out-Null
+        & (Join-Path $script:RepoRoot 'TOOLS\New-DemoFleet.ps1') -Count 10 -History 4 -OutputDir $gen *>&1 | Out-Null
+        $script:Tool  = Join-Path $script:RepoRoot 'SCRIPTS\Fleet\Invoke-FleetDrift.ps1'
+        $script:Store = Join-Path $script:Work 'store'
+        $script:Out   = Join-Path $script:Work 'out'
+        $script:Res = & $script:Tool -Store $script:Store -Import $gen -AsOf ([datetime]'2026-07-20') -OutputDir $script:Out -Language en -PassThru 6>$null
+    }
+
+    AfterAll {
+        if ($script:Work -and (Test-Path -LiteralPath $script:Work)) { Remove-Item -LiteralPath $script:Work -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'imports the fleet and writes the page and its model' {
+        Test-Path -LiteralPath (Join-Path $script:Out 'fleet-drift.html') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $script:Out 'fleet-drift.json') | Should -BeTrue
+        $script:Res.Model.fleet.machines | Should -Be 10
+    }
+
+    It 'writes the anonymisation map only when anonymising' {
+        Test-Path -LiteralPath (Join-Path $script:Out 'anonymization-map.json') | Should -BeFalse
+        $anonOut = Join-Path $script:Work 'anon'
+        $r = & $script:Tool -Store $script:Store -AsOf ([datetime]'2026-07-20') -OutputDir $anonOut -Anonymize -Language en -PassThru 6>$null
+        Test-Path -LiteralPath $r.MapPath | Should -BeTrue
+        (Get-Content -LiteralPath (Join-Path $anonOut 'fleet-drift.html') -Raw) | Should -Not -Match 'DEMO-'
+        (Get-Content -LiteralPath (Join-Path $anonOut 'fleet-drift.json') -Raw) | Should -Not -Match 'DEMO-'
+    }
+
+    It 'a decommissioned machine leaves the scores and keeps its row' {
+        & $script:Tool -Store $script:Store -Machine 'DEMO-REGRESSED-003' -SetStatus decommissioned 6>$null | Out-Null
+        $r = & $script:Tool -Store $script:Store -AsOf ([datetime]'2026-07-20') -OutputDir (Join-Path $script:Work 'after') -Language en -PassThru 6>$null
+        $r.Model.fleet.states.decommissioned | Should -Be 1
+        $r.Model.fleet.inScope | Should -Be 9
+        $r.Model.fleet.states.regressing | Should -Be 2
+    }
+}

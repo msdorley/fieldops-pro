@@ -1,0 +1,277 @@
+#Requires -Version 5.1
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ousman Dorley. See LICENSE at the repository root.
+<#
+.SYNOPSIS
+    FieldOps Pro -- fleet drift dashboard (Phase 8.2b, design 6.3).
+.DESCRIPTION
+    Reads the fleet scan history (REPORTS\Fleet, filled by every ANSSI
+    diagnostic), compares each machine's scans over a window, and writes one
+    self-contained HTML dashboard and its JSON model:
+
+        REPORTS\Fleet\dashboards\<yyyy-MM-ddTHH-mm-ssZ>\
+            fleet-drift.html
+            fleet-drift.json
+            anonymization-map.json     only with -Anonymize; keep it private
+
+    Scans from other sticks are brought in with -Import. A machine's status
+    (active, paused, decommissioned) is set with -Machine and -SetStatus.
+.PARAMETER Store
+    Fleet history folder. Default <root>\REPORTS\Fleet.
+.PARAMETER Import
+    report-data.json files, or folders searched for them, to file into the
+    store before building. Files that are not report data are skipped.
+.PARAMETER Days
+    Window length in days, ending at -AsOf. Default 90.
+.PARAMETER AsOf
+    End of the window. Default now. Used to rebuild a past dashboard.
+.PARAMETER SilentDays
+    A machine with no scan for longer than this is silent. Default 30.
+.PARAMETER Anonymize
+    Label machines Machine-A, Machine-B, ... and leave hostnames and ids out
+    of the HTML and the JSON, for sharing outside the IT team.
+.PARAMETER Machine
+    With -SetStatus: hostname, id or id prefix (8+ characters).
+.PARAMETER SetStatus
+    active, paused or decommissioned. Sets the status and builds nothing.
+.PARAMETER OutputDir
+    Where to write. Default a new timestamped folder under <Store>\dashboards.
+.PARAMETER Language
+    'en' or 'fr'. Empty inherits the launcher's language, or detects it.
+.PARAMETER OpenReport
+    Open the dashboard when it is written.
+.EXAMPLE
+    .\Invoke-FleetDrift.ps1
+    .\Invoke-FleetDrift.ps1 -Import E:\collected -Days 180 -OpenReport
+    .\Invoke-FleetDrift.ps1 -Anonymize -Language fr
+    .\Invoke-FleetDrift.ps1 -Machine WS-0142 -SetStatus decommissioned
+#>
+[CmdletBinding()]
+param(
+    [string]$Store = '',
+    [string[]]$Import = @(),
+    [ValidateRange(1, 3660)][int]$Days = 90,
+    [datetime]$AsOf,
+    [ValidateRange(1, 3660)][int]$SilentDays = 30,
+    [switch]$Anonymize,
+    [string]$Machine = '',
+    [ValidateSet('', 'active', 'paused', 'decommissioned')][string]$SetStatus = '',
+    [string]$OutputDir = '',
+    [ValidateSet('', 'en', 'fr')][string]$Language = '',
+    [switch]$OpenReport,
+    [switch]$PassThru
+)
+
+$ErrorActionPreference = 'Stop'
+
+# ==============================================================
+# PATHS -- SCRIPTS\Fleet -> SCRIPTS -> root
+# ==============================================================
+$scriptDir  = Split-Path -Parent $MyInvocation.MyCommand.Path
+$scriptsDir = Split-Path -Parent $scriptDir
+$usbRoot    = Split-Path -Parent $scriptsDir
+$configDir  = Join-Path $usbRoot 'CONFIG'
+if (-not $Store) { $Store = Join-Path (Join-Path $usbRoot 'REPORTS') 'Fleet' }
+$Store = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Store)
+
+# ==============================================================
+# CONSOLE LANGUAGE
+# ==============================================================
+# Launched from the menu, the launcher has already chosen the language; a
+# loaded module is used as it stands unless -Language overrides it.
+$script:FdLocaleReady = $false
+try {
+    if ((Get-Module -Name 'FieldOps-Locale') -and $Language -eq '') {
+        $script:FdLocaleReady = $true
+    } else {
+        $localeModPath = Join-Path (Join-Path $scriptsDir 'Core') 'FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $null = Initialize-Locale -Language $Language -ConfigDir $configDir
+            $script:FdLocaleReady = $true
+        }
+    }
+} catch {
+    Write-Host "  [WARN] Locale module unavailable, using English: $_" -ForegroundColor Yellow
+}
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function L {
+    # Bundle lookup with an English default; {name} tokens substituted
+    # literally (a '$' in a path is not a regex group here).
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:FdLocaleReady) -and $script:FdLocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
+
+$reportLanguage = 'en'
+if ($script:FdLocaleReady) {
+    try { $cur = "$(Get-CurrentLocale)"; if ($cur -like 'fr*') { $reportLanguage = 'fr' } } catch { }
+}
+
+Import-Module (Join-Path $scriptDir 'FieldOps-FleetStore.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $scriptDir 'FieldOps-FleetDrift.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $scriptDir 'FieldOps-FleetDashboard.psm1') -Force -DisableNameChecking
+
+# The page reads the same bundle as the console. The block is created here,
+# so it resolves Get-LocaleString in this script's session.
+if ($script:FdLocaleReady) {
+    Set-FleetDashboardLookup -Lookup {
+        param($k, $d)
+        Get-LocaleString -Key $k -Default $d
+    }
+} else {
+    Set-FleetDashboardLookup -Lookup $null
+}
+
+$W = 72
+Write-Host ''
+Write-Host ('=' * $W) -ForegroundColor Cyan
+Write-Host ('  ' + (L 'fleetDrift.banner' 'FIELDOPS PRO -- FLEET DRIFT DASHBOARD')) -ForegroundColor White
+Write-Host ('=' * $W) -ForegroundColor Cyan
+Write-Host ('  ' + (L 'fleetDrift.store' 'Fleet history : {path}' @{ path = $Store }))
+
+# ==============================================================
+# STATUS CHANGE
+# ==============================================================
+if ($SetStatus) {
+    if (-not $Machine) {
+        Write-Host ('  [X] ' + (L 'fleetDrift.status.needMachine' '-SetStatus needs -Machine (hostname or id).')) -ForegroundColor Red
+        exit 2
+    }
+    try {
+        $m = Set-FleetMachineStatus -Root $Store -Machine $Machine -Status $SetStatus
+        Write-Host ('  [OK] ' + (L 'fleetDrift.status.set' '{hostname} is now {status}.' @{ hostname = $m.hostname; status = $SetStatus })) -ForegroundColor Green
+        exit 0
+    } catch {
+        Write-Host ('  [X] ' + (L 'fleetDrift.status.failed' 'Status not changed: {error}' @{ error = $_.Exception.Message })) -ForegroundColor Red
+        exit 1
+    }
+}
+
+# ==============================================================
+# IMPORT
+# ==============================================================
+if ($Import.Count -gt 0) {
+    $files = @()
+    foreach ($p in $Import) {
+        $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($p)
+        if (Test-Path -LiteralPath $full -PathType Container) {
+            $files += @(Get-ChildItem -LiteralPath $full -Recurse -File -Filter '*.json' | Where-Object { $_.FullName -notlike (Join-Path $Store '*') } | ForEach-Object { $_.FullName })
+        } elseif (Test-Path -LiteralPath $full) {
+            $files += $full
+        } else {
+            Write-Host ('  [WARN] ' + (L 'fleetDrift.import.notFound' 'Not found: {path}' @{ path = $full })) -ForegroundColor Yellow
+        }
+    }
+    $added = 0; $known = 0; $skipped = 0
+    foreach ($f in $files) {
+        try {
+            $r = Add-FleetScan -Root $Store -Path $f
+            if ($r.Added) { $added++ } else { $known++ }
+        } catch {
+            $skipped++
+            Write-Verbose "Skipped $f : $($_.Exception.Message)"
+        }
+    }
+    Write-Host ('  [OK] ' + (L 'fleetDrift.import.done' 'Import: {added} new scan(s), {known} already filed, {skipped} file(s) skipped (not report data).' @{ added = $added; known = $known; skipped = $skipped })) -ForegroundColor Green
+}
+
+# ==============================================================
+# LOAD AND AGGREGATE
+# ==============================================================
+$null = Initialize-FleetStore -Root $Store
+$set = Import-FleetFrameworkSet -ConfigDir $configDir
+$windowEnd = [datetime]::UtcNow
+if ($PSBoundParameters.ContainsKey('AsOf')) { $windowEnd = $AsOf.ToUniversalTime() }
+$windowStart = $windowEnd.AddDays(-$Days)
+
+$machines = @()
+$scanTotal = 0
+foreach ($m in @((Get-FleetManifest -Root $Store).machines)) {
+    $scans = @()
+    foreach ($s in @(Get-FleetScans -Root $Store -MachineId $m.id)) {
+        try {
+            $scans += [PSCustomObject]@{ ScanUtc = $s.ScanUtc; Snapshot = (Get-ScanSnapshot -ReportData $s.Data -Set $set) }
+        } catch {
+            Write-Host ('  [WARN] ' + (L 'fleetDrift.scanUnreadable' 'Scan not readable, left out: {path}' @{ path = $s.Path })) -ForegroundColor Yellow
+        }
+    }
+    $scanTotal += $scans.Count
+    $machines += [PSCustomObject]@{ Id = "$($m.id)"; Label = "$($m.hostname)"; Status = "$($m.status)"; Scans = $scans }
+}
+Write-Host ('  ' + (L 'fleetDrift.loaded' 'Machines      : {machines} ({scans} scan(s) on file)' @{ machines = $machines.Count; scans = $scanTotal }))
+Write-Host ('  ' + (L 'fleetDrift.window' 'Window        : {start} to {end}' @{
+    start = $windowStart.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
+    end = $windowEnd.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture) }))
+Write-Host ('-' * $W) -ForegroundColor DarkGray
+
+$agg = New-FleetAggregation -Machines $machines -WindowStart $windowStart -WindowEnd $windowEnd -SilentDays $SilentDays
+
+$productVersion = ''
+try { $productVersion = 'v' + (Get-Content (Join-Path $configDir 'version.json') -Raw | ConvertFrom-Json).product } catch { }
+$generated = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
+$built = New-FleetDriftModel -Aggregation $agg -Set $set -Anonymize:$Anonymize -GeneratedAtUtc $generated -ProductVersion $productVersion
+$model = $built.Model
+$html = ConvertTo-FleetDriftHtml -Model $model -Language $reportLanguage
+
+# ==============================================================
+# WRITE
+# ==============================================================
+if (-not $OutputDir) {
+    $OutputDir = Join-Path (Join-Path $Store 'dashboards') ([datetime]::UtcNow.ToString('yyyy-MM-ddTHH-mm-ssZ', [System.Globalization.CultureInfo]::InvariantCulture))
+}
+$OutputDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir)
+if (-not (Test-Path -LiteralPath $OutputDir)) { New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null }
+
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$htmlPath = Join-Path $OutputDir 'fleet-drift.html'
+$jsonPath = Join-Path $OutputDir 'fleet-drift.json'
+[System.IO.File]::WriteAllText($htmlPath, $html, $utf8)
+[System.IO.File]::WriteAllText($jsonPath, ($model | ConvertTo-Json -Depth 12), $utf8)
+$mapPath = $null
+if ($Anonymize) {
+    $mapPath = Join-Path $OutputDir 'anonymization-map.json'
+    [System.IO.File]::WriteAllText($mapPath, (@($built.Mapping) | ConvertTo-Json -Depth 4), $utf8)
+}
+
+# ==============================================================
+# CONSOLE SUMMARY
+# ==============================================================
+$st = $model.fleet.states
+Write-Host ('  ' + (L 'fleetDrift.states' 'States        : {regressing} regressing, {improving} improving, {stable} stable, {baseline} first scan only, {silent} silent' @{
+    regressing = $st.regressing; improving = $st.improving; stable = $st.stable; baseline = $st.baseline; silent = $st.silent }))
+# Framework names are product names, the same in every language; padded
+# so the colons line up with the lines above.
+$fwLabel = @{ anssi = 'ANSSI    '; nis2 = 'NIS2     '; iso27001 = 'ISO 27001' }
+foreach ($fw in @('anssi', 'nis2', 'iso27001')) {
+    $p = $model.posture.$fw
+    $end = '-'; $delta = ''
+    if ($null -ne $p.end) { $end = ([int][math]::Round($p.end * 100)).ToString([System.Globalization.CultureInfo]::InvariantCulture) + '%' }
+    if ($null -ne $p.delta) {
+        $d = [int][math]::Round($p.delta * 100)
+        $delta = $d.ToString([System.Globalization.CultureInfo]::InvariantCulture); if ($d -gt 0) { $delta = '+' + $delta }
+    }
+    Write-Host ('  ' + (L 'fleetDrift.posture' 'Posture {framework}: {end} ({delta} pts over the window)' @{ framework = ($fwLabel[$fw]); end = $end; delta = $delta }))
+}
+Write-Host ('-' * $W) -ForegroundColor DarkGray
+Write-Host ('  [OK] ' + (L 'fleetDrift.written' 'Dashboard written: {path}' @{ path = $htmlPath })) -ForegroundColor Green
+if ($mapPath) {
+    Write-Host ('  [!] ' + (L 'fleetDrift.mapWarning' 'The anonymisation map is in {path}. It names every machine: do not send it with the dashboard.' @{ path = $mapPath })) -ForegroundColor Yellow
+}
+Write-Host ''
+
+if ($OpenReport) { try { Start-Process -FilePath $htmlPath } catch { } }
+if ($PassThru) {
+    return [PSCustomObject]@{ HtmlPath = $htmlPath; JsonPath = $jsonPath; MapPath = $mapPath; Model = $model }
+}
