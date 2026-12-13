@@ -207,6 +207,11 @@ Describe 'The page follows the bundle' -Tag 'Fast' {
 Describe 'Invoke-FleetDrift end to end (6.3-SC-1)' -Tag 'Slow' {
 
     BeforeAll {
+        # The tool runs in process and sets the console language; put the
+        # caller's locale back afterwards so later evaluator tests (which
+        # expect the default French wording) are not affected.
+        $script:HadLocale  = [bool](Get-Module -Name 'FieldOps-Locale')
+        $script:PrevLocale = if ($script:HadLocale) { "$(Get-CurrentLocale)" } else { '' }
         $script:Work = Join-Path ([System.IO.Path]::GetTempPath()) ('fofleetdash-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
         $gen = Join-Path $script:Work 'gen'
         New-Item -ItemType Directory -Path $gen -Force | Out-Null
@@ -219,6 +224,11 @@ Describe 'Invoke-FleetDrift end to end (6.3-SC-1)' -Tag 'Slow' {
 
     AfterAll {
         if ($script:Work -and (Test-Path -LiteralPath $script:Work)) { Remove-Item -LiteralPath $script:Work -Recurse -Force -ErrorAction SilentlyContinue }
+        if ($script:HadLocale) {
+            $null = Initialize-Locale -Language $script:PrevLocale -ConfigDir (Join-Path $script:RepoRoot 'CONFIG')
+        } else {
+            Remove-Module -Name 'FieldOps-Locale' -Force -ErrorAction SilentlyContinue
+        }
     }
 
     It 'imports the fleet and writes the page and its model' {
