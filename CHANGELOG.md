@@ -14,9 +14,18 @@ only lists additions is a marketing document.
 
 ## [Unreleased]
 
-Stream 7.3 (provenance). This will be a MINOR release: it adds new release
-tooling and a new self-test check. Nothing changes in the compliance verdicts
-or the JSON sidecars.
+Nothing yet.
+
+---
+
+## [0.8.0] - 2026-12-13
+
+Stream 7.3 (provenance): a stick can prove it is complete and unmodified, the
+release can be signed, and a rebranded report still names its origin. This is
+a MINOR release: it adds release tooling and a self-test check. The compliance
+verdicts and the JSON sidecars are unchanged.
+
+924 tests: 923 pass and 1 is skipped on purpose (A8, with its reason recorded).
 
 ### Added
 
@@ -38,6 +47,13 @@ or the JSON sidecars.
   `CONFIG/brand.json` stays free. When the product name is changed, the
   report's provenance page adds one line saying it is built on FieldOps Pro
   under the Apache License 2.0 and that NOTICE travels with it.
+
+### Fixed
+
+- `SCRIPTS/Core/Config.psd1` carried UTF-8 box-drawing characters in its
+  comments. No audit read `*.psd1`, so nothing noticed until the signing test
+  refused to ship the file. The comments are plain ASCII now, and the
+  ASCII and CRLF audits (A1, A2) cover `*.psd1`.
 
 ### Decided
 
@@ -555,7 +571,10 @@ Initial release.
 
 ---
 
-[Unreleased]: https://github.com/msdorley/fieldops-pro/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/msdorley/fieldops-pro/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/msdorley/fieldops-pro/compare/v0.7.1...v0.8.0
+[0.7.1]: https://github.com/msdorley/fieldops-pro/compare/v0.7.0...v0.7.1
+[0.7.0]: https://github.com/msdorley/fieldops-pro/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/msdorley/fieldops-pro/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/msdorley/fieldops-pro/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/msdorley/fieldops-pro/releases/tag/v0.5.2

@@ -251,6 +251,11 @@ console work added options, which VERSIONING.md counts as MINOR, and 7.3 waits
 on business decisions (signing certificate, white-label tier), so 7.3 ships in
 its own release.
 
+7.3 shipped in v0.8.0 (2026-12-13): the release manifest, the signing step
+and the rebrand attribution. The signing step is ready but unused until the
+Azure Artifact Signing account exists; until then releases ship unsigned and
+the manifest alone proves a stick is complete.
+
 Only after 7.1 is "bilingual report" defensible. Only after 7.2 is "full
 parity" defensible. Only after 7.3 does the product stop asking customers to
 disable a security control to run it.
