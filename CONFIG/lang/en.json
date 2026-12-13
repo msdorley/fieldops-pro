@@ -2210,5 +2210,213 @@
         "coverNote": "This document enumerates the security weaknesses of a named machine. Its distribution should be limited to the commissioning party, the signing technician and those carrying out the measures."
       }
     }
+  },
+  "portableTools": {
+    "elevationFailed": "Elevation failed: {error}",
+    "launched": "{toolName} launched.",
+    "failedToLaunch": "Failed to launch {toolName}: {error}",
+    "hwinfoExeNotFound": "HWiNFO64.exe not found on USB.",
+    "normalModeGuiWith": "Normal mode (GUI with sensors)",
+    "sensorsOnlyModeLightweight": "Sensors-only mode (lightweight)",
+    "summaryOnly": "Summary only",
+    "mode": "Mode:",
+    "crystaldiskinfoNotFound": "CrystalDiskInfo not found.",
+    "launchingCrystaldiskinfo": "Launching CrystalDiskInfo...",
+    "whatToLookFor": "What to look for:",
+    "greenGoodYellowCaution": "GREEN = Good    YELLOW = Caution    RED = Bad (replace immediately)",
+    "keyValuesReallocatedSectors": "Key values: Reallocated Sectors, Pending Sectors, Uncorrectable Errors",
+    "cpuZNotFound": "CPU-Z not found.",
+    "nmapExeNotFound": "nmap.exe not found.",
+    "scanProfiles": "SCAN PROFILES:",
+    "hostDiscoveryPingSweep": "Host Discovery       Ping sweep -- find all live hosts on subnet",
+    "portScanQuickTop": "Port Scan (Quick)    Top 100 ports on a single host",
+    "portScanFullAll": "Port Scan (Full)     All 65535 ports on a single host",
+    "serviceDetectionDetectServices": "Service Detection    Detect services + versions on open ports",
+    "osDetectionGuessOperating": "OS Detection         Guess operating system of target",
+    "vulnerabilityScanRunNse": "Vulnerability Scan   Run NSE vuln scripts against target",
+    "fullAggressiveOsServices": "Full Aggressive      OS + Services + Scripts + Traceroute (-A)",
+    "customCommandEnterYour": "Custom command       Enter your own nmap arguments",
+    "back": "Back",
+    "profile": "Profile:",
+    "targetIpRangeHostname": "Target IP / range / hostname",
+    "examplesHostnameLocal": "(examples: 192.168.1.1  |  192.168.1.0/24  |  hostname.local):",
+    "targetRequired": "Target required.",
+    "runningNmap": "Running: nmap {nmapArgs}",
+    "outputWillAlsoBe": "Output will also be saved to: {outFile}",
+    "scanCompleteResultsSaved": "Scan complete. Results saved to:",
+    "nmapError": "Nmap error: {error}",
+    "runAnotherScanY": "Run another scan? (Y/N):",
+    "wiresharkNotFound": "Wireshark not found.",
+    "launchGuiFullWireshark": "Launch GUI (full Wireshark)",
+    "launchOnSpecificInterface": "Launch on specific interface",
+    "choice": "Choice:",
+    "availableNetworkInterfaces": "Available network interfaces:",
+    "interfaceName": "Interface name:",
+    "adwcleanerNotFound": "AdwCleaner not found.",
+    "scanOnlyReviewResults": "Scan only (review results before cleaning)",
+    "scanCleanAutomatically": "Scan + Clean automatically",
+    "rkillNotFound": "RKill not found.",
+    "whatRkillDoes": "What RKill does:",
+    "terminatesKnownMalwareProcesses": "Terminates known malware processes so other scanners can clean them.",
+    "runThisBeforeMalwarebytes": "Run this BEFORE Malwarebytes or AdwCleaner on infected machines.",
+    "warningSomeAvMay": "WARNING: Some AV may flag RKill -- this is a false positive.",
+    "runRkillNowY": "Run RKill now? (Y/N):",
+    "runningRkill": "Running RKill...",
+    "status": "Status:",
+    "malwarebytesIsInstalledOn": "Malwarebytes is INSTALLED on this machine.",
+    "malwarebytesIsNotInstalled": "Malwarebytes is NOT installed on this machine.",
+    "installerFoundOnUsb": "Installer found on USB: {installerExe}",
+    "installerNotFoundOn": "Installer NOT found on USB.",
+    "launchMalwarebytesAlreadyInstalled": "Launch Malwarebytes (already installed)",
+    "runSilentScan": "Run silent scan",
+    "uninstallMalwarebytesFromThis": "Uninstall Malwarebytes from this machine",
+    "installMalwarebytesOnThis": "Install Malwarebytes on this machine",
+    "installLaunch": "Install + Launch",
+    "noInstallerOnUsb": "No installer on USB.",
+    "placeMalwarebytesExeIn": "Place MalwareBytes.exe in: {toolsRoot}\\Security\\",
+    "useAdwcleanerInsteadPortable": "Use AdwCleaner instead (portable, already on USB)",
+    "uninstallMalwarebytesYesTo": "Uninstall Malwarebytes? (YES to confirm):",
+    "uninstalled": "Uninstalled.",
+    "uninstallStringNotFound": "Uninstall string not found. Use Control Panel.",
+    "installingMalwarebytes": "Installing Malwarebytes...",
+    "installing": "Installing...",
+    "testdiskNotFound": "TestDisk not found.",
+    "testdiskCan": "TestDisk can:",
+    "recoverLostDeletedPartitions": "- Recover lost/deleted partitions",
+    "fixMbrAndPartition": "- Fix MBR and partition tables",
+    "rebuildBootSectors": "- Rebuild boot sectors",
+    "undeleteFilesUsePhotorec": "- Undelete files (use PhotoRec for files)",
+    "launchTestdiskPartitionRecovery": "Launch TestDisk (partition recovery)",
+    "launchPhotorecFileRecovery": "Launch PhotoRec (file recovery)",
+    "photorecNotFound": "PhotoRec not found.",
+    "recuvaNotFound": "Recuva not found.",
+    "launchGuiRecommended": "Launch GUI (recommended)",
+    "scanSpecificDriveFor": "Scan specific drive for all files",
+    "scanSpecificDriveFor2": "Scan specific drive for documents only",
+    "driveLetterToScan": "Drive letter to scan (e.g. C):",
+    "processExplorerNotFound": "Process Explorer not found.",
+    "launchingElevated": "Launching elevated...",
+    "tipViewVirustotalColumn": "Tip: View > VirusTotal column to check suspicious processes online.",
+    "autorunsNotFound": "Autoruns not found.",
+    "launchGuiFullAutoruns": "Launch GUI (full Autoruns)",
+    "exportAllAutorunEntries": "Export all autorun entries to CSV",
+    "exportingTo": "Exporting to: {csvOut}",
+    "exported": "Exported: {csvOut}",
+    "exportError": "Export error: {error}",
+    "autorunscExeNotFound": "autorunsc64.exe not found for CLI export.",
+    "tipYellowFileNot": "Tip: Yellow = file not found, Red = VirusTotal hit.",
+    "processMonitorNotFound": "Process Monitor not found.",
+    "launchGuiLiveMonitoring": "Launch GUI (live monitoring)",
+    "captureSecondsSaveTo": "Capture 30 seconds, save to PML log",
+    "capturingSecondsTo": "Capturing 30 seconds to: {pmlOut}",
+    "captureSaved": "Capture saved: {pmlOut}",
+    "requiresAdminForSilent": "Requires admin for silent capture.",
+    "tcpviewNotFound": "TCPView not found.",
+    "launchGui": "Launch GUI",
+    "showCurrentConnectionsIn": "Show current connections in console (no GUI)",
+    "activeTcpUdpConnections": "Active TCP/UDP connections:",
+    "getNettcpconnectionFailed": "Get-NetTCPConnection failed.",
+    "nirlauncherNotFound": "NirLauncher not found.",
+    "nirsoftCategoriesPasswordRecovery": "NirSoft categories: Password Recovery, Network Tools, Browser Tools,",
+    "systemInfoDiskUtils": "System Info, Disk Utils, Registry Tools, and more.",
+    "launchingNirlauncher": "Launching NirLauncher...",
+    "chromePortableNotFound": "Chrome portable not found.",
+    "launchChromeNormal": "Launch Chrome (normal)",
+    "launchInIncognitoMode": "Launch in Incognito mode",
+    "launchToSpecificUrl": "Launch to specific URL",
+    "url": "URL:",
+    "collectingSystemInformation": "Collecting system information...",
+    "cpu": "CPU:",
+    "cpuLoad": "CPU Load:",
+    "ram": "RAM:",
+    "gbGbUsed": "{used}GB / {tot}GB used ({pct}%)",
+    "disks": "Disks:",
+    "gbGbUsedGb": "{used}GB / {total}GB ({pct}% used) | {free}GB free",
+    "networkAdaptersActive": "Network Adapters (active):",
+    "battery": "Battery:",
+    "status2": "{estimatedChargeRemaining}% | Status: {batteryStatus}",
+    "uptime": "Uptime:",
+    "lastBoot": "Last Boot:",
+    "topCpuProcesses": "Top 5 CPU processes:",
+    "cpuS": "CPU: {padLeft}s",
+    "ramMb": "RAM: {memMB} MB",
+    "fieldopsProPortableTools": "FIELDOPS PRO -- PORTABLE TOOLS MENU",
+    "qBackToMain": "[Q]  Back to main menu",
+    "launch": "Launch:",
+    "invalidOption": "Invalid option.",
+    "error": "Error: {error}",
+    "stack": "Stack: {scriptStackTrace}",
+    "hwinfo": {
+      "title": "Hardware Info & Real-Time Sensors"
+    },
+    "crystalDiskInfo": {
+      "title": "Disk SMART Health"
+    },
+    "cpuz": {
+      "title": "Processor, RAM & Motherboard Details"
+    },
+    "nmap": {
+      "title": "Network Scanner"
+    },
+    "wireshark": {
+      "title": "Packet Capture"
+    },
+    "adwCleaner": {
+      "title": "Adware & PUP Removal"
+    },
+    "rkill": {
+      "title": "Malware Process Terminator"
+    },
+    "malwarebytes": {
+      "title": "Full Malware Scanner"
+    },
+    "testDisk": {
+      "title": "Partition & Boot Repair"
+    },
+    "recuva": {
+      "title": "Deleted File Recovery"
+    },
+    "processExplorer": {
+      "title": "Advanced Task Manager (Sysinternals)"
+    },
+    "autoruns": {
+      "title": "Startup Manager (Sysinternals)"
+    },
+    "procMon": {
+      "title": "Real-Time System Activity"
+    },
+    "tcpView": {
+      "title": "Network Connection Viewer"
+    },
+    "nirLauncher": {
+      "title": "Full NirSoft Portable Suite (160+ tools)"
+    },
+    "chrome": {
+      "title": "Standalone Browser"
+    },
+    "quickDiag": {
+      "title": "Live System Overview",
+      "name": "Quick Diagnostics"
+    },
+    "menu": {
+      "hwinfo": "Hardware Info & Real-Time Sensors",
+      "crystalDiskInfo": "Disk SMART Health & Temperature",
+      "cpuz": "CPU, RAM & Motherboard Details",
+      "quickDiag": "Live CPU/RAM/Disk/Net overview (in-console)",
+      "nmap": "Network Scanner (interactive profiles)",
+      "wireshark": "Packet Capture",
+      "tcpView": "Live Connection Viewer (GUI + Console)",
+      "adwCleaner": "Adware & PUP Removal (portable)",
+      "rkill": "Kill malware processes before scanning",
+      "malwarebytes": "Full Scanner (install/scan/uninstall)",
+      "testDisk": "Partition & Boot Repair",
+      "recuva": "Deleted File Recovery",
+      "processExplorer": "Advanced Task Manager (auto-elevated)",
+      "autoruns": "Startup Manager + CSV export",
+      "procMon": "System Activity (GUI + 30s capture)",
+      "nirLauncher": "Full NirSoft Suite (passwords, network...)",
+      "chrome": "Standalone Browser (normal/incognito/URL)"
+    },
+    "pressAnyKey": "Press any key to return to tools menu..."
   }
 }

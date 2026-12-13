@@ -18,6 +18,49 @@ Nothing yet.
 
 ---
 
+## [0.7.1] - 2026-12-13
+
+Fixes from the first French run of v0.7.0 on a real stick. Nothing in the
+reports, the JSON or the compliance verdicts changes.
+
+865 tests: 864 pass and 1 is skipped on purpose (A8, with its reason recorded).
+
+### Fixed
+
+- **PC health printed eight words in English on a French console.** The
+  labels Manufacturer, Model, Processor, Temperature, Usage, Battery and
+  Uptime, and the values Healthy, Reachable, UNREACHABLE, Active, Enabled and
+  DISABLED, were one-word strings that the 7.2 audit did not count as prose,
+  so they were never routed. They now come from the bundle (13 `pcHealth`
+  keys). The findings listed under "Issues found" stay English on purpose:
+  they are the same text that goes into the HTML report and the JSON.
+- **A long label ran into its value.** A label of 24 characters or more,
+  such as "Durée de fonctionnement", was printed with no space before the
+  value. The label column now always leaves one.
+- **A failed Windows update showed a red FAIL badge on a Warning.** The
+  check is recorded as a Warning and counts as one in the summary; the
+  console now shows it as a yellow WARN, as the record says.
+- **The portable tools menu ([T]) was entirely in English.** 7.2 routed
+  every engine the launcher runs but missed the tools menu, which the
+  launcher loads from `Core\FieldOps-Tools.ps1`, so the v0.7.0 claim that
+  every console speaks the operator's language was false there. Its menu,
+  titles, prompts and messages now come from the bundle (170
+  `portableTools` keys); tool names, file names and arguments stay as they
+  are. Its lookup is `TL`, so loading it no longer risks replacing the
+  launcher's own `L`. The yes/no prompts accept O and OUI as well as Y and
+  YES, because the French prompt asks for them.
+
+### Tests
+
+- The console-routing audit now flags a lone capitalised word printed on
+  its own (`'Manufacturer'`), which is how the PC health labels got through.
+  Console colour names are ignored. Run against the v0.7.0 PC health script,
+  it finds exactly the eight words above.
+- The audit covers the portable tools menu (7 tests), with a per-tool list
+  of product names that stay as they are in every language.
+
+---
+
 ## [0.7.0] - 2026-12-12
 
 Every console the launcher opens now speaks the operator's language (Stream

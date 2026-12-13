@@ -127,6 +127,11 @@ BeforeDiscovery {
            CheckDefaults = $true; CheckOrphans = $true; MinCalls = 30 }
         @{ Name = 'installation self-test'; Prefix = 'testInstall.'; Scripts = @('SCRIPTS\Core\Test-Installation.ps1');
            CheckDefaults = $true; CheckOrphans = $true; MinCalls = 8 }
+        # The launcher's [T] menu, dot-sourced into the launcher: its lookup is TL
+        # so that it does not replace the launcher's own L. hdr prints titles.
+        @{ Name = 'portable tools menu'; Prefix = 'portableTools.'; Scripts = @('SCRIPTS\Core\FieldOps-Tools.ps1');
+           CheckDefaults = $true; CheckOrphans = $true; MinCalls = 100; Lookup = 'TL'; Output = @('c', 'cn', 'hdr');
+           Keep = @('Wireshark Portable', 'Process Explorer', 'Process Monitor', 'Chrome Portable') }
     )
 }
 
@@ -190,9 +195,10 @@ BeforeAll {
     }
 
     function Find-UnroutedText {
-        param($Parsed, [string[]]$Extra = @(), [string]$Lookup = 'L')
+        param($Parsed, [string[]]$Extra = @(), [string]$Lookup = 'L', [string[]]$Keep = @())
         # Extra: a script's own print helpers (c, cn, Status), named per tool
         # so a one-letter name elsewhere is not mistaken for output.
+        # Keep: product names that stay as they are in every language.
         $outputCommands = @('Write-Host', 'Write-Step', 'Write-Section', 'Write-Category', 'Row', 'Read-Host') + $Extra
         $allowed = @(
             # English by necessity: printed because the bundle could not load.
@@ -218,6 +224,7 @@ BeforeAll {
                 if (Test-InsideL $s $Lookup) { continue }
                 $text = $s.Value
                 if ($allowed -contains $text) { continue }
+                if ($Keep -contains $text.Trim().TrimEnd('-').Trim()) { continue }
                 if ($text -match '\.ps1\b') { continue }   # a command line to type is syntax
                 # Expanded subexpressions and variables are data, not prose.
                 $static = $text -replace '\$\([^)]*\)', '' -replace '\$[A-Za-z_:]+', ''
@@ -284,7 +291,8 @@ Describe 'Console routes through the bundle: <Name> (7.2-D1, 7.2-D2)' -ForEach $
 
     It 'no console string bypasses the bundle' {
         $extra = if ($_.Output) { @($_.Output) } else { @() }   # from the row: CI runs strict, and most rows carry no Output
-        $unrouted = @($script:Parsed | ForEach-Object { Find-UnroutedText -Parsed $_ -Extra $extra -Lookup $script:Lookup })
+        $keep  = if ($_.Keep) { @($_.Keep) } else { @() }
+        $unrouted = @($script:Parsed | ForEach-Object { Find-UnroutedText -Parsed $_ -Extra $extra -Lookup $script:Lookup -Keep $keep })
         if ($unrouted.Count -gt 0) {
             Write-Host '  Console text not routed through the bundle:'
             $unrouted | ForEach-Object { Write-Host "    $_" }

@@ -2210,5 +2210,213 @@
         "coverNote": "Ce document énumère les faiblesses de sécurité d'un poste nommé. Sa diffusion doit être limitée au commanditaire, au technicien signataire et aux personnes chargées d'exécuter les mesures."
       }
     }
+  },
+  "portableTools": {
+    "elevationFailed": "Échec de l'élévation : {error}",
+    "launched": "{toolName} lancé.",
+    "failedToLaunch": "Impossible de lancer {toolName} : {error}",
+    "hwinfoExeNotFound": "HWiNFO64.exe introuvable sur la clé USB.",
+    "normalModeGuiWith": "Mode normal (interface avec capteurs)",
+    "sensorsOnlyModeLightweight": "Mode capteurs seuls (léger)",
+    "summaryOnly": "Résumé seul",
+    "mode": "Mode :",
+    "crystaldiskinfoNotFound": "CrystalDiskInfo introuvable.",
+    "launchingCrystaldiskinfo": "Lancement de CrystalDiskInfo...",
+    "whatToLookFor": "À surveiller :",
+    "greenGoodYellowCaution": "VERT = Bon    JAUNE = Prudence    ROUGE = Mauvais (remplacer immédiatement)",
+    "keyValuesReallocatedSectors": "Valeurs clés : Reallocated Sectors, Pending Sectors, Uncorrectable Errors",
+    "cpuZNotFound": "CPU-Z introuvable.",
+    "nmapExeNotFound": "nmap.exe introuvable.",
+    "scanProfiles": "PROFILS D'ANALYSE :",
+    "hostDiscoveryPingSweep": "Découverte d'hôtes  Balayage ping -- trouve les hôtes actifs du sous-réseau",
+    "portScanQuickTop": "Ports (rapide)       Les 100 ports principaux d'un hôte",
+    "portScanFullAll": "Ports (complet)      Les 65535 ports d'un hôte",
+    "serviceDetectionDetectServices": "Services             Services et versions sur les ports ouverts",
+    "osDetectionGuessOperating": "Système              Devine le système d'exploitation de la cible",
+    "vulnerabilityScanRunNse": "Vulnérabilités       Scripts NSE vuln contre la cible",
+    "fullAggressiveOsServices": "Agressif complet     Système + services + scripts + traceroute (-A)",
+    "customCommandEnterYour": "Commande libre       Saisissez vos propres arguments nmap",
+    "back": "Retour",
+    "profile": "Profil :",
+    "targetIpRangeHostname": "IP / plage / nom d'hôte cible",
+    "examplesHostnameLocal": "(exemples : 192.168.1.1  |  192.168.1.0/24  |  hostname.local) :",
+    "targetRequired": "Cible obligatoire.",
+    "runningNmap": "Exécution : nmap {nmapArgs}",
+    "outputWillAlsoBe": "La sortie sera aussi enregistrée dans : {outFile}",
+    "scanCompleteResultsSaved": "Analyse terminée. Résultats enregistrés dans :",
+    "nmapError": "Erreur Nmap : {error}",
+    "runAnotherScanY": "Lancer une autre analyse ? (O/N) :",
+    "wiresharkNotFound": "Wireshark introuvable.",
+    "launchGuiFullWireshark": "Lancer l'interface (Wireshark complet)",
+    "launchOnSpecificInterface": "Lancer sur une interface précise",
+    "choice": "Choix :",
+    "availableNetworkInterfaces": "Interfaces réseau disponibles :",
+    "interfaceName": "Nom de l'interface :",
+    "adwcleanerNotFound": "AdwCleaner introuvable.",
+    "scanOnlyReviewResults": "Analyse seule (vérifier les résultats avant nettoyage)",
+    "scanCleanAutomatically": "Analyse + nettoyage automatique",
+    "rkillNotFound": "RKill introuvable.",
+    "whatRkillDoes": "Ce que fait RKill :",
+    "terminatesKnownMalwareProcesses": "Arrête les processus malveillants connus pour que les autres outils puissent les nettoyer.",
+    "runThisBeforeMalwarebytes": "À lancer AVANT Malwarebytes ou AdwCleaner sur les postes infectés.",
+    "warningSomeAvMay": "ATTENTION : certains antivirus signalent RKill -- c'est un faux positif.",
+    "runRkillNowY": "Lancer RKill maintenant ? (O/N) :",
+    "runningRkill": "Exécution de RKill...",
+    "status": "État :",
+    "malwarebytesIsInstalledOn": "Malwarebytes est INSTALLÉ sur ce poste.",
+    "malwarebytesIsNotInstalled": "Malwarebytes n'est PAS installé sur ce poste.",
+    "installerFoundOnUsb": "Installeur trouvé sur la clé USB : {installerExe}",
+    "installerNotFoundOn": "Installeur INTROUVABLE sur la clé USB.",
+    "launchMalwarebytesAlreadyInstalled": "Lancer Malwarebytes (déjà installé)",
+    "runSilentScan": "Analyse silencieuse",
+    "uninstallMalwarebytesFromThis": "Désinstaller Malwarebytes de ce poste",
+    "installMalwarebytesOnThis": "Installer Malwarebytes sur ce poste",
+    "installLaunch": "Installer + lancer",
+    "noInstallerOnUsb": "Pas d'installeur sur la clé USB.",
+    "placeMalwarebytesExeIn": "Placez MalwareBytes.exe dans : {toolsRoot}\\Security\\",
+    "useAdwcleanerInsteadPortable": "Utiliser AdwCleaner à la place (portable, déjà sur la clé)",
+    "uninstallMalwarebytesYesTo": "Désinstaller Malwarebytes ? (OUI pour confirmer) :",
+    "uninstalled": "Désinstallé.",
+    "uninstallStringNotFound": "Commande de désinstallation introuvable. Passez par le Panneau de configuration.",
+    "installingMalwarebytes": "Installation de Malwarebytes...",
+    "installing": "Installation...",
+    "testdiskNotFound": "TestDisk introuvable.",
+    "testdiskCan": "TestDisk peut :",
+    "recoverLostDeletedPartitions": "- Récupérer des partitions perdues ou supprimées",
+    "fixMbrAndPartition": "- Réparer le MBR et les tables de partitions",
+    "rebuildBootSectors": "- Reconstruire les secteurs de démarrage",
+    "undeleteFilesUsePhotorec": "- Restaurer des fichiers (PhotoRec pour les fichiers)",
+    "launchTestdiskPartitionRecovery": "Lancer TestDisk (récupération de partitions)",
+    "launchPhotorecFileRecovery": "Lancer PhotoRec (récupération de fichiers)",
+    "photorecNotFound": "PhotoRec introuvable.",
+    "recuvaNotFound": "Recuva introuvable.",
+    "launchGuiRecommended": "Lancer l'interface (recommandé)",
+    "scanSpecificDriveFor": "Analyser un lecteur, tous les fichiers",
+    "scanSpecificDriveFor2": "Analyser un lecteur, documents uniquement",
+    "driveLetterToScan": "Lettre du lecteur à analyser (ex. C) :",
+    "processExplorerNotFound": "Process Explorer introuvable.",
+    "launchingElevated": "Lancement avec élévation...",
+    "tipViewVirustotalColumn": "Astuce : View > colonne VirusTotal pour vérifier en ligne les processus suspects.",
+    "autorunsNotFound": "Autoruns introuvable.",
+    "launchGuiFullAutoruns": "Lancer l'interface (Autoruns complet)",
+    "exportAllAutorunEntries": "Exporter toutes les entrées de démarrage en CSV",
+    "exportingTo": "Export vers : {csvOut}",
+    "exported": "Exporté : {csvOut}",
+    "exportError": "Erreur d'export : {error}",
+    "autorunscExeNotFound": "autorunsc64.exe introuvable pour l'export en ligne de commande.",
+    "tipYellowFileNot": "Astuce : jaune = fichier introuvable, rouge = détection VirusTotal.",
+    "processMonitorNotFound": "Process Monitor introuvable.",
+    "launchGuiLiveMonitoring": "Lancer l'interface (surveillance en direct)",
+    "captureSecondsSaveTo": "Capturer 30 secondes dans un journal PML",
+    "capturingSecondsTo": "Capture de 30 secondes vers : {pmlOut}",
+    "captureSaved": "Capture enregistrée : {pmlOut}",
+    "requiresAdminForSilent": "La capture silencieuse exige les droits admin.",
+    "tcpviewNotFound": "TCPView introuvable.",
+    "launchGui": "Lancer l'interface",
+    "showCurrentConnectionsIn": "Afficher les connexions dans la console (sans interface)",
+    "activeTcpUdpConnections": "Connexions TCP/UDP actives :",
+    "getNettcpconnectionFailed": "Échec de Get-NetTCPConnection.",
+    "nirlauncherNotFound": "NirLauncher introuvable.",
+    "nirsoftCategoriesPasswordRecovery": "Catégories NirSoft : récupération de mots de passe, outils réseau, navigateurs,",
+    "systemInfoDiskUtils": "infos système, disques, registre, et plus.",
+    "launchingNirlauncher": "Lancement de NirLauncher...",
+    "chromePortableNotFound": "Chrome portable introuvable.",
+    "launchChromeNormal": "Lancer Chrome (normal)",
+    "launchInIncognitoMode": "Lancer en navigation privée",
+    "launchToSpecificUrl": "Lancer sur une URL précise",
+    "url": "URL :",
+    "collectingSystemInformation": "Collecte des informations système...",
+    "cpu": "CPU :",
+    "cpuLoad": "Charge CPU :",
+    "ram": "RAM :",
+    "gbGbUsed": "{used} Go / {tot} Go utilisés ({pct} %)",
+    "disks": "Disques :",
+    "gbGbUsedGb": "{used} Go / {total} Go ({pct} % utilisés) | {free} Go libres",
+    "networkAdaptersActive": "Cartes réseau (actives) :",
+    "battery": "Batterie :",
+    "status2": "{estimatedChargeRemaining} % | État : {batteryStatus}",
+    "uptime": "En service :",
+    "lastBoot": "Démarrage :",
+    "topCpuProcesses": "Les 5 processus les plus gourmands en CPU :",
+    "cpuS": "CPU : {padLeft} s",
+    "ramMb": "RAM : {memMB} Mo",
+    "fieldopsProPortableTools": "FIELDOPS PRO -- MENU DES OUTILS PORTABLES",
+    "qBackToMain": "[Q]  Retour au menu principal",
+    "launch": "Lancer :",
+    "invalidOption": "Option invalide.",
+    "error": "Erreur : {error}",
+    "stack": "Pile : {scriptStackTrace}",
+    "hwinfo": {
+      "title": "Infos matérielles et capteurs en temps réel"
+    },
+    "crystalDiskInfo": {
+      "title": "Santé SMART des disques"
+    },
+    "cpuz": {
+      "title": "Détails processeur, RAM et carte mère"
+    },
+    "nmap": {
+      "title": "Scanner réseau"
+    },
+    "wireshark": {
+      "title": "Capture de paquets"
+    },
+    "adwCleaner": {
+      "title": "Suppression des adwares et PUP"
+    },
+    "rkill": {
+      "title": "Arrêt des processus malveillants"
+    },
+    "malwarebytes": {
+      "title": "Analyse complète anti-malware"
+    },
+    "testDisk": {
+      "title": "Réparation des partitions et du démarrage"
+    },
+    "recuva": {
+      "title": "Récupération de fichiers supprimés"
+    },
+    "processExplorer": {
+      "title": "Gestionnaire des tâches avancé (Sysinternals)"
+    },
+    "autoruns": {
+      "title": "Gestion du démarrage (Sysinternals)"
+    },
+    "procMon": {
+      "title": "Activité système en temps réel"
+    },
+    "tcpView": {
+      "title": "Connexions réseau"
+    },
+    "nirLauncher": {
+      "title": "Suite portable NirSoft complète (160+ outils)"
+    },
+    "chrome": {
+      "title": "Navigateur autonome"
+    },
+    "quickDiag": {
+      "title": "Vue système en direct",
+      "name": "Diagnostic rapide"
+    },
+    "menu": {
+      "hwinfo": "Infos matérielles et capteurs en temps réel",
+      "crystalDiskInfo": "Santé SMART et température des disques",
+      "cpuz": "Détails processeur, RAM et carte mère",
+      "quickDiag": "Vue CPU/RAM/disque/réseau en direct (console)",
+      "nmap": "Scanner réseau (profils interactifs)",
+      "wireshark": "Capture de paquets",
+      "tcpView": "Connexions en direct (interface + console)",
+      "adwCleaner": "Suppression des adwares et PUP (portable)",
+      "rkill": "Arrête les processus malveillants avant analyse",
+      "malwarebytes": "Analyse complète (installer/analyser/désinstaller)",
+      "testDisk": "Réparation des partitions et du démarrage",
+      "recuva": "Récupération de fichiers supprimés",
+      "processExplorer": "Gestionnaire des tâches avancé (élevé auto.)",
+      "autoruns": "Gestion du démarrage + export CSV",
+      "procMon": "Activité système (interface + capture 30 s)",
+      "nirLauncher": "Suite NirSoft complète (mots de passe, réseau...)",
+      "chrome": "Navigateur autonome (normal/privé/URL)"
+    },
+    "pressAnyKey": "Appuyez sur une touche pour revenir au menu des outils..."
   }
 }

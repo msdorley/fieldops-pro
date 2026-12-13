@@ -27,6 +27,50 @@ $_toolsRoot  = Join-Path $_usbRoot 'TOOLS'
 $_logRoot    = Join-Path $_usbRoot 'LOGS'
 
 # ==============================================================================
+# CONSOLE LANGUAGE (v0.7.1)
+# ==============================================================================
+# Menu text comes from CONFIG\lang through TL. Tool names, file names and
+# command-line arguments stay as they are. The launcher dot-sources this file
+# for its [T] menu with the locale module already loaded in the operator's
+# language, so a loaded module is used as it stands; run on its own, the file
+# loads it. The lookup is TL rather than L because, dot-sourced, a function
+# named L here would replace the launcher's own.
+$script:ToolsLocaleReady = $false
+try {
+    if (Get-Module -Name 'FieldOps-Locale') {
+        $script:ToolsLocaleReady = $true
+    } else {
+        $localeModPath = Join-Path $_scriptDir 'FieldOps-Locale.psm1'
+        if (Test-Path $localeModPath) {
+            Import-Module $localeModPath -DisableNameChecking -ErrorAction Stop
+            $null = Initialize-Locale -ConfigDir (Join-Path $_usbRoot 'CONFIG')
+            $script:ToolsLocaleReady = $true
+        }
+    }
+} catch {
+    Write-Host "  [WARN] Locale module unavailable, using English: $_" -ForegroundColor Yellow
+}
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+function TL {
+    # Bundle lookup with an English default. {name} tokens are substituted
+    # here, literally: a '$' in a value (a path, an error) is not a regex.
+    param(
+        [Parameter(Mandatory)] [string]$Key,
+        [Parameter(Mandatory)] [string]$Default,
+        [hashtable]$Vars
+    )
+    $text = $Default
+    if ((Test-Path variable:script:ToolsLocaleReady) -and $script:ToolsLocaleReady) {
+        try { $text = Get-LocaleString -Key $Key -Default $Default } catch { $text = $Default }
+    }
+    if ($Vars) {
+        foreach ($k in $Vars.Keys) { $text = $text.Replace('{' + $k + '}', [string]$Vars[$k]) }
+    }
+    return $text
+}
+
+# ==============================================================================
 # COLOR HELPERS
 # ==============================================================================
 function c  ($text, $fg = 'White', $bg = 'Black') { Write-Host $text -ForegroundColor $fg -BackgroundColor $bg -NoNewline }
@@ -58,7 +102,7 @@ function Start-Elevated {
         Start-Process @splat
         return $true
     } catch {
-        cn "  [X] Elevation failed: $_" Red
+        cn ('  [X] ' + (TL 'portableTools.elevationFailed' 'Elevation failed: {error}' @{ error = $_ })) Red
         return $false
     }
 }
@@ -110,11 +154,11 @@ function Start-Tool {
             if ($Wait)       { $splat['Wait']         = $true }
             Start-Process @splat
         }
-        cn "  [OK] $ToolName launched." Green
+        cn ('  [OK] ' + (TL 'portableTools.launched' '{toolName} launched.' @{ toolName = $ToolName })) Green
         ToolLog $ToolName 'LAUNCHED'
         return $true
     } catch {
-        cn "  [X] Failed to launch ${ToolName}: $_" Red
+        cn ('  [X] ' + (TL 'portableTools.failedToLaunch' 'Failed to launch {toolName}: {error}' @{ toolName = $ToolName; error = $_ })) Red
         Write-ToolError $ToolName $_.ToString() $_.ScriptStackTrace
         return $false
     }
@@ -124,7 +168,8 @@ function Start-Tool {
 # PAUSE HELPER
 # ==============================================================================
 function Pause-ForKey {
-    param([string]$Msg = '  Press any key to return to tools menu...')
+    param([string]$Msg = '')
+    if (-not $Msg) { $Msg = '  ' + (TL 'portableTools.pressAnyKey' 'Press any key to return to tools menu...') }
     nl; cn $Msg DarkGray
     $null = $HOST.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
 }
@@ -149,14 +194,14 @@ function Resolve-ToolPath {
 # ==============================================================================
 
 function Start-HWiNFO {
-    hdr 'HWiNFO64 -- Hardware Info & Real-Time Sensors'
+    hdr ('HWiNFO64 -- ' + (TL 'portableTools.hwinfo.title' 'Hardware Info & Real-Time Sensors'))
     $exe = Resolve-ToolPath @("$_toolsRoot\Diagnostics\HWiNFO64.exe") @('HWiNFO64.exe')
-    if (-not $exe) { cn '  [X] HWiNFO64.exe not found on USB.' Red; Pause-ForKey; return }
+    if (-not $exe) { cn ('  [X] ' + (TL 'portableTools.hwinfoExeNotFound' 'HWiNFO64.exe not found on USB.')) Red; Pause-ForKey; return }
 
-    cn '  [1]  Normal mode (GUI with sensors)' Cyan
-    cn '  [2]  Sensors-only mode (lightweight)' Cyan
-    cn '  [3]  Summary only' Cyan
-    nl; c '  Mode: ' DarkGray
+    cn ('  [1]  ' + (TL 'portableTools.normalModeGuiWith' 'Normal mode (GUI with sensors)')) Cyan
+    cn ('  [2]  ' + (TL 'portableTools.sensorsOnlyModeLightweight' 'Sensors-only mode (lightweight)')) Cyan
+    cn ('  [3]  ' + (TL 'portableTools.summaryOnly' 'Summary only')) Cyan
+    nl; c ('  ' + (TL 'portableTools.mode' 'Mode:') + ' ') DarkGray
     $launchArgs = switch ((Read-Host).Trim()) {
         '2' { '-sensors' }
         '3' { '-summary' }
@@ -167,58 +212,58 @@ function Start-HWiNFO {
 }
 
 function Start-CrystalDiskInfo {
-    hdr 'CrystalDiskInfo -- Disk SMART Health'
+    hdr ('CrystalDiskInfo -- ' + (TL 'portableTools.crystalDiskInfo.title' 'Disk SMART Health'))
     $exe = Resolve-ToolPath @(
         "$_toolsRoot\Diagnostics\DiskInfo64S.exe",
         "$_toolsRoot\Diagnostics\DiskInfo64.exe"
     ) @('DiskInfo64*.exe')
-    if (-not $exe) { cn '  [X] CrystalDiskInfo not found.' Red; Pause-ForKey; return }
-    cn '  Launching CrystalDiskInfo...' Yellow
+    if (-not $exe) { cn ('  [X] ' + (TL 'portableTools.crystaldiskinfoNotFound' 'CrystalDiskInfo not found.')) Red; Pause-ForKey; return }
+    cn ('  ' + (TL 'portableTools.launchingCrystaldiskinfo' 'Launching CrystalDiskInfo...')) Yellow
     Start-Tool -Exe $exe -ToolName 'CrystalDiskInfo'
     nl
-    cn '  What to look for:' DarkGray
-    cn '  GREEN = Good    YELLOW = Caution    RED = Bad (replace immediately)' DarkGray
-    cn '  Key values: Reallocated Sectors, Pending Sectors, Uncorrectable Errors' DarkGray
+    cn ('  ' + (TL 'portableTools.whatToLookFor' 'What to look for:')) DarkGray
+    cn ('  ' + (TL 'portableTools.greenGoodYellowCaution' 'GREEN = Good    YELLOW = Caution    RED = Bad (replace immediately)')) DarkGray
+    cn ('  ' + (TL 'portableTools.keyValuesReallocatedSectors' 'Key values: Reallocated Sectors, Pending Sectors, Uncorrectable Errors')) DarkGray
     Pause-ForKey
 }
 
 function Start-CPUZ {
-    hdr 'CPU-Z -- Processor, RAM & Motherboard Details'
+    hdr ('CPU-Z -- ' + (TL 'portableTools.cpuz.title' 'Processor, RAM & Motherboard Details'))
     $exe = Resolve-ToolPath @(
         "$_toolsRoot\Diagnostics\cpuz_x64.exe",
         "$_toolsRoot\Diagnostics\cpuz_x32.exe"
     ) @('cpuz_x64.exe','cpuz*.exe')
-    if (-not $exe) { cn '  [X] CPU-Z not found.' Red; Pause-ForKey; return }
+    if (-not $exe) { cn ('  [X] ' + (TL 'portableTools.cpuZNotFound' 'CPU-Z not found.')) Red; Pause-ForKey; return }
     Start-Tool -Exe $exe -ToolName 'CPU-Z'
     Pause-ForKey
 }
 
 function Start-Nmap {
     $nmapExe = Resolve-ToolPath @("$_toolsRoot\NetworkTools\nmap.exe") @('nmap.exe')
-    if (-not $nmapExe) { cn '  [X] nmap.exe not found.' Red; Pause-ForKey; return }
+    if (-not $nmapExe) { cn ('  [X] ' + (TL 'portableTools.nmapExeNotFound' 'nmap.exe not found.')) Red; Pause-ForKey; return }
 
     $nmapDir = Split-Path $nmapExe -Parent
 
     while ($true) {
-        hdr 'Nmap -- Network Scanner'
-        cn '  SCAN PROFILES:' DarkCyan
-        cn '  [1]  Host Discovery       Ping sweep -- find all live hosts on subnet' White
-        cn '  [2]  Port Scan (Quick)    Top 100 ports on a single host' White
-        cn '  [3]  Port Scan (Full)     All 65535 ports on a single host' White
-        cn '  [4]  Service Detection    Detect services + versions on open ports' White
-        cn '  [5]  OS Detection         Guess operating system of target' White
-        cn '  [6]  Vulnerability Scan   Run NSE vuln scripts against target' White
-        cn '  [7]  Full Aggressive      OS + Services + Scripts + Traceroute (-A)' White
-        cn '  [8]  Custom command       Enter your own nmap arguments' White
-        cn '  [Q]  Back' DarkGray
-        nl; c '  Profile: ' DarkGray
+        hdr ('Nmap -- ' + (TL 'portableTools.nmap.title' 'Network Scanner'))
+        cn ('  ' + (TL 'portableTools.scanProfiles' 'SCAN PROFILES:')) DarkCyan
+        cn ('  [1]  ' + (TL 'portableTools.hostDiscoveryPingSweep' 'Host Discovery       Ping sweep -- find all live hosts on subnet')) White
+        cn ('  [2]  ' + (TL 'portableTools.portScanQuickTop' 'Port Scan (Quick)    Top 100 ports on a single host')) White
+        cn ('  [3]  ' + (TL 'portableTools.portScanFullAll' 'Port Scan (Full)     All 65535 ports on a single host')) White
+        cn ('  [4]  ' + (TL 'portableTools.serviceDetectionDetectServices' 'Service Detection    Detect services + versions on open ports')) White
+        cn ('  [5]  ' + (TL 'portableTools.osDetectionGuessOperating' 'OS Detection         Guess operating system of target')) White
+        cn ('  [6]  ' + (TL 'portableTools.vulnerabilityScanRunNse' 'Vulnerability Scan   Run NSE vuln scripts against target')) White
+        cn ('  [7]  ' + (TL 'portableTools.fullAggressiveOsServices' 'Full Aggressive      OS + Services + Scripts + Traceroute (-A)')) White
+        cn ('  [8]  ' + (TL 'portableTools.customCommandEnterYour' 'Custom command       Enter your own nmap arguments')) White
+        cn ('  [Q]  ' + (TL 'portableTools.back' 'Back')) DarkGray
+        nl; c ('  ' + (TL 'portableTools.profile' 'Profile:') + ' ') DarkGray
         $scanProfile = (Read-Host).Trim().ToUpper()
         if ($scanProfile -eq 'Q') { return }
 
-        nl; c '  Target IP / range / hostname' DarkGray
-        cn '  (examples: 192.168.1.1  |  192.168.1.0/24  |  hostname.local): ' DarkGray
+        nl; c ('  ' + (TL 'portableTools.targetIpRangeHostname' 'Target IP / range / hostname')) DarkGray
+        cn ('  ' + (TL 'portableTools.examplesHostnameLocal' '(examples: 192.168.1.1  |  192.168.1.0/24  |  hostname.local):') + ' ') DarkGray
         $target = (Read-Host).Trim()
-        if ([string]::IsNullOrWhiteSpace($target)) { cn '  [!] Target required.' Red; Start-Sleep 1; continue }
+        if ([string]::IsNullOrWhiteSpace($target)) { cn ('  [!] ' + (TL 'portableTools.targetRequired' 'Target required.')) Red; Start-Sleep 1; continue }
 
         if (-not (Test-Path $_logRoot)) { New-Item $_logRoot -ItemType Directory -Force | Out-Null }
         $outFile = Join-Path $_logRoot ("nmap_$(Get-Date -Format 'yyyyMMdd_HHmmss')_$($env:COMPUTERNAME).txt")
@@ -236,8 +281,8 @@ function Start-Nmap {
         }
 
         nl; sep
-        cn "  Running: nmap $nmapArgs" Yellow
-        cn "  Output will also be saved to: $outFile" DarkGray
+        cn ('  ' + (TL 'portableTools.runningNmap' 'Running: nmap {nmapArgs}' @{ nmapArgs = $nmapArgs })) Yellow
+        cn ('  ' + (TL 'portableTools.outputWillAlsoBe' 'Output will also be saved to: {outFile}' @{ outFile = $outFile })) DarkGray
         sep; nl
 
         ToolLog 'Nmap' 'SCAN' "Args: nmap $nmapArgs | Target: $target"
@@ -257,38 +302,38 @@ function Start-Nmap {
             }
 
             $output | Out-File $outFile -Encoding UTF8 -Force
-            nl; cn "  [OK] Scan complete. Results saved to:" Green
+            nl; cn ('  [OK] ' + (TL 'portableTools.scanCompleteResultsSaved' 'Scan complete. Results saved to:')) Green
             cn "       $outFile" DarkGray
         } catch {
-            cn "  [X] Nmap error: $_" Red
+            cn ('  [X] ' + (TL 'portableTools.nmapError' 'Nmap error: {error}' @{ error = $_ })) Red
             Write-ToolError 'Nmap' $_.ToString() $_.ScriptStackTrace
         }
 
         nl; sep
-        c '  Run another scan? (Y/N): ' DarkGray
-        if ((Read-Host).Trim().ToUpper() -ne 'Y') { return }
+        c ('  ' + (TL 'portableTools.runAnotherScanY' 'Run another scan? (Y/N):') + ' ') DarkGray
+        if (@('Y', 'O') -notcontains (Read-Host).Trim().ToUpper()) { return }
     }
 }
 
 function Start-Wireshark {
-    hdr 'Wireshark Portable -- Packet Capture'
+    hdr ('Wireshark Portable -- ' + (TL 'portableTools.wireshark.title' 'Packet Capture'))
     $exe = Resolve-ToolPath @(
         "$_toolsRoot\NetworkTools\WiresharkPortable64\WiresharkPortable64.exe"
     ) @('WiresharkPortable64.exe','Wireshark.exe')
-    if (-not $exe) { cn '  [X] Wireshark not found.' Red; Pause-ForKey; return }
+    if (-not $exe) { cn ('  [X] ' + (TL 'portableTools.wiresharkNotFound' 'Wireshark not found.')) Red; Pause-ForKey; return }
 
-    cn '  [1]  Launch GUI (full Wireshark)' Cyan
-    cn '  [2]  Launch on specific interface' Cyan
-    nl; c '  Choice: ' DarkGray
+    cn ('  [1]  ' + (TL 'portableTools.launchGuiFullWireshark' 'Launch GUI (full Wireshark)')) Cyan
+    cn ('  [2]  ' + (TL 'portableTools.launchOnSpecificInterface' 'Launch on specific interface')) Cyan
+    nl; c ('  ' + (TL 'portableTools.choice' 'Choice:') + ' ') DarkGray
     $choice = (Read-Host).Trim()
 
     if ($choice -eq '2') {
-        nl; cn '  Available network interfaces:' Yellow
+        nl; cn ('  ' + (TL 'portableTools.availableNetworkInterfaces' 'Available network interfaces:')) Yellow
         try {
             Get-NetAdapter -EA SilentlyContinue | Where-Object { $_.Status -eq 'Up' } |
             ForEach-Object { cn "    $($_.InterfaceIndex)  $($_.Name)  [$($_.InterfaceDescription)]" Cyan }
         } catch {}
-        nl; c '  Interface name: ' DarkGray
+        nl; c ('  ' + (TL 'portableTools.interfaceName' 'Interface name:') + ' ') DarkGray
         $iface = (Read-Host).Trim()
         Start-Tool -Exe $exe -ToolName 'Wireshark' -LaunchArgs "-i `"$iface`" -k"
     } else {
@@ -298,13 +343,13 @@ function Start-Wireshark {
 }
 
 function Start-AdwCleaner {
-    hdr 'AdwCleaner -- Adware & PUP Removal'
+    hdr ('AdwCleaner -- ' + (TL 'portableTools.adwCleaner.title' 'Adware & PUP Removal'))
     $exe = Resolve-ToolPath @("$_toolsRoot\Security\adwcleaner.exe") @('adwcleaner*.exe')
-    if (-not $exe) { cn '  [X] AdwCleaner not found.' Red; Pause-ForKey; return }
+    if (-not $exe) { cn ('  [X] ' + (TL 'portableTools.adwcleanerNotFound' 'AdwCleaner not found.')) Red; Pause-ForKey; return }
 
-    cn '  [1]  Scan only (review results before cleaning)' Cyan
-    cn '  [2]  Scan + Clean automatically' Cyan
-    nl; c '  Mode: ' DarkGray
+    cn ('  [1]  ' + (TL 'portableTools.scanOnlyReviewResults' 'Scan only (review results before cleaning)')) Cyan
+    cn ('  [2]  ' + (TL 'portableTools.scanCleanAutomatically' 'Scan + Clean automatically')) Cyan
+    nl; c ('  ' + (TL 'portableTools.mode' 'Mode:') + ' ') DarkGray
     $mode = (Read-Host).Trim()
 
     $launchArgs = if ($mode -eq '2') { '/scan /clean /noreboot' } else { '/scan' }
@@ -314,26 +359,26 @@ function Start-AdwCleaner {
 }
 
 function Start-RKill {
-    hdr 'RKill -- Malware Process Terminator'
+    hdr ('RKill -- ' + (TL 'portableTools.rkill.title' 'Malware Process Terminator'))
     $exe = Resolve-ToolPath @("$_toolsRoot\Security\rkill.exe") @('rkill*.exe')
-    if (-not $exe) { cn '  [X] RKill not found.' Red; Pause-ForKey; return }
+    if (-not $exe) { cn ('  [X] ' + (TL 'portableTools.rkillNotFound' 'RKill not found.')) Red; Pause-ForKey; return }
 
     nl
-    cn '  What RKill does:' DarkGray
-    cn '  Terminates known malware processes so other scanners can clean them.' DarkGray
-    cn '  Run this BEFORE Malwarebytes or AdwCleaner on infected machines.' DarkGray
-    nl; cn '  WARNING: Some AV may flag RKill -- this is a false positive.' Yellow
-    nl; c '  Run RKill now? (Y/N): ' DarkGray
-    if ((Read-Host).Trim().ToUpper() -ne 'Y') { return }
+    cn ('  ' + (TL 'portableTools.whatRkillDoes' 'What RKill does:')) DarkGray
+    cn ('  ' + (TL 'portableTools.terminatesKnownMalwareProcesses' 'Terminates known malware processes so other scanners can clean them.')) DarkGray
+    cn ('  ' + (TL 'portableTools.runThisBeforeMalwarebytes' 'Run this BEFORE Malwarebytes or AdwCleaner on infected machines.')) DarkGray
+    nl; cn ('  ' + (TL 'portableTools.warningSomeAvMay' 'WARNING: Some AV may flag RKill -- this is a false positive.')) Yellow
+    nl; c ('  ' + (TL 'portableTools.runRkillNowY' 'Run RKill now? (Y/N):') + ' ') DarkGray
+    if (@('Y', 'O') -notcontains (Read-Host).Trim().ToUpper()) { return }
 
-    cn '  Running RKill...' Yellow
+    cn ('  ' + (TL 'portableTools.runningRkill' 'Running RKill...')) Yellow
     ToolLog 'RKill' 'STARTED'
     Start-Tool -Exe $exe -ToolName 'RKill' -Wait
     Pause-ForKey
 }
 
 function Start-Malwarebytes {
-    hdr 'Malwarebytes -- Full Malware Scanner'
+    hdr ('Malwarebytes -- ' + (TL 'portableTools.malwarebytes.title' 'Full Malware Scanner'))
 
     $installerExe = Resolve-ToolPath @("$_toolsRoot\Security\MalwareBytes.exe") @('MalwareBytes*.exe','MBAMSetup*.exe')
     $installedExe = @(
@@ -344,32 +389,32 @@ function Start-Malwarebytes {
 
     $isInstalled = $null -ne $installedExe
 
-    cn '  Status:' DarkGray
+    cn ('  ' + (TL 'portableTools.status' 'Status:')) DarkGray
     if ($isInstalled) {
-        cn '    Malwarebytes is INSTALLED on this machine.' Green
+        cn ('    ' + (TL 'portableTools.malwarebytesIsInstalledOn' 'Malwarebytes is INSTALLED on this machine.')) Green
     } else {
-        cn '    Malwarebytes is NOT installed on this machine.' Yellow
-        if ($installerExe) { cn "    Installer found on USB: $installerExe" DarkGray }
-        else               { cn '    Installer NOT found on USB.' Red }
+        cn ('    ' + (TL 'portableTools.malwarebytesIsNotInstalled' 'Malwarebytes is NOT installed on this machine.')) Yellow
+        if ($installerExe) { cn ('    ' + (TL 'portableTools.installerFoundOnUsb' 'Installer found on USB: {installerExe}' @{ installerExe = $installerExe })) DarkGray }
+        else               { cn ('    ' + (TL 'portableTools.installerNotFoundOn' 'Installer NOT found on USB.')) Red }
     }
 
     nl
     if ($isInstalled) {
-        cn '  [1]  Launch Malwarebytes (already installed)' Green
-        cn '  [2]  Run silent scan' Green
-        cn '  [3]  Uninstall Malwarebytes from this machine' Red
+        cn ('  [1]  ' + (TL 'portableTools.launchMalwarebytesAlreadyInstalled' 'Launch Malwarebytes (already installed)')) Green
+        cn ('  [2]  ' + (TL 'portableTools.runSilentScan' 'Run silent scan')) Green
+        cn ('  [3]  ' + (TL 'portableTools.uninstallMalwarebytesFromThis' 'Uninstall Malwarebytes from this machine')) Red
     } else {
         if ($installerExe) {
-            cn '  [1]  Install Malwarebytes on this machine' Yellow
-            cn '  [2]  Install + Launch' Yellow
+            cn ('  [1]  ' + (TL 'portableTools.installMalwarebytesOnThis' 'Install Malwarebytes on this machine')) Yellow
+            cn ('  [2]  ' + (TL 'portableTools.installLaunch' 'Install + Launch')) Yellow
         } else {
-            cn '  [!]  No installer on USB.' Red
-            cn "       Place MalwareBytes.exe in: $_toolsRoot\Security\" Yellow
-            nl; cn '  [A]  Use AdwCleaner instead (portable, already on USB)' Cyan
+            cn ('  [!]  ' + (TL 'portableTools.noInstallerOnUsb' 'No installer on USB.')) Red
+            cn ('       ' + (TL 'portableTools.placeMalwarebytesExeIn' 'Place MalwareBytes.exe in: {toolsRoot}\Security\' @{ toolsRoot = $_toolsRoot })) Yellow
+            nl; cn ('  [A]  ' + (TL 'portableTools.useAdwcleanerInsteadPortable' 'Use AdwCleaner instead (portable, already on USB)')) Cyan
         }
     }
-    cn '  [Q]  Back' DarkGray
-    nl; c '  Choice: ' DarkGray
+    cn ('  [Q]  ' + (TL 'portableTools.back' 'Back')) DarkGray
+    nl; c ('  ' + (TL 'portableTools.choice' 'Choice:') + ' ') DarkGray
     $choice = (Read-Host).Trim().ToUpper()
 
     if ($isInstalled) {
@@ -377,16 +422,16 @@ function Start-Malwarebytes {
             '1' { Start-Tool -Exe $installedExe -ToolName 'Malwarebytes' }
             '2' { Start-Tool -Exe $installedExe -ToolName 'Malwarebytes' -LaunchArgs '/scan' -Wait }
             '3' {
-                c '  Uninstall Malwarebytes? (YES to confirm): ' Red
-                if ((Read-Host).Trim() -eq 'YES') {
+                c ('  ' + (TL 'portableTools.uninstallMalwarebytesYesTo' 'Uninstall Malwarebytes? (YES to confirm):') + ' ') Red
+                if (@('YES', 'OUI') -contains (Read-Host).Trim().ToUpper()) {
                     $unStr = (Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' -EA SilentlyContinue |
                               Get-ItemProperty -EA SilentlyContinue |
                               Where-Object { $_.DisplayName -match 'Malwarebytes' } |
                               Select-Object -First 1).UninstallString
                     if ($unStr) {
                         Start-Process 'cmd.exe' -ArgumentList "/c $unStr /S" -Wait -WindowStyle Hidden
-                        cn '  [OK] Uninstalled.' Green
-                    } else { cn '  [!] Uninstall string not found. Use Control Panel.' Yellow }
+                        cn ('  [OK] ' + (TL 'portableTools.uninstalled' 'Uninstalled.')) Green
+                    } else { cn ('  [!] ' + (TL 'portableTools.uninstallStringNotFound' 'Uninstall string not found. Use Control Panel.')) Yellow }
                     ToolLog 'Malwarebytes' 'UNINSTALLED'
                 }
             }
@@ -395,13 +440,13 @@ function Start-Malwarebytes {
         switch ($choice) {
             '1' {
                 if ($installerExe) {
-                    cn '  Installing Malwarebytes...' Yellow
+                    cn ('  ' + (TL 'portableTools.installingMalwarebytes' 'Installing Malwarebytes...')) Yellow
                     Start-Tool -Exe $installerExe -ToolName 'Malwarebytes-Install' -Wait
                 }
             }
             '2' {
                 if ($installerExe) {
-                    cn '  Installing...' Yellow
+                    cn ('  ' + (TL 'portableTools.installing' 'Installing...')) Yellow
                     Start-Tool -Exe $installerExe -ToolName 'Malwarebytes-Install' -Wait
                     $newExe = @(
                         "$env:ProgramFiles\Malwarebytes\Anti-Malware\mbam.exe",
@@ -417,29 +462,29 @@ function Start-Malwarebytes {
 }
 
 function Start-TestDisk {
-    hdr 'TestDisk -- Partition & Boot Repair'
+    hdr ('TestDisk -- ' + (TL 'portableTools.testDisk.title' 'Partition & Boot Repair'))
     $exe = Resolve-ToolPath @(
         "$_toolsRoot\Recovery\testdisk-7.3-WIP\testdisk_win.exe"
     ) @('testdisk_win.exe','testdisk*.exe')
-    if (-not $exe) { cn '  [X] TestDisk not found.' Red; Pause-ForKey; return }
+    if (-not $exe) { cn ('  [X] ' + (TL 'portableTools.testdiskNotFound' 'TestDisk not found.')) Red; Pause-ForKey; return }
 
     nl
-    cn '  TestDisk can:' DarkGray
-    cn '    - Recover lost/deleted partitions' DarkGray
-    cn '    - Fix MBR and partition tables' DarkGray
-    cn '    - Rebuild boot sectors' DarkGray
-    cn '    - Undelete files (use PhotoRec for files)' DarkGray
+    cn ('  ' + (TL 'portableTools.testdiskCan' 'TestDisk can:')) DarkGray
+    cn ('    ' + (TL 'portableTools.recoverLostDeletedPartitions' '- Recover lost/deleted partitions')) DarkGray
+    cn ('    ' + (TL 'portableTools.fixMbrAndPartition' '- Fix MBR and partition tables')) DarkGray
+    cn ('    ' + (TL 'portableTools.rebuildBootSectors' '- Rebuild boot sectors')) DarkGray
+    cn ('    ' + (TL 'portableTools.undeleteFilesUsePhotorec' '- Undelete files (use PhotoRec for files)')) DarkGray
     nl
-    cn '  [1]  Launch TestDisk (partition recovery)' Cyan
-    cn '  [2]  Launch PhotoRec (file recovery)' Cyan
-    nl; c '  Choice: ' DarkGray
+    cn ('  [1]  ' + (TL 'portableTools.launchTestdiskPartitionRecovery' 'Launch TestDisk (partition recovery)')) Cyan
+    cn ('  [2]  ' + (TL 'portableTools.launchPhotorecFileRecovery' 'Launch PhotoRec (file recovery)')) Cyan
+    nl; c ('  ' + (TL 'portableTools.choice' 'Choice:') + ' ') DarkGray
     $choice = (Read-Host).Trim()
 
     $dir = Split-Path $exe -Parent
     if ($choice -eq '2') {
         $photorec = Join-Path $dir 'photorec_win.exe'
         if (Test-Path $photorec) { Start-Tool -Exe $photorec -ToolName 'PhotoRec' }
-        else { cn '  [X] PhotoRec not found.' Red }
+        else { cn ('  [X] ' + (TL 'portableTools.photorecNotFound' 'PhotoRec not found.')) Red }
     } else {
         Start-Tool -Exe $exe -ToolName 'TestDisk' -NeedAdmin
     }
@@ -448,27 +493,27 @@ function Start-TestDisk {
 }
 
 function Start-Recuva {
-    hdr 'Recuva -- Deleted File Recovery'
+    hdr ('Recuva -- ' + (TL 'portableTools.recuva.title' 'Deleted File Recovery'))
     $exe = Resolve-ToolPath @(
         "$_toolsRoot\Recovery\recuva64.exe",
         "$_toolsRoot\Recovery\recuva.exe"
     ) @('recuva64.exe','recuva.exe')
-    if (-not $exe) { cn '  [X] Recuva not found.' Red; Pause-ForKey; return }
+    if (-not $exe) { cn ('  [X] ' + (TL 'portableTools.recuvaNotFound' 'Recuva not found.')) Red; Pause-ForKey; return }
 
-    cn '  [1]  Launch GUI (recommended)' Cyan
-    cn '  [2]  Scan specific drive for all files' Cyan
-    cn '  [3]  Scan specific drive for documents only' Cyan
-    nl; c '  Choice: ' DarkGray
+    cn ('  [1]  ' + (TL 'portableTools.launchGuiRecommended' 'Launch GUI (recommended)')) Cyan
+    cn ('  [2]  ' + (TL 'portableTools.scanSpecificDriveFor' 'Scan specific drive for all files')) Cyan
+    cn ('  [3]  ' + (TL 'portableTools.scanSpecificDriveFor2' 'Scan specific drive for documents only')) Cyan
+    nl; c ('  ' + (TL 'portableTools.choice' 'Choice:') + ' ') DarkGray
     $choice = (Read-Host).Trim()
 
     switch ($choice) {
         '2' {
-            c '  Drive letter to scan (e.g. C): ' DarkGray
+            c ('  ' + (TL 'portableTools.driveLetterToScan' 'Drive letter to scan (e.g. C):') + ' ') DarkGray
             $drive = (Read-Host).Trim().TrimEnd(':').ToUpper()
             Start-Tool -Exe $exe -ToolName 'Recuva' -LaunchArgs "/drive $drive`: /all"
         }
         '3' {
-            c '  Drive letter to scan (e.g. C): ' DarkGray
+            c ('  ' + (TL 'portableTools.driveLetterToScan' 'Drive letter to scan (e.g. C):') + ' ') DarkGray
             $drive = (Read-Host).Trim().TrimEnd(':').ToUpper()
             Start-Tool -Exe $exe -ToolName 'Recuva' -LaunchArgs "/drive $drive`: /type documents"
         }
@@ -479,28 +524,28 @@ function Start-Recuva {
 }
 
 function Start-ProcessExplorer {
-    hdr 'Process Explorer -- Advanced Task Manager (Sysinternals)'
+    hdr ('Process Explorer -- ' + (TL 'portableTools.processExplorer.title' 'Advanced Task Manager (Sysinternals)'))
     $exe = Resolve-ToolPath @(
         "$_toolsRoot\SysAdmin\Sysinternals_Suite\procexp64.exe"
     ) @('procexp64.exe','procexp.exe')
-    if (-not $exe) { cn '  [X] Process Explorer not found.' Red; Pause-ForKey; return }
+    if (-not $exe) { cn ('  [X] ' + (TL 'portableTools.processExplorerNotFound' 'Process Explorer not found.')) Red; Pause-ForKey; return }
 
-    cn '  Launching elevated...' Yellow
+    cn ('  ' + (TL 'portableTools.launchingElevated' 'Launching elevated...')) Yellow
     Start-Tool -Exe $exe -ToolName 'ProcessExplorer' -NeedAdmin
-    cn '  Tip: View > VirusTotal column to check suspicious processes online.' DarkGray
+    cn ('  ' + (TL 'portableTools.tipViewVirustotalColumn' 'Tip: View > VirusTotal column to check suspicious processes online.')) DarkGray
     Pause-ForKey
 }
 
 function Start-Autoruns {
-    hdr 'Autoruns -- Startup Manager (Sysinternals)'
+    hdr ('Autoruns -- ' + (TL 'portableTools.autoruns.title' 'Startup Manager (Sysinternals)'))
     $exe = Resolve-ToolPath @(
         "$_toolsRoot\SysAdmin\Sysinternals_Suite\Autoruns64.exe"
     ) @('Autoruns64.exe','Autoruns.exe')
-    if (-not $exe) { cn '  [X] Autoruns not found.' Red; Pause-ForKey; return }
+    if (-not $exe) { cn ('  [X] ' + (TL 'portableTools.autorunsNotFound' 'Autoruns not found.')) Red; Pause-ForKey; return }
 
-    cn '  [1]  Launch GUI (full Autoruns)' Cyan
-    cn '  [2]  Export all autorun entries to CSV' Cyan
-    nl; c '  Choice: ' DarkGray
+    cn ('  [1]  ' + (TL 'portableTools.launchGuiFullAutoruns' 'Launch GUI (full Autoruns)')) Cyan
+    cn ('  [2]  ' + (TL 'portableTools.exportAllAutorunEntries' 'Export all autorun entries to CSV')) Cyan
+    nl; c ('  ' + (TL 'portableTools.choice' 'Choice:') + ' ') DarkGray
     $choice = (Read-Host).Trim()
 
     if ($choice -eq '2') {
@@ -511,53 +556,53 @@ function Start-Autoruns {
         ) @('autorunsc64.exe')
         if ($autorunsCLI) {
             $cliDir = Split-Path $autorunsCLI -Parent
-            cn "  Exporting to: $csvOut" DarkGray
+            cn ('  ' + (TL 'portableTools.exportingTo' 'Exporting to: {csvOut}' @{ csvOut = $csvOut })) DarkGray
             try {
                 Push-Location $cliDir
                 $output = & $autorunsCLI -a * -c -h -s '*' 2>&1
                 Pop-Location
                 $output | Out-File $csvOut -Encoding UTF8 -Force
-                cn "  [OK] Exported: $csvOut" Green
+                cn ('  [OK] ' + (TL 'portableTools.exported' 'Exported: {csvOut}' @{ csvOut = $csvOut })) Green
             } catch {
-                cn "  [X] Export error: $_" Red
+                cn ('  [X] ' + (TL 'portableTools.exportError' 'Export error: {error}' @{ error = $_ })) Red
                 Write-ToolError 'Autoruns-CLI' $_.ToString()
             }
         } else {
-            cn '  [!] autorunsc64.exe not found for CLI export.' Yellow
+            cn ('  [!] ' + (TL 'portableTools.autorunscExeNotFound' 'autorunsc64.exe not found for CLI export.')) Yellow
             Start-Tool -Exe $exe -ToolName 'Autoruns' -NeedAdmin
         }
     } else {
         Start-Tool -Exe $exe -ToolName 'Autoruns' -NeedAdmin
-        cn '  Tip: Yellow = file not found, Red = VirusTotal hit.' DarkGray
+        cn ('  ' + (TL 'portableTools.tipYellowFileNot' 'Tip: Yellow = file not found, Red = VirusTotal hit.')) DarkGray
     }
     ToolLog 'Autoruns' "CHOICE:$choice"
     Pause-ForKey
 }
 
 function Start-ProcMon {
-    hdr 'Process Monitor -- Real-Time System Activity'
+    hdr ('Process Monitor -- ' + (TL 'portableTools.procMon.title' 'Real-Time System Activity'))
     $exe = Resolve-ToolPath @(
         "$_toolsRoot\SysAdmin\Sysinternals_Suite\Procmon64.exe"
     ) @('Procmon64.exe','Procmon.exe')
-    if (-not $exe) { cn '  [X] Process Monitor not found.' Red; Pause-ForKey; return }
+    if (-not $exe) { cn ('  [X] ' + (TL 'portableTools.processMonitorNotFound' 'Process Monitor not found.')) Red; Pause-ForKey; return }
 
-    cn '  [1]  Launch GUI (live monitoring)' Cyan
-    cn '  [2]  Capture 30 seconds, save to PML log' Cyan
-    nl; c '  Choice: ' DarkGray
+    cn ('  [1]  ' + (TL 'portableTools.launchGuiLiveMonitoring' 'Launch GUI (live monitoring)')) Cyan
+    cn ('  [2]  ' + (TL 'portableTools.captureSecondsSaveTo' 'Capture 30 seconds, save to PML log')) Cyan
+    nl; c ('  ' + (TL 'portableTools.choice' 'Choice:') + ' ') DarkGray
     $choice = (Read-Host).Trim()
 
     if ($choice -eq '2') {
         if (-not (Test-Path $_logRoot)) { New-Item $_logRoot -ItemType Directory -Force | Out-Null }
         $pmlOut = Join-Path $_logRoot ("procmon_$(Get-Date -Format 'yyyyMMdd_HHmmss')_$($env:COMPUTERNAME).pml")
-        cn "  Capturing 30 seconds to: $pmlOut" Yellow
+        cn ('  ' + (TL 'portableTools.capturingSecondsTo' 'Capturing 30 seconds to: {pmlOut}' @{ pmlOut = $pmlOut })) Yellow
         $workDir = Split-Path $exe -Parent
         if (Test-IsAdmin) {
             Start-Process $exe -ArgumentList "/Quiet /Minimized /BackingFile `"$pmlOut`"" -WorkingDirectory $workDir
             Start-Sleep 30
             Stop-Process -Name 'Procmon64','Procmon' -EA SilentlyContinue
-            cn "  [OK] Capture saved: $pmlOut" Green
+            cn ('  [OK] ' + (TL 'portableTools.captureSaved' 'Capture saved: {pmlOut}' @{ pmlOut = $pmlOut })) Green
         } else {
-            cn '  [!] Requires admin for silent capture.' Yellow
+            cn ('  [!] ' + (TL 'portableTools.requiresAdminForSilent' 'Requires admin for silent capture.')) Yellow
             Start-Elevated -Path $exe -ElArgs "/Quiet /Minimized /BackingFile `"$pmlOut`"" -WorkDir $workDir
         }
     } else {
@@ -568,33 +613,33 @@ function Start-ProcMon {
 }
 
 function Start-TCPView {
-    hdr 'TCPView -- Network Connection Viewer'
+    hdr ('TCPView -- ' + (TL 'portableTools.tcpView.title' 'Network Connection Viewer'))
     $exe = Resolve-ToolPath @(
         "$_toolsRoot\SysAdmin\Sysinternals_Suite\tcpview64.exe"
     ) @('tcpview64.exe','tcpview.exe')
-    if (-not $exe) { cn '  [X] TCPView not found.' Red; Pause-ForKey; return }
+    if (-not $exe) { cn ('  [X] ' + (TL 'portableTools.tcpviewNotFound' 'TCPView not found.')) Red; Pause-ForKey; return }
 
-    cn '  [1]  Launch GUI' Cyan
-    cn '  [2]  Show current connections in console (no GUI)' Cyan
-    nl; c '  Choice: ' DarkGray
+    cn ('  [1]  ' + (TL 'portableTools.launchGui' 'Launch GUI')) Cyan
+    cn ('  [2]  ' + (TL 'portableTools.showCurrentConnectionsIn' 'Show current connections in console (no GUI)')) Cyan
+    nl; c ('  ' + (TL 'portableTools.choice' 'Choice:') + ' ') DarkGray
     $choice = (Read-Host).Trim()
 
     if ($choice -eq '2') {
         nl; sep
-        cn '  Active TCP/UDP connections:' Yellow
+        cn ('  ' + (TL 'portableTools.activeTcpUdpConnections' 'Active TCP/UDP connections:')) Yellow
         try {
             Get-NetTCPConnection -State Established,Listen -EA SilentlyContinue |
             Sort-Object State,RemotePort |
             ForEach-Object {
                 $proc = try { (Get-Process -Id $_.OwningProcess -EA SilentlyContinue).Name } catch { 'Unknown' }
-                $state = $_.State.ToString().PadRight(12)
+                $state = $_.State.ToString().PadRight(14)
                 $sc = if ($_.State -eq 'Established') { 'Green' } else { 'DarkGray' }
                 c "  $state" $sc
                 c " $($_.LocalAddress):$($_.LocalPort)".PadRight(26) White
                 c " -> $($_.RemoteAddress):$($_.RemotePort)".PadRight(30) Cyan
                 cn " [$proc]" DarkGray
             }
-        } catch { cn '  Get-NetTCPConnection failed.' Red }
+        } catch { cn ('  ' + (TL 'portableTools.getNettcpconnectionFailed' 'Get-NetTCPConnection failed.')) Red }
         sep
         ToolLog 'TCPView' 'CONSOLE_MODE'
         Pause-ForKey
@@ -605,37 +650,37 @@ function Start-TCPView {
 }
 
 function Start-NirLauncher {
-    hdr 'NirLauncher -- Full NirSoft Portable Suite (160+ tools)'
+    hdr ('NirLauncher -- ' + (TL 'portableTools.nirLauncher.title' 'Full NirSoft Portable Suite (160+ tools)'))
     $exe = Resolve-ToolPath @(
         "$_toolsRoot\SysAdmin\NirSoft\NirLauncher.exe"
     ) @('NirLauncher.exe')
-    if (-not $exe) { cn '  [X] NirLauncher not found.' Red; Pause-ForKey; return }
+    if (-not $exe) { cn ('  [X] ' + (TL 'portableTools.nirlauncherNotFound' 'NirLauncher not found.')) Red; Pause-ForKey; return }
 
     nl
-    cn '  NirSoft categories: Password Recovery, Network Tools, Browser Tools,' DarkGray
-    cn '  System Info, Disk Utils, Registry Tools, and more.' DarkGray
+    cn ('  ' + (TL 'portableTools.nirsoftCategoriesPasswordRecovery' 'NirSoft categories: Password Recovery, Network Tools, Browser Tools,')) DarkGray
+    cn ('  ' + (TL 'portableTools.systemInfoDiskUtils' 'System Info, Disk Utils, Registry Tools, and more.')) DarkGray
     nl
-    cn '  Launching NirLauncher...' Yellow
+    cn ('  ' + (TL 'portableTools.launchingNirlauncher' 'Launching NirLauncher...')) Yellow
     Start-Tool -Exe $exe -ToolName 'NirLauncher'
     Pause-ForKey
 }
 
 function Start-ChromePortable {
-    hdr 'Chrome Portable -- Standalone Browser'
+    hdr ('Chrome Portable -- ' + (TL 'portableTools.chrome.title' 'Standalone Browser'))
     $exe = Resolve-ToolPath @(
         "$_toolsRoot\Browser\chrome-win\chrome.exe"
     ) @('chrome.exe')
-    if (-not $exe) { cn '  [X] Chrome portable not found.' Red; Pause-ForKey; return }
+    if (-not $exe) { cn ('  [X] ' + (TL 'portableTools.chromePortableNotFound' 'Chrome portable not found.')) Red; Pause-ForKey; return }
 
-    cn '  [1]  Launch Chrome (normal)' Cyan
-    cn '  [2]  Launch in Incognito mode' Cyan
-    cn '  [3]  Launch to specific URL' Cyan
-    nl; c '  Choice: ' DarkGray
+    cn ('  [1]  ' + (TL 'portableTools.launchChromeNormal' 'Launch Chrome (normal)')) Cyan
+    cn ('  [2]  ' + (TL 'portableTools.launchInIncognitoMode' 'Launch in Incognito mode')) Cyan
+    cn ('  [3]  ' + (TL 'portableTools.launchToSpecificUrl' 'Launch to specific URL')) Cyan
+    nl; c ('  ' + (TL 'portableTools.choice' 'Choice:') + ' ') DarkGray
     $choice = (Read-Host).Trim()
 
     $launchArgs = switch ($choice) {
         '2' { '--incognito' }
-        '3' { c '  URL: ' DarkGray; $url = (Read-Host).Trim(); if ($url) { $url } else { '' } }
+        '3' { c ('  ' + (TL 'portableTools.url' 'URL:') + ' ') DarkGray; $url = (Read-Host).Trim(); if ($url) { $url } else { '' } }
         default { '' }
     }
     Start-Tool -Exe $exe -ToolName 'Chrome' -LaunchArgs $launchArgs
@@ -644,13 +689,13 @@ function Start-ChromePortable {
 }
 
 function Show-QuickDiagnostics {
-    hdr 'Quick Diagnostics -- Live System Overview'
-    cn '  Collecting system information...' DarkGray; nl
+    hdr ((TL 'portableTools.quickDiag.name' 'Quick Diagnostics') + ' -- ' + (TL 'portableTools.quickDiag.title' 'Live System Overview'))
+    cn ('  ' + (TL 'portableTools.collectingSystemInformation' 'Collecting system information...')) DarkGray; nl
 
     try {
         $cpu = Get-CimInstance Win32_Processor -EA SilentlyContinue | Select-Object -First 1
-        c '  CPU:        ' DarkGray; cn "$($cpu.Name) [$($cpu.NumberOfCores)C/$($cpu.NumberOfLogicalProcessors)T]" Cyan
-        c '  CPU Load:   ' DarkGray
+        c ('  ' + (TL 'portableTools.cpu' 'CPU:').PadRight(14)) DarkGray; cn "$($cpu.Name) [$($cpu.NumberOfCores)C/$($cpu.NumberOfLogicalProcessors)T]" Cyan
+        c ('  ' + (TL 'portableTools.cpuLoad' 'CPU Load:').PadRight(14)) DarkGray
         $load = $cpu.LoadPercentage
         $lc = if ($load -gt 80) { 'Red' } elseif ($load -gt 50) { 'Yellow' } else { 'Green' }
         cn "$load%" $lc
@@ -663,10 +708,10 @@ function Show-QuickDiagnostics {
         $used= [math]::Round($tot - $free, 1)
         $pct = [math]::Round(($used / $tot) * 100)
         $rc  = if ($pct -gt 85) { 'Red' } elseif ($pct -gt 65) { 'Yellow' } else { 'Green' }
-        c '  RAM:        ' DarkGray; cn "${used}GB / ${tot}GB used ($pct%)" $rc
+        c ('  ' + (TL 'portableTools.ram' 'RAM:').PadRight(14)) DarkGray; cn (TL 'portableTools.gbGbUsed' '{used}GB / {tot}GB used ({pct}%)' @{ used = $used; tot = $tot; pct = $pct }) $rc
     } catch {}
 
-    nl; cn '  Disks:' DarkGray
+    nl; cn ('  ' + (TL 'portableTools.disks' 'Disks:')) DarkGray
     try {
         Get-PSDrive -PSProvider FileSystem -EA SilentlyContinue | Where-Object { $_.Used -gt 0 } |
         ForEach-Object {
@@ -678,11 +723,11 @@ function Show-QuickDiagnostics {
             $bar   = '#' * [math]::Round($pct / 5)
             $empty = '-' * (20 - [math]::Round($pct / 5))
             c "    $($_.Name):\ " DarkGray; c "[$bar$empty]" $dc
-            cn (" ${used}GB / ${total}GB ($pct% used) | ${free}GB free") $dc
+            cn ((' ' + (TL 'portableTools.gbGbUsedGb' '{used}GB / {total}GB ({pct}% used) | {free}GB free' @{ used = $used; total = $total; pct = $pct; free = $free }))) $dc
         }
     } catch {}
 
-    nl; cn '  Network Adapters (active):' DarkGray
+    nl; cn ('  ' + (TL 'portableTools.networkAdaptersActive' 'Network Adapters (active):')) DarkGray
     try {
         Get-CimInstance Win32_NetworkAdapterConfiguration -EA SilentlyContinue |
         Where-Object { $_.IPEnabled } | ForEach-Object {
@@ -694,28 +739,28 @@ function Show-QuickDiagnostics {
     try {
         $bat = Get-CimInstance Win32_Battery -EA SilentlyContinue | Select-Object -First 1
         if ($bat) {
-            nl; c '  Battery:    ' DarkGray
+            nl; c ('  ' + (TL 'portableTools.battery' 'Battery:').PadRight(14)) DarkGray
             $bc = if ($bat.EstimatedChargeRemaining -lt 20) { 'Red' } elseif ($bat.EstimatedChargeRemaining -lt 50) { 'Yellow' } else { 'Green' }
-            cn "$($bat.EstimatedChargeRemaining)% | Status: $($bat.BatteryStatus)" $bc
+            cn (TL 'portableTools.status2' '{estimatedChargeRemaining}% | Status: {batteryStatus}' @{ estimatedChargeRemaining = $bat.EstimatedChargeRemaining; batteryStatus = $bat.BatteryStatus }) $bc
         }
     } catch {}
 
     try {
         $boot = (Get-CimInstance Win32_OperatingSystem -EA SilentlyContinue).LastBootUpTime
         $up   = (Get-Date) - $boot
-        nl; c '  Uptime:     ' DarkGray; cn "$([int]$up.TotalHours)h $($up.Minutes)m" White
-        c '  Last Boot:  ' DarkGray; cn $boot.ToString('yyyy-MM-dd HH:mm') White
+        nl; c ('  ' + (TL 'portableTools.uptime' 'Uptime:').PadRight(14)) DarkGray; cn "$([int]$up.TotalHours)h $($up.Minutes)m" White
+        c ('  ' + (TL 'portableTools.lastBoot' 'Last Boot:').PadRight(14)) DarkGray; cn $boot.ToString('yyyy-MM-dd HH:mm') White
     } catch {}
 
-    nl; cn '  Top 5 CPU processes:' DarkGray
+    nl; cn ('  ' + (TL 'portableTools.topCpuProcesses' 'Top 5 CPU processes:')) DarkGray
     try {
         Get-Process -EA SilentlyContinue | Sort-Object CPU -Descending | Select-Object -First 5 |
         ForEach-Object {
             $cpuPct = [math]::Round($_.CPU, 1)
             $memMB  = [math]::Round($_.WorkingSet / 1MB, 1)
             c "    $($_.Name.PadRight(25))" White
-            c "CPU: $($cpuPct.ToString().PadLeft(8))s  " DarkGray
-            cn "RAM: $memMB MB" DarkGray
+            c (TL 'portableTools.cpuS' 'CPU: {padLeft}s' @{ padLeft = ($cpuPct.ToString().PadLeft(8)) }).PadRight(17) DarkGray
+            cn (TL 'portableTools.ramMb' 'RAM: {memMB} MB' @{ memMB = $memMB }) DarkGray
         }
     } catch {}
 
@@ -731,39 +776,39 @@ function Show-ToolsMenu {
         Clear-Host
         nl
         cn '  +------------------------------------------------------------------+' Magenta
-        cn '  |               FIELDOPS PRO -- PORTABLE TOOLS MENU                |' Magenta
+        cn ('  |               ' + (TL 'portableTools.fieldopsProPortableTools' 'FIELDOPS PRO -- PORTABLE TOOLS MENU').PadRight(51) + '|') Magenta
         cn '  +------------------------------------------------------------------+' Magenta
         nl
 
         # Status display -- shows which tools are present on USB
         $statusList = [ordered]@{
-            '1' = @{ Name='HWiNFO64';          Desc='Hardware Info & Real-Time Sensors';          Path="$_toolsRoot\Diagnostics\HWiNFO64.exe" }
-            '2' = @{ Name='CrystalDiskInfo';    Desc='Disk SMART Health & Temperature';            Path="$_toolsRoot\Diagnostics\DiskInfo64S.exe" }
-            '3' = @{ Name='CPU-Z';              Desc='CPU, RAM & Motherboard Details';              Path="$_toolsRoot\Diagnostics\cpuz_x64.exe" }
-            '0' = @{ Name='Quick Diagnostics';  Desc='Live CPU/RAM/Disk/Net overview (in-console)'; Path='__BUILTIN__' }
+            '1' = @{ Name='HWiNFO64';          Desc=(TL 'portableTools.menu.hwinfo' 'Hardware Info & Real-Time Sensors');          Path="$_toolsRoot\Diagnostics\HWiNFO64.exe" }
+            '2' = @{ Name='CrystalDiskInfo';    Desc=(TL 'portableTools.menu.crystalDiskInfo' 'Disk SMART Health & Temperature');            Path="$_toolsRoot\Diagnostics\DiskInfo64S.exe" }
+            '3' = @{ Name='CPU-Z';              Desc=(TL 'portableTools.menu.cpuz' 'CPU, RAM & Motherboard Details');              Path="$_toolsRoot\Diagnostics\cpuz_x64.exe" }
+            '0' = @{ Name=(TL 'portableTools.quickDiag.name' 'Quick Diagnostics');  Desc=(TL 'portableTools.menu.quickDiag' 'Live CPU/RAM/Disk/Net overview (in-console)'); Path='__BUILTIN__' }
         }
         $statusList2 = [ordered]@{
-            '4' = @{ Name='Nmap';               Desc='Network Scanner (interactive profiles)';     Path="$_toolsRoot\NetworkTools\nmap.exe" }
-            '5' = @{ Name='Wireshark Portable'; Desc='Packet Capture';                             Path="$_toolsRoot\NetworkTools\WiresharkPortable64\WiresharkPortable64.exe" }
-            '6' = @{ Name='TCPView';            Desc='Live Connection Viewer (GUI + Console)';    Path="$_toolsRoot\SysAdmin\Sysinternals_Suite\tcpview64.exe" }
+            '4' = @{ Name='Nmap';               Desc=(TL 'portableTools.menu.nmap' 'Network Scanner (interactive profiles)');     Path="$_toolsRoot\NetworkTools\nmap.exe" }
+            '5' = @{ Name='Wireshark Portable'; Desc=(TL 'portableTools.menu.wireshark' 'Packet Capture');                             Path="$_toolsRoot\NetworkTools\WiresharkPortable64\WiresharkPortable64.exe" }
+            '6' = @{ Name='TCPView';            Desc=(TL 'portableTools.menu.tcpView' 'Live Connection Viewer (GUI + Console)');    Path="$_toolsRoot\SysAdmin\Sysinternals_Suite\tcpview64.exe" }
         }
         $statusList3 = [ordered]@{
-            '7' = @{ Name='AdwCleaner';         Desc='Adware & PUP Removal (portable)';           Path="$_toolsRoot\Security\adwcleaner.exe" }
-            '8' = @{ Name='RKill';              Desc='Kill malware processes before scanning';    Path="$_toolsRoot\Security\rkill.exe" }
-            '9' = @{ Name='Malwarebytes';       Desc='Full Scanner (install/scan/uninstall)';    Path="$_toolsRoot\Security\MalwareBytes.exe" }
+            '7' = @{ Name='AdwCleaner';         Desc=(TL 'portableTools.menu.adwCleaner' 'Adware & PUP Removal (portable)');           Path="$_toolsRoot\Security\adwcleaner.exe" }
+            '8' = @{ Name='RKill';              Desc=(TL 'portableTools.menu.rkill' 'Kill malware processes before scanning');    Path="$_toolsRoot\Security\rkill.exe" }
+            '9' = @{ Name='Malwarebytes';       Desc=(TL 'portableTools.menu.malwarebytes' 'Full Scanner (install/scan/uninstall)');    Path="$_toolsRoot\Security\MalwareBytes.exe" }
         }
         $statusList4 = [ordered]@{
-            'A' = @{ Name='TestDisk';           Desc='Partition & Boot Repair';                   Path="$_toolsRoot\Recovery\testdisk-7.3-WIP\testdisk_win.exe" }
-            'B' = @{ Name='Recuva 64';          Desc='Deleted File Recovery';                     Path="$_toolsRoot\Recovery\recuva64.exe" }
+            'A' = @{ Name='TestDisk';           Desc=(TL 'portableTools.menu.testDisk' 'Partition & Boot Repair');                   Path="$_toolsRoot\Recovery\testdisk-7.3-WIP\testdisk_win.exe" }
+            'B' = @{ Name='Recuva 64';          Desc=(TL 'portableTools.menu.recuva' 'Deleted File Recovery');                     Path="$_toolsRoot\Recovery\recuva64.exe" }
         }
         $statusList5 = [ordered]@{
-            'C' = @{ Name='Process Explorer';   Desc='Advanced Task Manager (auto-elevated)';    Path="$_toolsRoot\SysAdmin\Sysinternals_Suite\procexp64.exe" }
-            'D' = @{ Name='Autoruns';           Desc='Startup Manager + CSV export';             Path="$_toolsRoot\SysAdmin\Sysinternals_Suite\Autoruns64.exe" }
-            'E' = @{ Name='Process Monitor';    Desc='System Activity (GUI + 30s capture)';      Path="$_toolsRoot\SysAdmin\Sysinternals_Suite\Procmon64.exe" }
-            'F' = @{ Name='NirLauncher';        Desc='Full NirSoft Suite (passwords, network...)'; Path="$_toolsRoot\SysAdmin\NirSoft\NirLauncher.exe" }
+            'C' = @{ Name='Process Explorer';   Desc=(TL 'portableTools.menu.processExplorer' 'Advanced Task Manager (auto-elevated)');    Path="$_toolsRoot\SysAdmin\Sysinternals_Suite\procexp64.exe" }
+            'D' = @{ Name='Autoruns';           Desc=(TL 'portableTools.menu.autoruns' 'Startup Manager + CSV export');             Path="$_toolsRoot\SysAdmin\Sysinternals_Suite\Autoruns64.exe" }
+            'E' = @{ Name='Process Monitor';    Desc=(TL 'portableTools.menu.procMon' 'System Activity (GUI + 30s capture)');      Path="$_toolsRoot\SysAdmin\Sysinternals_Suite\Procmon64.exe" }
+            'F' = @{ Name='NirLauncher';        Desc=(TL 'portableTools.menu.nirLauncher' 'Full NirSoft Suite (passwords, network...)'); Path="$_toolsRoot\SysAdmin\NirSoft\NirLauncher.exe" }
         }
         $statusList6 = [ordered]@{
-            'G' = @{ Name='Chrome Portable';    Desc='Standalone Browser (normal/incognito/URL)'; Path="$_toolsRoot\Browser\chrome-win\chrome.exe" }
+            'G' = @{ Name='Chrome Portable';    Desc=(TL 'portableTools.menu.chrome' 'Standalone Browser (normal/incognito/URL)'); Path="$_toolsRoot\Browser\chrome-win\chrome.exe" }
         }
 
         # Render function for each group
@@ -795,10 +840,10 @@ function Show-ToolsMenu {
         & $renderGroup $statusList6
 
         nl
-        cn '  | [Q]  Back to main menu' DarkGray
+        cn ('  | ' + (TL 'portableTools.qBackToMain' '[Q]  Back to main menu')) DarkGray
         cn '  +------------------------------------------------------------------+' Magenta
         nl
-        c '  Launch: ' DarkGray
+        c ('  ' + (TL 'portableTools.launch' 'Launch:') + ' ') DarkGray
         $choice = (Read-Host).Trim().ToUpper()
 
         if ($choice -eq 'Q' -or $choice -eq '') { return }
@@ -829,11 +874,11 @@ function Show-ToolsMenu {
                 'E' { Start-ProcMon }
                 'F' { Start-NirLauncher }
                 'G' { Start-ChromePortable }
-                default { cn '  [!] Invalid option.' Red; Start-Sleep 1 }
+                default { cn ('  [!] ' + (TL 'portableTools.invalidOption' 'Invalid option.')) Red; Start-Sleep 1 }
             }
         } catch {
-            cn "  [X] Error: $_" Red
-            cn "  Stack: $($_.ScriptStackTrace)" DarkGray
+            cn ('  [X] ' + (TL 'portableTools.error' 'Error: {error}' @{ error = $_ })) Red
+            cn ('  ' + (TL 'portableTools.stack' 'Stack: {scriptStackTrace}' @{ scriptStackTrace = $_.ScriptStackTrace })) DarkGray
             Write-ToolError 'Dispatch' $_.ToString() $_.ScriptStackTrace
             Pause-ForKey
         }
