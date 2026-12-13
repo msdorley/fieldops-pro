@@ -18,6 +18,56 @@ Nothing yet.
 
 ---
 
+## [0.9.1] - 2026-12-13
+
+Fixes found while preparing the MSP pilot. PATCH release: the report's 42
+verdicts and the NIS2 / ISO reading are unchanged for a stick that only ever
+visited one machine.
+
+972 tests: 971 pass and 1 is skipped on purpose (A8, with its reason recorded).
+
+### Fixed
+
+- **Free white-label branding failed the self-test.** Editing
+  `CONFIG/brand.json`, as the branding feature invites, made the release
+  manifest check report FAIL. The file stays in the manifest (a re-extract
+  restores it), but a changed copy is now listed as *Customised files* (OK) and
+  the stick still verifies. A deleted `brand.json` is still a FAIL: the report
+  needs it. `technician.json` and `secrets.json` were already runtime files.
+- **A report could mix two machines.** `Build-ANSSIData.ps1` took the newest
+  log of each probe in `LOGS\` whatever machine wrote it, so on a stick that
+  had visited several machines, a probe that failed on machine B was silently
+  filled in from machine A. The collector now reads only
+  `<Engine>_<ComputerName>_<yyyyMMdd_HHmmss>.json` files whose `Hostname`
+  agrees, and on the local machine PCHealth must also carry the live BIOS
+  serial (two machines can share a name).
+
+### Added
+
+- A probe with no log for the machine is **MISSING**: the console says so and
+  counts the other machines' files it ignored; `report-data.json` records it
+  under `Report.MissingSources`; the report's provenance section names it in
+  French and English (`report.anssi.provenance.missingSources`). Its rules are
+  not verified, and nothing is borrowed from another machine.
+- `Build-ANSSIData.ps1 -ComputerName <name>` builds the report for another
+  machine from a collected `LOGS\` folder. The default is this machine.
+
+### Changed
+
+- `DOCS/PILOT-FR.md` and `DOCS/PILOT-EN.md` refreshed for the MSP pilot: the
+  NIS2 / ISO reading, the bilingual console, free branding, one report per
+  machine, and the code-signing status. They predated v0.7.0.
+
+### Tests
+
+- `Manifest.Core`: an edited `brand.json` is Customised, a deleted one is
+  Missing. `Audit-SelfTest`: an edited `brand.json` keeps the stick verified
+  with `FAIL: 0`. New `MachineLogs.Compliance` (Slow, 8): two machines' logs on
+  one stick, a renamed file, the missing probe on the console, in the data and
+  in the rendered report (fr and en).
+
+---
+
 ## [0.9.0] - 2026-12-13
 
 Phase 8.1: the ANSSI report reads its findings against NIS2 and ISO/IEC 27001.
@@ -608,7 +658,8 @@ Initial release.
 
 ---
 
-[Unreleased]: https://github.com/msdorley/fieldops-pro/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/msdorley/fieldops-pro/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/msdorley/fieldops-pro/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/msdorley/fieldops-pro/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/msdorley/fieldops-pro/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/msdorley/fieldops-pro/compare/v0.7.0...v0.7.1
