@@ -14,7 +14,24 @@ only lists additions is a marketing document.
 
 ## [Unreleased]
 
-Nothing yet.
+Phase 8.1: the ANSSI findings mapped to NIS2 and ISO/IEC 27001.
+
+### Added
+
+- **Framework mapping data (8.1a).** `CONFIG/frameworks/` describes NIS2
+  (Directive (EU) 2022/2555 Article 21(2), points a to j, with the sections of
+  the Annex of Implementing Regulation (EU) 2024/2690) and ISO/IEC 27001:2022
+  Annex A (all 93 controls). `cross-references.json` maps each of the 42 ANSSI
+  measures to both, with a confidence: high when the measure covers the
+  substance of the control, medium when it covers one part. All ten NIS2
+  points and 40 of the 93 ISO controls are backed by at least one measure.
+  Control names are short paraphrases in both languages; the binding texts are
+  the Official Journal and the ISO standard.
+- **Cross-reference engine (8.1a).** `SCRIPTS/Compliance/FieldOps-CrossReference.psm1`
+  turns the 42 verdicts into a posture per control: issue, partial, clear or
+  not assessed. A measure that could not be observed never clears a control,
+  and the weakest mapping sets the confidence. It reports technical posture,
+  not compliance. Nothing displays it yet; the report section comes next.
 
 ---
 
