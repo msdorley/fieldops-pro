@@ -56,9 +56,11 @@ BeforeAll {
         throw "SCRIPTS root not found at: $script:ScriptsRoot"
     }
 
-    # All source files (universal-law scope).
+    # All source files (universal-law scope). Data files (*.psd1) are in
+    # scope too: the release signs them (7.3-D1), and Config.psd1 carried
+    # UTF-8 box-drawing characters that no audit saw until signing did.
     $script:AllSource = @(
-        Get-ChildItem $script:ScriptsRoot -Recurse -Include *.ps1,*.psm1 |
+        Get-ChildItem $script:ScriptsRoot -Recurse -Include *.ps1,*.psm1,*.psd1 |
             Sort-Object FullName
     )
 

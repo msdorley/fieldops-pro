@@ -1,12 +1,12 @@
 @{
-    # ── Organisation ─────────────────────────────────────────────────
+    # -- Organisation -------------------------------------------------
     OrgName          = "Contoso Europe"          # Your company name
     TenantID         = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"  # Azure AD tenant ID
  
-    # ── VPN ──────────────────────────────────────────────────────────
+    # -- VPN ----------------------------------------------------------
     VPNPortal        = "vpn.contoso.eu"          # GlobalProtect portal FQDN
  
-    # ── Software deployment list (winget IDs) ─────────────────────────
+    # -- Software deployment list (winget IDs) -------------------------
     SoftwareList     = @(
         "7zip.7zip"
         "Notepad++.Notepad++"
@@ -15,9 +15,9 @@
         "Microsoft.Teams"
     )
  
-    # ── Logging ──────────────────────────────────────────────────────
+    # -- Logging ------------------------------------------------------
     LogRetentionDays = 90    # GDPR: logs auto-purged after this many days
  
-    # ── Locale ───────────────────────────────────────────────────────
+    # -- Locale -------------------------------------------------------
     DefaultLanguage  = "EN"
 }
