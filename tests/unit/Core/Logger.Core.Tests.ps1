@@ -59,6 +59,28 @@ Describe 'Write-Log' -Tag 'Fast' {
             Should -Not -Throw
     }
 
+    It '-Quiet records the event and prints nothing' {
+        # The engines print their own check line and log it with -Quiet. They
+        # used to pass -Message, which this function does not take, so every
+        # check printed a second, empty line ("[OK]  -") on the console.
+        Mock -ModuleName Logger Write-Host { }
+        Write-Log -LogEvent 'QUIET_TEST' -Detail 'quiet' -Level 'OK' -Quiet
+        Should -Invoke -ModuleName Logger Write-Host -Times 0 -Exactly
+        InModuleScope Logger {
+            $script:Session.Events | Where-Object { $_.LogEvent -eq 'QUIET_TEST' } |
+                Should -Not -BeNullOrEmpty
+        }
+    }
+
+    It 'every engine calls it with -LogEvent, never -Message' {
+        $root = Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent
+        $bad = @(Get-ChildItem (Join-Path $root 'SCRIPTS') -Recurse -Filter '*.ps1' |
+                 Where-Object { $_.FullName -notmatch '[\\/]Archive[\\/]' } |
+                 Select-String -Pattern 'Write-Log\s+-Message\b' |
+                 ForEach-Object { "$($_.Filename):$($_.LineNumber)" })
+        $bad | Should -BeNullOrEmpty -Because "an unknown parameter lands in `$args and prints an empty log line: $($bad -join ', ')"
+    }
+
     It 'records the event in the session events list' {
         Write-Log -LogEvent 'UNIT_TEST' -Detail 'recorded' -Level 'INFO'
         InModuleScope Logger {

@@ -34,7 +34,10 @@ function Write-Log {
     param(
         [string]$LogEvent,
         [string]$Detail,
-        [ValidateSet("INFO","OK","WARN","ERROR")][string]$Level = "INFO"
+        [ValidateSet("INFO","OK","WARN","ERROR")][string]$Level = "INFO",
+        # Record the event without echoing it, for callers that already
+        # printed their own console line.
+        [switch]$Quiet
     )
     $entry = [PSCustomObject]@{
         Timestamp = (Get-Date -Format 'o')
@@ -48,6 +51,7 @@ function Write-Log {
             $script:Session | ConvertTo-Json -Depth 5 | Set-Content -Path $script:Session.Path -Encoding UTF8 -EA SilentlyContinue
         } catch {}
     }
+    if ($Quiet) { return }
     $colors = @{ INFO = "Cyan"; OK = "Green"; WARN = "Yellow"; ERROR = "Red" }
     Write-Host "[$Level] $LogEvent - $Detail" -ForegroundColor $colors[$Level]
 }

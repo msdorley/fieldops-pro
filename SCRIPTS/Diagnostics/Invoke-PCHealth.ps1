@@ -102,6 +102,31 @@ if (Test-Path $_techFile) {
     try { $_tech = Get-Content $_techFile -Raw | ConvertFrom-Json } catch {}
 }
 
+# technician.json schema 2.0 nests the fields (operator.name,
+# deployment.region, operator.employeeId, ui.brandColor); this script read the
+# old flat names (Name, Region, ...), so a 2.0 file left Region empty in the
+# report. Read both shapes; a '<placeholder>' copied from the template counts
+# as empty.
+function Get-TechField {
+    param([string[]]$Paths)
+    if (-not $_tech) { return '' }
+    foreach ($path in $Paths) {
+        $v = $_tech
+        foreach ($part in $path.Split('.')) {
+            if ($null -eq $v) { break }
+            $prop = $v.PSObject.Properties[$part]
+            $v = if ($prop) { $prop.Value } else { $null }
+        }
+        if ($v -and ([string]$v).Trim() -and -not ([string]$v).StartsWith('<')) { return ([string]$v).Trim() }
+    }
+    return ''
+}
+$_techName   = Get-TechField @('operator.name', 'Name')
+$_techRegion = Get-TechField @('deployment.region', 'Region')
+$_techEmpId  = Get-TechField @('operator.employeeId', 'EmployeeID')
+$_techBrand  = Get-TechField @('ui.brandColor', 'BrandColor')
+if (-not $_techName) { $_techName = $env:USERNAME }
+
 # ==============================================================================
 # COLOR HELPERS
 # ==============================================================================
@@ -182,7 +207,7 @@ function Invoke-PCHealth {
     cn '  +============================================================================+' Cyan
     nl
     if ($_tech) {
-        c ('  ' + (L 'pcHealth.technician' 'Technician:') + ' ') DarkGray; cn "$($_tech.Name) | $($_tech.Region) | $($_tech.EmployeeID)" White
+        c ('  ' + (L 'pcHealth.technician' 'Technician:') + ' ') DarkGray; cn (@($_techName, $_techRegion, $_techEmpId | Where-Object { $_ }) -join ' | ') White
     }
     c ('  ' + (L 'pcHealth.target' 'Target:').PadRight(12)) DarkGray; cn "$hostname | $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')" Yellow
     nl; sep; nl
@@ -667,7 +692,7 @@ function Invoke-PCHealth {
     $reportData = [PSCustomObject]@{
         Hostname   = $hostname
         Timestamp  = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
-        Technician = if ($_tech) { $_tech.Name } else { $env:USERNAME }
+        Technician = $_techName
         Grade      = $overallGrade
         Duration   = "$([math]::Round($sw.Elapsed.TotalSeconds, 1))s"
         Summary    = @{ Total = $totalChecks; Pass = $passCount; Warning = $warnCount; Critical = $critCount }
@@ -677,9 +702,21 @@ function Invoke-PCHealth {
     $reportData | ConvertTo-Json -Depth 10 | Set-Content $jsonFile -Encoding UTF8 -Force
 
     # Build HTML
-    $techName = if ($_tech) { $_tech.Name } else { $env:USERNAME }
-    $techRegion = if ($_tech) { $_tech.Region } else { '' }
-    $brandColor = if ($_tech -and $_tech.BrandColor) { $_tech.BrandColor } else { '#6C3FC5' }
+    $techName = $_techName
+    $techRegion = $_techRegion
+    $brandColor = if ($_techBrand) { $_techBrand } else { '#6C3FC5' }
+    # One version for the product, read from CONFIG\version.json (7.0-D2).
+    $productVersion = ''
+    try { $productVersion = 'v' + (Get-Content (Join-Path $_configRoot 'version.json') -Raw | ConvertFrom-Json).product } catch { }
+    $reportLang = 'en'
+    if ($script:PhLocaleReady) { try { $reportLang = Get-CurrentLocale } catch { } }
+    # Status names are identifiers in the JSON; this is how the report shows them.
+    $statusLabel = @{
+        'Pass'     = (L 'pcHealth.report.status.pass' 'Pass')
+        'Warning'  = (L 'pcHealth.report.status.warning' 'Warning')
+        'Critical' = (L 'pcHealth.report.status.critical' 'Critical')
+        'Info'     = (L 'pcHealth.report.status.info' 'Info')
+    }
 
     $checksHtml = ''
     foreach ($check in $script:checks) {
@@ -698,7 +735,7 @@ function Invoke-PCHealth {
         $recHtml = if ($check.Recommendation) { "<br><small>$($check.Recommendation)</small>" } else { '' }
         $checksHtml += "
         <tr class=`"$rowClass`">
-            <td>$statusIcon $($check.Status)</td>
+            <td>$statusIcon $(if ($statusLabel.ContainsKey([string]$check.Status)) { $statusLabel[[string]$check.Status] } else { $check.Status })</td>
             <td>$($check.Category)</td>
             <td>$($check.Item)</td>
             <td>$($check.Detail)$recHtml</td>
@@ -707,11 +744,11 @@ function Invoke-PCHealth {
 
     $html = @"
 <!DOCTYPE html>
-<html lang="en">
+<html lang="$reportLang">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>PCHealth Report - $hostname</title>
+<title>$(L 'pcHealth.report.htmlTitle' 'PCHealth Report - {host}' @{ host = $hostname })</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #0a0a0f; color: #e0e0e0; }
@@ -755,24 +792,24 @@ function Invoke-PCHealth {
 <body>
 
 <div class="header">
-  <h1>FIELDOPS PRO -- PC HEALTH REPORT</h1>
-  <div class="subtitle">Hardware Diagnostic Suite v1.0</div>
+  <h1>$(L 'pcHealth.report.title' 'FIELDOPS PRO -- PC HEALTH REPORT')</h1>
+  <div class="subtitle">$(L 'pcHealth.report.subtitle' 'Hardware Diagnostic Suite -- FieldOps Pro {version}' @{ version = $productVersion })</div>
   <div class="meta">
-    <span><strong>Machine:</strong> $hostname</span>
-    <span><strong>Serial:</strong> $($bios.SerialNumber)</span>
-    <span><strong>Technician:</strong> $techName</span>
-    <span><strong>Date:</strong> $(Get-Date -Format 'yyyy-MM-dd HH:mm')</span>
-    <span><strong>Region:</strong> $techRegion</span>
+    <span><strong>$(L 'pcHealth.report.meta.machine' 'Machine:')</strong> $hostname</span>
+    <span><strong>$(L 'pcHealth.report.meta.serial' 'Serial:')</strong> $($bios.SerialNumber)</span>
+    <span><strong>$(L 'pcHealth.report.meta.technician' 'Technician:')</strong> $techName</span>
+    <span><strong>$(L 'pcHealth.report.meta.date' 'Date:')</strong> $(Get-Date -Format 'yyyy-MM-dd HH:mm')</span>
+    $(if ($techRegion) { "<span><strong>" + (L 'pcHealth.report.meta.region' 'Region:') + "</strong> $techRegion</span>" })
   </div>
 </div>
 
 <div class="grade-bar">
   <div class="grade $($overallGrade.ToLower())">$overallGrade</div>
   <div class="stats">
-    <div class="stat pass"><div class="num">$passCount</div><div class="label">Pass</div></div>
-    <div class="stat warn"><div class="num">$warnCount</div><div class="label">Warnings</div></div>
-    <div class="stat crit"><div class="num">$critCount</div><div class="label">Critical</div></div>
-    <div class="stat"><div class="num">$totalChecks</div><div class="label">Total Checks</div></div>
+    <div class="stat pass"><div class="num">$passCount</div><div class="label">$(L 'pcHealth.report.stat.pass' 'Pass')</div></div>
+    <div class="stat warn"><div class="num">$warnCount</div><div class="label">$(L 'pcHealth.report.stat.warnings' 'Warnings')</div></div>
+    <div class="stat crit"><div class="num">$critCount</div><div class="label">$(L 'pcHealth.report.stat.critical' 'Critical')</div></div>
+    <div class="stat"><div class="num">$totalChecks</div><div class="label">$(L 'pcHealth.report.stat.total' 'Total Checks')</div></div>
   </div>
 </div>
 
@@ -780,9 +817,9 @@ function Invoke-PCHealth {
 $(if ($script:findings.Count -gt 0) {
 @"
   <div class="findings">
-    <h3>&#9888; Issues Requiring Attention</h3>
+    <h3>&#9888; $(L 'pcHealth.report.issues' 'Issues Requiring Attention')</h3>
     $(foreach ($f in $script:findings) {
-        "<div class='finding'><span class='sev'>[$($f.Severity)]</span> <strong>$($f.Component)</strong> -- $($f.Finding)$(if ($f.Recommendation) { "<div class='rec'>Recommendation: $($f.Recommendation)</div>" })</div>"
+        "<div class='finding'><span class='sev'>[$(if ($statusLabel.ContainsKey([string]$f.Severity)) { $statusLabel[[string]$f.Severity] } else { $f.Severity })]</span> <strong>$($f.Component)</strong> -- $($f.Finding)$(if ($f.Recommendation) { "<div class='rec'>$((L 'pcHealth.report.recommendation' 'Recommendation: {text}' @{ text = $f.Recommendation }))</div>" })</div>"
     })
   </div>
 "@
@@ -790,7 +827,7 @@ $(if ($script:findings.Count -gt 0) {
 
   <table>
     <thead>
-      <tr><th>Status</th><th>Category</th><th>Check</th><th>Detail</th></tr>
+      <tr><th>$(L 'pcHealth.report.col.status' 'Status')</th><th>$(L 'pcHealth.report.col.category' 'Category')</th><th>$(L 'pcHealth.report.col.check' 'Check')</th><th>$(L 'pcHealth.report.col.detail' 'Detail')</th></tr>
     </thead>
     <tbody>
       $checksHtml
@@ -799,7 +836,7 @@ $(if ($script:findings.Count -gt 0) {
 </div>
 
 <div class="footer">
-  Generated by FieldOps Pro v2.0 | $techName | $techRegion | Duration: $([math]::Round($sw.Elapsed.TotalSeconds, 1))s | $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+  $((L 'pcHealth.report.generatedBy' 'Generated by FieldOps Pro {version}' @{ version = $productVersion })) | $(@($techName, $techRegion | Where-Object { $_ }) -join ' | ') | $((L 'pcHealth.report.duration' 'Duration: {sec}s' @{ sec = ([math]::Round($sw.Elapsed.TotalSeconds, 1)) })) | $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
 </div>
 
 </body>

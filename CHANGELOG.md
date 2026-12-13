@@ -20,13 +20,42 @@ Nothing yet.
 
 ## [0.7.1] - 2026-12-13
 
-Fixes from the first French run of v0.7.0 on a real stick. Nothing in the
-reports, the JSON or the compliance verdicts changes.
+Fixes from the first French run of v0.7.0 on a real stick. The JSON sidecars
+and the compliance verdicts are unchanged.
 
-865 tests: 864 pass and 1 is skipped on purpose (A8, with its reason recorded).
+879 tests: 878 pass and 1 is skipped on purpose (A8, with its reason recorded).
 
 ### Fixed
 
+- **NetRepair could run a fix the operator did not choose.** On the stick
+  run, a fix ran after an answer that looked empty. An empty answer already
+  left the menu; what was read was keys typed while the previous fix was
+  still running, which sat in the console buffer until the next prompt. The
+  menu now empties that buffer before every question, shows the number it
+  read beside the fix it is about to run, and runs a fix only on an explicit
+  Y, YES, O or OUI (it used to accept any answer starting with Y or O).
+- **Every check printed a second, empty line** ("[OK]  -", "[WARN]  -") in
+  NetRepair, SecurityScan, DiskAnalysis and Azure AD join. They logged
+  through `Write-Log -Message`, a parameter the logger does not have, so the
+  text was lost and an empty line was echoed. They now record the entry with
+  the logger's real parameters and a new `-Quiet` switch, since the check
+  line is already on the console.
+- **The NetRepair fix menu was English on a French console.** Finding
+  titles, details, actions and fix names now come from the bundle. The JSON
+  sidecar and the generated remediation script keep the English text.
+- **The PC health and NetRepair HTML reports were entirely English.** Their
+  titles, labels, column headings, summary and statuses now follow the
+  console language, and the page declares it (`lang="fr"`). Check names,
+  measured values and details stay English, as on the console: they are the
+  same data as the JSON.
+- **The reports showed three versions** (v1.0 and v2.0 on PC health, v2.0
+  on NetRepair). Both now show the product version from
+  `CONFIG\version.json`, the single source (7.0-D2).
+- **PC health left Region empty.** `technician.json` schema 2.0 nests its
+  fields (`operator.name`, `deployment.region`); PC health read the old flat
+  names, so it fell back to the Windows user name and found no region. It
+  reads both shapes, ignores template placeholders, and leaves Region out
+  of the report when none is set.
 - **PC health printed eight words in English on a French console.** The
   labels Manufacturer, Model, Processor, Temperature, Usage, Battery and
   Uptime, and the values Healthy, Reachable, UNREACHABLE, Active, Enabled and
@@ -52,6 +81,12 @@ reports, the JSON or the compliance verdicts changes.
 
 ### Tests
 
+- New `Audit-EngineReports` (12 tests): the NetRepair menu empties the
+  input buffer and needs an explicit yes; the PC health and NetRepair
+  reports read `version.json`, carry no version literal and do not hard-code
+  `lang="en"`.
+- The logger records with `-Quiet` without printing, and no engine calls it
+  with `-Message` (2 tests).
 - The console-routing audit now flags a lone capitalised word printed on
   its own (`'Manufacturer'`), which is how the PC health labels got through.
   Console colour names are ignored. Run against the v0.7.0 PC health script,

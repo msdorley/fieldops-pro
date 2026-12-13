@@ -546,7 +546,173 @@
     "report": {
       "generating": "Generating HTML report...",
       "jsonFailed": "JSON sidecar failed: {message}",
-      "path": "Report: {path}"
+      "path": "Report: {path}",
+      "exec": {
+        "wifiConnected": "connected",
+        "wifiUnknown": "unknown",
+        "wifi": "WiFi '{ssid}' ({signal}).",
+        "noWifi": "No WiFi.",
+        "vpnUp": "GP VPN connected.",
+        "vpnDown": "GP installed, not connected.",
+        "noVpn": "No VPN.",
+        "internetOk": "Internet OK.",
+        "internetFailed": "Internet FAILED.",
+        "profileUnknown": "Unknown",
+        "adapters": "{count} adapter(s) active. Network profile: {profile}.",
+        "allClear": "All clear.",
+        "findings": "{count} finding(s)."
+      },
+      "status": {
+        "pass": "Pass",
+        "warning": "Warning",
+        "fail": "Fail",
+        "undetermined": "Undetermined",
+        "info": "Info"
+      },
+      "thisPc": "This PC",
+      "timeout": "Timeout",
+      "loss": "{pct}% loss",
+      "dnsFail": "FAIL",
+      "fw": {
+        "enabled": "Enabled",
+        "off": "OFF",
+        "inOut": "In: {inbound} | Out: {outbound}"
+      },
+      "copy": "Copy",
+      "fixCount": "{count} Fix(es)",
+      "quick": "QUICK",
+      "action": "Action:",
+      "allClear": "All clear - no issues",
+      "htmlTitle": "FieldOps Pro - Network | {host}",
+      "title": "FieldOps Pro -- Network Diagnostic Report",
+      "subtitle": "12-section analysis with context-aware scoring, remediation and visual diagnostics",
+      "hdr": {
+        "host": "Host",
+        "date": "Date",
+        "checks": "Checks",
+        "duration": "Duration",
+        "profile": "Profile",
+        "version": "Version"
+      },
+      "health": "Network Health: {pct}%",
+      "stat": {
+        "pass": "{count} Pass",
+        "warn": "{count} Warn",
+        "fail": "{count} Fail",
+        "info": "{count} Info"
+      },
+      "section": {
+        "execSummary": "Executive Summary",
+        "chain": "Connectivity Chain",
+        "categories": "Category Breakdown",
+        "firewall": "Firewall Status",
+        "latency": "Latency",
+        "dns": "DNS Resolution",
+        "wifi": "WiFi Signal",
+        "findings": "Findings and Remediation",
+        "ports": "Port Reachability",
+        "connections": "Active Connections (top {count})",
+        "allChecks": "All Checks ({count})"
+      },
+      "col": {
+        "remoteIp": "Remote IP",
+        "hostname": "Hostname",
+        "connections": "Connections",
+        "category": "Category",
+        "check": "Check",
+        "status": "Status",
+        "value": "Value",
+        "detail": "Detail"
+      },
+      "footerChecks": "{count} checks in {sec}s",
+      "copied": "Copied!"
+    },
+    "finding": {
+      "publicProfile": {
+        "title": "Network '{name}' set to Public",
+        "detail": "Public profile restricts network discovery and file sharing.",
+        "action": "Set to Private if this is a trusted network."
+      },
+      "firewallOff": {
+        "title": "{profile} firewall DISABLED",
+        "detail": "Windows Firewall is off for this profile. System is exposed.",
+        "action": "Enable the firewall immediately."
+      },
+      "ethernetDown": {
+        "title": "Ethernet '{name}' disconnected (no WiFi backup)",
+        "detail": "No wired connection and WiFi is not the primary adapter.",
+        "action": "Check cable or enable WiFi."
+      },
+      "gatewayDown": {
+        "title": "Gateway unreachable",
+        "detail": "{gateway} not responding, and neither DNS nor HTTP reached anything upstream.",
+        "action": "Check the physical connection, then the adapter, then the stack."
+      },
+      "gatewayIcmp": {
+        "title": "Gateway does not answer ICMP",
+        "detail": "{gateway} did not reply, but upstream connectivity is confirmed. Gateways often filter ICMP, and an active VPN tunnel bypasses the LAN gateway. Nothing here needs fixing.",
+        "action": "No action. Investigate only if a user reports a fault."
+      },
+      "noInternet": {
+        "title": "No internet (HTTP)",
+        "action": "Check proxy/firewall."
+      },
+      "dnsFailing": {
+        "title": "DNS resolution failing",
+        "detail": "Cannot resolve {query}",
+        "action": "Fix DNS configuration."
+      },
+      "apipa": {
+        "title": "APIPA on '{name}'",
+        "detail": "{address} - no DHCP",
+        "action": "Renew DHCP."
+      },
+      "wifiWeak": {
+        "title": "WiFi signal weak on '{ssid}' ({dbm}dBm)"
+      },
+      "wifiMarginal": {
+        "title": "WiFi signal marginal on '{ssid}' ({dbm}dBm)"
+      },
+      "wifi": {
+        "detail": "Signal {pct}%.",
+        "action": "Move closer to AP or switch bands."
+      },
+      "gpDown": {
+        "title": "GlobalProtect VPN not connected",
+        "detailPortal": "Adapter '{name}' is {status}. Portal: {portal}",
+        "detailNoPortal": "Adapter '{name}' is {status}. Portal unknown.",
+        "action": "Connect if on corporate/remote network."
+      },
+      "portBlocked": {
+        "title": "{name} blocked ({host}:{port})",
+        "detail": "Enterprise endpoint unreachable.",
+        "action": "Check firewall/proxy."
+      }
+    },
+    "fix": {
+      "setPrivate": "Set network to Private",
+      "viewProfiles": "View all profiles",
+      "enableFirewall": "Enable {profile} firewall",
+      "checkCable": "Check cable",
+      "restartAdapters": "Restart network adapters",
+      "flushArp": "Flush ARP + renew DHCP",
+      "stackReset": "Full stack reset (reboot needed)",
+      "showRoute": "Show the active route",
+      "showVpn": "Show VPN adapters",
+      "checkProxy": "Check proxy",
+      "resetProxy": "Reset proxy",
+      "flushDns": "Flush DNS",
+      "registerDns": "Register DNS",
+      "dnsGoogle": "Set DNS to Google",
+      "renewDhcp": "Renew DHCP",
+      "showNetworks": "Show networks",
+      "reconnect": "Reconnect",
+      "gpProcesses": "Check GP processes",
+      "gpRestart": "Restart GP service",
+      "gpLaunch": "Launch GP UI",
+      "detailedTest": "Detailed test",
+      "traceRoute": "Trace route",
+      "restartAdapter": "Restart adapter"
     }
   },
   "diskAnalysis": {
@@ -881,6 +1047,40 @@
       "active": "Active",
       "enabled": "Enabled",
       "disabled": "DISABLED"
+    },
+    "report": {
+      "status": {
+        "pass": "Pass",
+        "warning": "Warning",
+        "critical": "Critical",
+        "info": "Info"
+      },
+      "htmlTitle": "PCHealth Report - {host}",
+      "title": "FIELDOPS PRO -- PC HEALTH REPORT",
+      "subtitle": "Hardware Diagnostic Suite -- FieldOps Pro {version}",
+      "meta": {
+        "machine": "Machine:",
+        "serial": "Serial:",
+        "technician": "Technician:",
+        "date": "Date:",
+        "region": "Region:"
+      },
+      "stat": {
+        "pass": "Pass",
+        "warnings": "Warnings",
+        "critical": "Critical",
+        "total": "Total Checks"
+      },
+      "issues": "Issues Requiring Attention",
+      "recommendation": "Recommendation: {text}",
+      "col": {
+        "status": "Status",
+        "category": "Category",
+        "check": "Check",
+        "detail": "Detail"
+      },
+      "generatedBy": "Generated by FieldOps Pro {version}",
+      "duration": "Duration: {sec}s"
     }
   },
   "softwareDeploy": {

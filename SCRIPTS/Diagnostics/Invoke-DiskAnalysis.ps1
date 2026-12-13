@@ -42,9 +42,10 @@ if (Test-Path $LoggerPath) {
     Import-Module $LoggerPath -Force -DisableNameChecking
 } else {
     function Write-Log {
-        param([string]$Message, [string]$Level = 'INFO')
+        param([string]$LogEvent, [string]$Detail, [string]$Level = 'INFO', [switch]$Quiet)
+        if ($Quiet) { return }
         $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
-        Write-Host "[$ts] [$Level] $Message"
+        Write-Host "[$ts] [$Level] $LogEvent - $Detail"
     }
 }
 if (Test-Path $UtilsPath) { Import-Module $UtilsPath -Force -DisableNameChecking }
@@ -149,7 +150,8 @@ function Add-Check {
     Write-Host "  $icon $Check : $Value" -ForegroundColor $(
         switch ($Status) { 'Pass' {'Green'} 'Warning' {'Yellow'} 'Fail' {'Red'} default {'Cyan'} }
     )
-    Write-Log -Message "$icon $Check = $Value | $Detail" -Level (Convert-StatusToLogLevel $Status)
+    # The console line is printed above; the log entry is recorded quietly.
+    Write-Log -LogEvent "$icon $Check = $Value" -Detail $Detail -Level (Convert-StatusToLogLevel $Status) -Quiet
 }
 
 function Add-Finding {

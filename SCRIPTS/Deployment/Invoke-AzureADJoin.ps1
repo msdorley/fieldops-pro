@@ -56,7 +56,7 @@ if (-not (Test-Path $SnapshotDir)) { New-Item -Path $SnapshotDir -ItemType Direc
 
 $LoggerPath = Join-Path $CorePath 'Logger.psm1'
 if (Test-Path $LoggerPath) { Import-Module $LoggerPath -Force -DisableNameChecking }
-else { function Write-Log { param([string]$Message,[string]$Level='INFO'); Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [$Level] $Message" } }
+else { function Write-Log { param([string]$LogEvent,[string]$Detail,[string]$Level='INFO',[switch]$Quiet); if (-not $Quiet) { Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [$Level] $LogEvent - $Detail" } } }
 $UtilsPath = Join-Path $CorePath 'Utils.psm1'
 if (Test-Path $UtilsPath) { Import-Module $UtilsPath -Force -DisableNameChecking }
 
@@ -143,7 +143,8 @@ function Add-Check {
     $null = $script:Results.Add([PSCustomObject]@{Number=$script:CheckCount;Category=$Category;Check=$Check;Status=$Status;Value=$Value;Detail=$Detail})
     $icon = switch ($Status) {'Pass'{'[PASS]'}'Warning'{'[WARN]'}'Fail'{'[FAIL]'}default{'[INFO]'}}
     Write-Host "  $icon $Check : $Value" -ForegroundColor $(switch ($Status) {'Pass'{'Green'}'Warning'{'Yellow'}'Fail'{'Red'}default{'Cyan'}})
-    Write-Log -Message "$icon $Check = $Value | $Detail" -Level (Convert-StatusToLogLevel $Status)
+    # The console line is printed above; the log entry is recorded quietly.
+    Write-Log -LogEvent "$icon $Check = $Value" -Detail $Detail -Level (Convert-StatusToLogLevel $Status) -Quiet
 }
 
 function Add-Readiness {

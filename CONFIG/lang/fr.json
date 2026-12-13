@@ -546,7 +546,173 @@
     "report": {
       "generating": "Génération du rapport HTML...",
       "jsonFailed": "Échec du fichier JSON annexe : {message}",
-      "path": "Rapport : {path}"
+      "path": "Rapport : {path}",
+      "exec": {
+        "wifiConnected": "connecté",
+        "wifiUnknown": "inconnu",
+        "wifi": "Wi-Fi « {ssid} » ({signal}).",
+        "noWifi": "Pas de Wi-Fi.",
+        "vpnUp": "VPN GP connecté.",
+        "vpnDown": "GP installé, non connecté.",
+        "noVpn": "Pas de VPN.",
+        "internetOk": "Internet OK.",
+        "internetFailed": "Internet EN ÉCHEC.",
+        "profileUnknown": "Inconnu",
+        "adapters": "{count} carte(s) active(s). Profil réseau : {profile}.",
+        "allClear": "Rien à signaler.",
+        "findings": "{count} constat(s)."
+      },
+      "status": {
+        "pass": "Réussi",
+        "warning": "Avertissement",
+        "fail": "Échec",
+        "undetermined": "Indéterminé",
+        "info": "Info"
+      },
+      "thisPc": "Ce PC",
+      "timeout": "Délai dépassé",
+      "loss": "{pct} % perte",
+      "dnsFail": "ÉCHEC",
+      "fw": {
+        "enabled": "Activé",
+        "off": "DÉSACTIVÉ",
+        "inOut": "Entrant : {inbound} | Sortant : {outbound}"
+      },
+      "copy": "Copier",
+      "fixCount": "{count} correctif(s)",
+      "quick": "RAPIDE",
+      "action": "Action :",
+      "allClear": "Rien à signaler - aucun problème",
+      "htmlTitle": "FieldOps Pro - Réseau | {host}",
+      "title": "FieldOps Pro -- Rapport de diagnostic réseau",
+      "subtitle": "Analyse en 12 sections : notation selon le contexte, corrections et diagnostics visuels",
+      "hdr": {
+        "host": "Hôte",
+        "date": "Date",
+        "checks": "Vérifications",
+        "duration": "Durée",
+        "profile": "Profil",
+        "version": "Version"
+      },
+      "health": "Santé du réseau : {pct} %",
+      "stat": {
+        "pass": "{count} réussi(s)",
+        "warn": "{count} avert.",
+        "fail": "{count} échec(s)",
+        "info": "{count} info"
+      },
+      "section": {
+        "execSummary": "Synthèse",
+        "chain": "Chaîne de connectivité",
+        "categories": "Détail par catégorie",
+        "firewall": "État du pare-feu",
+        "latency": "Latence",
+        "dns": "Résolution DNS",
+        "wifi": "Signal Wi-Fi",
+        "findings": "Constats et corrections",
+        "ports": "Accessibilité des ports",
+        "connections": "Connexions actives (top {count})",
+        "allChecks": "Toutes les vérifications ({count})"
+      },
+      "col": {
+        "remoteIp": "IP distante",
+        "hostname": "Nom d'hôte",
+        "connections": "Connexions",
+        "category": "Catégorie",
+        "check": "Vérification",
+        "status": "État",
+        "value": "Valeur",
+        "detail": "Détail"
+      },
+      "footerChecks": "{count} vérifications en {sec} s",
+      "copied": "Copié !"
+    },
+    "finding": {
+      "publicProfile": {
+        "title": "Réseau « {name} » en profil Public",
+        "detail": "Le profil Public bloque la découverte du réseau et le partage de fichiers.",
+        "action": "Passez en Privé si ce réseau est de confiance."
+      },
+      "firewallOff": {
+        "title": "Pare-feu {profile} DÉSACTIVÉ",
+        "detail": "Le pare-feu Windows est désactivé pour ce profil. Le poste est exposé.",
+        "action": "Activez le pare-feu immédiatement."
+      },
+      "ethernetDown": {
+        "title": "Ethernet « {name} » déconnecté (pas de relais Wi-Fi)",
+        "detail": "Pas de connexion filaire, et le Wi-Fi n'est pas la carte principale.",
+        "action": "Vérifiez le câble ou activez le Wi-Fi."
+      },
+      "gatewayDown": {
+        "title": "Passerelle injoignable",
+        "detail": "{gateway} ne répond pas, et ni le DNS ni HTTP n'atteignent quoi que ce soit en amont.",
+        "action": "Vérifiez la connexion physique, puis la carte, puis la pile réseau."
+      },
+      "gatewayIcmp": {
+        "title": "La passerelle ne répond pas à ICMP",
+        "detail": "{gateway} n'a pas répondu, mais la connectivité en amont est confirmée. Les passerelles filtrent souvent ICMP, et un tunnel VPN actif contourne la passerelle locale. Rien à corriger ici.",
+        "action": "Aucune action. N'enquêtez que si un utilisateur signale un problème."
+      },
+      "noInternet": {
+        "title": "Pas d'internet (HTTP)",
+        "action": "Vérifiez le proxy et le pare-feu."
+      },
+      "dnsFailing": {
+        "title": "La résolution DNS échoue",
+        "detail": "Impossible de résoudre {query}",
+        "action": "Corrigez la configuration DNS."
+      },
+      "apipa": {
+        "title": "APIPA sur « {name} »",
+        "detail": "{address} - pas de DHCP",
+        "action": "Renouvelez le bail DHCP."
+      },
+      "wifiWeak": {
+        "title": "Signal Wi-Fi faible sur « {ssid} » ({dbm} dBm)"
+      },
+      "wifiMarginal": {
+        "title": "Signal Wi-Fi limite sur « {ssid} » ({dbm} dBm)"
+      },
+      "wifi": {
+        "detail": "Signal {pct} %.",
+        "action": "Rapprochez-vous de la borne ou changez de bande."
+      },
+      "gpDown": {
+        "title": "VPN GlobalProtect non connecté",
+        "detailPortal": "Carte « {name} » : {status}. Portail : {portal}",
+        "detailNoPortal": "Carte « {name} » : {status}. Portail inconnu.",
+        "action": "Connectez-vous si vous êtes sur le réseau de l'entreprise ou à distance."
+      },
+      "portBlocked": {
+        "title": "{name} bloqué ({host}:{port})",
+        "detail": "Point d'accès d'entreprise injoignable.",
+        "action": "Vérifiez le pare-feu et le proxy."
+      }
+    },
+    "fix": {
+      "setPrivate": "Passer le réseau en Privé",
+      "viewProfiles": "Afficher tous les profils",
+      "enableFirewall": "Activer le pare-feu {profile}",
+      "checkCable": "Vérifier le câble",
+      "restartAdapters": "Redémarrer les cartes réseau",
+      "flushArp": "Vider le cache ARP + renouveler le DHCP",
+      "stackReset": "Réinitialisation complète de la pile (redémarrage requis)",
+      "showRoute": "Afficher la route active",
+      "showVpn": "Afficher les cartes VPN",
+      "checkProxy": "Vérifier le proxy",
+      "resetProxy": "Réinitialiser le proxy",
+      "flushDns": "Vider le cache DNS",
+      "registerDns": "Réenregistrer le DNS",
+      "dnsGoogle": "Utiliser les DNS de Google",
+      "renewDhcp": "Renouveler le DHCP",
+      "showNetworks": "Afficher les réseaux",
+      "reconnect": "Se reconnecter",
+      "gpProcesses": "Vérifier les processus GP",
+      "gpRestart": "Redémarrer le service GP",
+      "gpLaunch": "Ouvrir l'interface GP",
+      "detailedTest": "Test détaillé",
+      "traceRoute": "Tracer la route",
+      "restartAdapter": "Redémarrer la carte"
     }
   },
   "diskAnalysis": {
@@ -881,6 +1047,40 @@
       "active": "Actif",
       "enabled": "Activé",
       "disabled": "DÉSACTIVÉ"
+    },
+    "report": {
+      "status": {
+        "pass": "Réussi",
+        "warning": "Avertissement",
+        "critical": "Critique",
+        "info": "Info"
+      },
+      "htmlTitle": "Rapport PCHealth - {host}",
+      "title": "FIELDOPS PRO -- RAPPORT DE SANTÉ DU POSTE",
+      "subtitle": "Suite de diagnostic matériel -- FieldOps Pro {version}",
+      "meta": {
+        "machine": "Poste :",
+        "serial": "N° de série :",
+        "technician": "Technicien :",
+        "date": "Date :",
+        "region": "Région :"
+      },
+      "stat": {
+        "pass": "Réussi",
+        "warnings": "Avertissements",
+        "critical": "Critiques",
+        "total": "Vérifications"
+      },
+      "issues": "Problèmes à traiter",
+      "recommendation": "Recommandation : {text}",
+      "col": {
+        "status": "État",
+        "category": "Catégorie",
+        "check": "Vérification",
+        "detail": "Détail"
+      },
+      "generatedBy": "Généré par FieldOps Pro {version}",
+      "duration": "Durée : {sec} s"
     }
   },
   "softwareDeploy": {

@@ -32,7 +32,7 @@ if (-not (Test-Path $LogsPath))    { New-Item -Path $LogsPath -ItemType Director
 
 $LoggerPath = Join-Path $CorePath 'Logger.psm1'
 if (Test-Path $LoggerPath) { Import-Module $LoggerPath -Force -DisableNameChecking }
-else { function Write-Log { param([string]$Message,[string]$Level='INFO'); Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [$Level] $Message" } }
+else { function Write-Log { param([string]$LogEvent,[string]$Detail,[string]$Level='INFO',[switch]$Quiet); if (-not $Quiet) { Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [$Level] $LogEvent - $Detail" } } }
 $UtilsPath = Join-Path $CorePath 'Utils.psm1'
 if (Test-Path $UtilsPath) { Import-Module $UtilsPath -Force -DisableNameChecking }
 
@@ -132,12 +132,29 @@ function Add-Check {
     $null = $script:Results.Add([PSCustomObject]@{ Number=$script:CheckCount; Category=$Category; Check=$Check; Status=$Status; Value=$Value; Detail=$Detail })
     $icon = switch ($Status) { 'Pass' {'[PASS]'} 'Warning' {'[WARN]'} 'Fail' {'[FAIL]'} 'Undetermined' {'[ -- ]'} default {'[INFO]'} }
     Write-Host "  $icon $Check : $Value" -ForegroundColor $(switch ($Status) { 'Pass' {'Green'} 'Warning' {'Yellow'} 'Fail' {'Red'} 'Undetermined' {'DarkYellow'} default {'Cyan'} })
-    Write-Log -Message "$icon $Check = $Value | $Detail" -Level (Convert-StatusToLogLevel $Status)
+    # The console line is printed above; the log entry is recorded quietly.
+    Write-Log -LogEvent "$icon $Check = $Value" -Detail $Detail -Level (Convert-StatusToLogLevel $Status) -Quiet
 }
 
 function Add-Finding {
-    param([string]$Severity,[string]$Title,[string]$Detail,[string]$Action,[array]$FixCommands,[int]$FixMinutes=5)
-    $null = $script:Findings.Add([PSCustomObject]@{ Severity=$Severity; Title=$Title; Detail=$Detail; Action=$Action; FixCommands=$FixCommands; FixMinutes=$FixMinutes })
+    # Title, Detail, Action and each fix's Desc stay English: they go into the
+    # JSON sidecar and the remediation script. -Text, and Text on a fix, carry
+    # what the operator reads in the menu and the HTML report.
+    param([string]$Severity,[string]$Title,[string]$Detail,[string]$Action,[array]$FixCommands,[int]$FixMinutes=5,[hashtable]$Text=@{})
+    $null = $script:Findings.Add([PSCustomObject]@{ Severity=$Severity; Title=$Title; Detail=$Detail; Action=$Action; FixCommands=$FixCommands; FixMinutes=$FixMinutes; Text=$Text })
+}
+
+function Get-FindingText {
+    # What the operator reads; the English field when no translation was given.
+    param($Finding, [string]$Field)
+    if ($Finding.Text -and $Finding.Text.ContainsKey($Field) -and $Finding.Text[$Field]) { return $Finding.Text[$Field] }
+    return $Finding.$Field
+}
+
+function Get-FixText {
+    param($Fix)
+    if ($Fix.ContainsKey('Text') -and $Fix['Text']) { return $Fix['Text'] }
+    return $Fix['Desc']
 }
 
 # ============================================================
@@ -214,9 +231,10 @@ try {
                 Add-Finding -Severity 'Warning' -Title "Network '$($np.Name)' set to Public" `
                     -Detail "Public profile restricts network discovery and file sharing." `
                     -Action 'Set to Private if this is a trusted network.' `
+                    -Text @{ Title = (L 'netRepair.finding.publicProfile.title' 'Network ''{name}'' set to Public' @{ name = $np.Name }); Detail = (L 'netRepair.finding.publicProfile.detail' 'Public profile restricts network discovery and file sharing.'); Action = (L 'netRepair.finding.publicProfile.action' 'Set to Private if this is a trusted network.') } `
                     -FixCommands @(
-                        @{ Desc = 'Set network to Private'; Cmd = "Set-NetConnectionProfile -InterfaceAlias '$($np.InterfaceAlias)' -NetworkCategory Private; Write-Host 'Set to Private'" }
-                        @{ Desc = 'View all profiles'; Cmd = 'Get-NetConnectionProfile | Format-Table Name, InterfaceAlias, NetworkCategory, IPv4Connectivity -AutoSize' }
+                        @{ Text = (L 'netRepair.fix.setPrivate' 'Set network to Private'); Desc = 'Set network to Private'; Cmd = "Set-NetConnectionProfile -InterfaceAlias '$($np.InterfaceAlias)' -NetworkCategory Private; Write-Host 'Set to Private'" }
+                        @{ Text = (L 'netRepair.fix.viewProfiles' 'View all profiles'); Desc = 'View all profiles'; Cmd = 'Get-NetConnectionProfile | Format-Table Name, InterfaceAlias, NetworkCategory, IPv4Connectivity -AutoSize' }
                     ) -FixMinutes 1
             }
         } catch {}
@@ -249,8 +267,9 @@ try {
             Add-Finding -Severity 'Critical' -Title "$($fw.Name) firewall DISABLED" `
                 -Detail 'Windows Firewall is off for this profile. System is exposed.' `
                 -Action 'Enable the firewall immediately.' `
+                -Text @{ Title = (L 'netRepair.finding.firewallOff.title' '{profile} firewall DISABLED' @{ profile = $fw.Name }); Detail = (L 'netRepair.finding.firewallOff.detail' 'Windows Firewall is off for this profile. System is exposed.'); Action = (L 'netRepair.finding.firewallOff.action' 'Enable the firewall immediately.') } `
                 -FixCommands @(
-                    @{ Desc = "Enable $($fw.Name) firewall"; Cmd = "Set-NetFirewallProfile -Profile $($fw.Name) -Enabled True; Write-Host '$($fw.Name) firewall enabled'" }
+                    @{ Text = (L 'netRepair.fix.enableFirewall' 'Enable {profile} firewall' @{ profile = $fw.Name }); Desc = "Enable $($fw.Name) firewall"; Cmd = "Set-NetFirewallProfile -Profile $($fw.Name) -Enabled True; Write-Host '$($fw.Name) firewall enabled'" }
                 ) -FixMinutes 1
         }
     }
@@ -290,9 +309,10 @@ try {
                 Add-Finding -Severity 'Warning' -Title "Ethernet '$($a.Name)' disconnected (no WiFi backup)" `
                     -Detail 'No wired connection and WiFi is not the primary adapter.' `
                     -Action 'Check cable or enable WiFi.' `
+                    -Text @{ Title = (L 'netRepair.finding.ethernetDown.title' 'Ethernet ''{name}'' disconnected (no WiFi backup)' @{ name = $a.Name }); Detail = (L 'netRepair.finding.ethernetDown.detail' 'No wired connection and WiFi is not the primary adapter.'); Action = (L 'netRepair.finding.ethernetDown.action' 'Check cable or enable WiFi.') } `
                     -FixCommands @(
-                        @{ Desc = 'Restart adapter'; Cmd = "Restart-NetAdapter -Name '$($a.Name)' -Confirm:`$false" }
-                        @{ Desc = 'Check cable'; Cmd = "Write-Host 'Verify: cable seated, switch port active, link LEDs on'" }
+                        @{ Text = (L 'netRepair.fix.restartAdapter' 'Restart adapter'); Desc = 'Restart adapter'; Cmd = "Restart-NetAdapter -Name '$($a.Name)' -Confirm:`$false" }
+                        @{ Text = (L 'netRepair.fix.checkCable' 'Check cable'); Desc = 'Check cable'; Cmd = "Write-Host 'Verify: cable seated, switch port active, link LEDs on'" }
                     ) -FixMinutes 2
             }
         } catch {}
@@ -410,26 +430,29 @@ if ($script:GatewaySilent) {
     if (-not $internetOk -and -not $dnsOk) {
         Add-Finding -Severity 'Critical' -Title 'Gateway unreachable' `
             -Detail "$($script:GatewayAddr) not responding, and neither DNS nor HTTP reached anything upstream." `
-            -Action 'Check the physical connection, then the adapter, then the stack.' -FixCommands @(
-                @{Desc='Restart network adapters';Cmd="Get-NetAdapter | Where-Object {`$_.Status -eq 'Up' -and `$_.Virtual -eq `$false} | ForEach-Object { Restart-NetAdapter -Name `$_.Name -Confirm:`$false; Write-Host `"Restarted `$(`$_.Name)`" }"}
-                @{Desc='Flush ARP + renew DHCP';Cmd='netsh interface ip delete arpcache; ipconfig /release; Start-Sleep 3; ipconfig /renew'}
-                @{Desc='Full stack reset (reboot needed)';Cmd='netsh winsock reset; netsh int ip reset; Write-Host "REBOOT REQUIRED"'}
+            -Action 'Check the physical connection, then the adapter, then the stack.' `
+            -Text @{ Title = (L 'netRepair.finding.gatewayDown.title' 'Gateway unreachable'); Detail = (L 'netRepair.finding.gatewayDown.detail' '{gateway} not responding, and neither DNS nor HTTP reached anything upstream.' @{ gateway = $script:GatewayAddr }); Action = (L 'netRepair.finding.gatewayDown.action' 'Check the physical connection, then the adapter, then the stack.') } -FixCommands @(
+                @{Text=(L 'netRepair.fix.restartAdapters' 'Restart network adapters');Desc='Restart network adapters';Cmd="Get-NetAdapter | Where-Object {`$_.Status -eq 'Up' -and `$_.Virtual -eq `$false} | ForEach-Object { Restart-NetAdapter -Name `$_.Name -Confirm:`$false; Write-Host `"Restarted `$(`$_.Name)`" }"}
+                @{Text=(L 'netRepair.fix.flushArp' 'Flush ARP + renew DHCP');Desc='Flush ARP + renew DHCP';Cmd='netsh interface ip delete arpcache; ipconfig /release; Start-Sleep 3; ipconfig /renew'}
+                @{Text=(L 'netRepair.fix.stackReset' 'Full stack reset (reboot needed)');Desc='Full stack reset (reboot needed)';Cmd='netsh winsock reset; netsh int ip reset; Write-Host "REBOOT REQUIRED"'}
             ) -FixMinutes 5
     } else {
         Add-Finding -Severity 'Info' -Title 'Gateway does not answer ICMP' `
             -Detail "$($script:GatewayAddr) did not reply, but upstream connectivity is confirmed. Gateways often filter ICMP, and an active VPN tunnel bypasses the LAN gateway. Nothing here needs fixing." `
-            -Action 'No action. Investigate only if a user reports a fault.' -FixCommands @(
-                @{Desc='Show the active route';Cmd='Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Sort-Object RouteMetric | Format-Table -AutoSize'}
-                @{Desc='Show VPN adapters';Cmd='Get-NetAdapter | Where-Object {$_.InterfaceDescription -match "VPN|TAP|Tunnel|WireGuard"} | Format-Table Name, Status, InterfaceDescription -AutoSize'}
+            -Action 'No action. Investigate only if a user reports a fault.' `
+            -Text @{ Title = (L 'netRepair.finding.gatewayIcmp.title' 'Gateway does not answer ICMP'); Detail = (L 'netRepair.finding.gatewayIcmp.detail' '{gateway} did not reply, but upstream connectivity is confirmed. Gateways often filter ICMP, and an active VPN tunnel bypasses the LAN gateway. Nothing here needs fixing.' @{ gateway = $script:GatewayAddr }); Action = (L 'netRepair.finding.gatewayIcmp.action' 'No action. Investigate only if a user reports a fault.') } -FixCommands @(
+                @{Text=(L 'netRepair.fix.showRoute' 'Show the active route');Desc='Show the active route';Cmd='Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Sort-Object RouteMetric | Format-Table -AutoSize'}
+                @{Text=(L 'netRepair.fix.showVpn' 'Show VPN adapters');Desc='Show VPN adapters';Cmd='Get-NetAdapter | Where-Object {$_.InterfaceDescription -match "VPN|TAP|Tunnel|WireGuard"} | Format-Table Name, Status, InterfaceDescription -AutoSize'}
             ) -FixMinutes 1
     }
 }
 
 if (-not $internetOk) {
     Add-Finding -Severity 'Critical' -Title 'No internet (HTTP)' -Detail $iDetail `
-        -Action 'Check proxy/firewall.' -FixCommands @(
-            @{Desc='Check proxy';Cmd='netsh winhttp show proxy'}
-            @{Desc='Reset proxy';Cmd='netsh winhttp reset proxy; Write-Host "Reset"'}
+        -Action 'Check proxy/firewall.' `
+        -Text @{ Title = (L 'netRepair.finding.noInternet.title' 'No internet (HTTP)'); Action = (L 'netRepair.finding.noInternet.action' 'Check proxy/firewall.') } -FixCommands @(
+            @{Text=(L 'netRepair.fix.checkProxy' 'Check proxy');Desc='Check proxy';Cmd='netsh winhttp show proxy'}
+            @{Text=(L 'netRepair.fix.resetProxy' 'Reset proxy');Desc='Reset proxy';Cmd='netsh winhttp reset proxy; Write-Host "Reset"'}
         ) -FixMinutes 3
 }
 
@@ -474,10 +497,11 @@ foreach ($dt in $dnsTests) {
     $null = $script:DnsData.Add([PSCustomObject]@{Name=$dt.Name;Query=$dt.Query;Result=$rStr;TimeMs=$ms;Ok=$dOk})
     if (-not $dOk -and $dt.Query -eq 'www.microsoft.com') {
         Add-Finding -Severity 'Critical' -Title 'DNS resolution failing' -Detail "Cannot resolve $($dt.Query)" `
-            -Action 'Fix DNS configuration.' -FixCommands @(
-                @{Desc='Flush DNS';Cmd='Clear-DnsClientCache; Write-Host "Flushed"'}
-                @{Desc='Register DNS';Cmd='ipconfig /registerdns; Write-Host "Registered"'}
-                @{Desc='Set DNS to Google';Cmd="`$idx=(Get-NetAdapter|Where-Object Status -eq 'Up'|Where-Object Virtual -eq `$false|Select-Object -First 1).ifIndex;Set-DnsClientServerAddress -InterfaceIndex `$idx -ServerAddresses '8.8.8.8','8.8.4.4';Write-Host 'DNS set'"}
+            -Action 'Fix DNS configuration.' `
+            -Text @{ Title = (L 'netRepair.finding.dnsFailing.title' 'DNS resolution failing'); Detail = (L 'netRepair.finding.dnsFailing.detail' 'Cannot resolve {query}' @{ query = $dt.Query }); Action = (L 'netRepair.finding.dnsFailing.action' 'Fix DNS configuration.') } -FixCommands @(
+                @{Text=(L 'netRepair.fix.flushDns' 'Flush DNS');Desc='Flush DNS';Cmd='Clear-DnsClientCache; Write-Host "Flushed"'}
+                @{Text=(L 'netRepair.fix.registerDns' 'Register DNS');Desc='Register DNS';Cmd='ipconfig /registerdns; Write-Host "Registered"'}
+                @{Text=(L 'netRepair.fix.dnsGoogle' 'Set DNS to Google');Desc='Set DNS to Google';Cmd="`$idx=(Get-NetAdapter|Where-Object Status -eq 'Up'|Where-Object Virtual -eq `$false|Select-Object -First 1).ifIndex;Set-DnsClientServerAddress -InterfaceIndex `$idx -ServerAddresses '8.8.8.8','8.8.4.4';Write-Host 'DNS set'"}
             ) -FixMinutes 2
     }
 }
@@ -518,9 +542,10 @@ try {
         if ($skip) { continue }
         Add-Check -Category 'DHCP' -Check "APIPA - $apName" -Status 'Fail' -Value "$($ap.IPAddress)" -Detail 'DHCP failed'
         Add-Finding -Severity 'Critical' -Title "APIPA on '$apName'" -Detail "$($ap.IPAddress) - no DHCP" `
-            -Action 'Renew DHCP.' -FixCommands @(
-                @{Desc='Renew DHCP';Cmd="ipconfig /release `"$apName`"; Start-Sleep 3; ipconfig /renew `"$apName`""}
-                @{Desc='Restart adapter';Cmd="Restart-NetAdapter -Name '$apName' -Confirm:`$false; Start-Sleep 5; ipconfig /renew `"$apName`""}
+            -Action 'Renew DHCP.' `
+            -Text @{ Title = (L 'netRepair.finding.apipa.title' 'APIPA on ''{name}''' @{ name = $apName }); Detail = (L 'netRepair.finding.apipa.detail' '{address} - no DHCP' @{ address = $ap.IPAddress }); Action = (L 'netRepair.finding.apipa.action' 'Renew DHCP.') } -FixCommands @(
+                @{Text=(L 'netRepair.fix.renewDhcp' 'Renew DHCP');Desc='Renew DHCP';Cmd="ipconfig /release `"$apName`"; Start-Sleep 3; ipconfig /renew `"$apName`""}
+                @{Text=(L 'netRepair.fix.restartAdapter' 'Restart adapter');Desc='Restart adapter';Cmd="Restart-NetAdapter -Name '$apName' -Confirm:`$false; Start-Sleep 5; ipconfig /renew `"$apName`""}
             ) -FixMinutes 2
     }
 } catch { Add-Check -Category 'DHCP' -Check 'DHCP' -Status 'Info' -Value 'Could not query' -Detail $_.Exception.Message }
@@ -558,9 +583,10 @@ try {
             if ($st -ne 'Pass') {
                 Add-Finding -Severity 'Warning' -Title "WiFi signal $(if ($st -eq 'Fail'){'weak'}else{'marginal'}) on '$ssid' (${dbm}dBm)" `
                     -Detail "Signal $sigPct%." -Action 'Move closer to AP or switch bands.' `
+                    -Text @{ Title = $(if ($st -eq 'Fail') { (L 'netRepair.finding.wifiWeak.title' 'WiFi signal weak on ''{ssid}'' ({dbm}dBm)' @{ ssid = $ssid; dbm = $dbm }) } else { (L 'netRepair.finding.wifiMarginal.title' 'WiFi signal marginal on ''{ssid}'' ({dbm}dBm)' @{ ssid = $ssid; dbm = $dbm }) }); Detail = (L 'netRepair.finding.wifi.detail' 'Signal {pct}%.' @{ pct = $sigPct }); Action = (L 'netRepair.finding.wifi.action' 'Move closer to AP or switch bands.') } `
                     -FixCommands @(
-                        @{Desc='Show networks';Cmd='netsh wlan show networks mode=bssid'}
-                        @{Desc='Reconnect';Cmd="netsh wlan disconnect;Start-Sleep 3;netsh wlan connect name='$ssid'"}
+                        @{Text=(L 'netRepair.fix.showNetworks' 'Show networks');Desc='Show networks';Cmd='netsh wlan show networks mode=bssid'}
+                        @{Text=(L 'netRepair.fix.reconnect' 'Reconnect');Desc='Reconnect';Cmd="netsh wlan disconnect;Start-Sleep 3;netsh wlan connect name='$ssid'"}
                     ) -FixMinutes 2
             }
         }
@@ -617,10 +643,11 @@ try {
                 Add-Finding -Severity 'Info' -Title 'GlobalProtect VPN not connected' `
                     -Detail "Adapter '$($va.Name)' is $($va.Status). $(if ($gpPortal){"Portal: $gpPortal"}else{'Portal unknown.'})" `
                     -Action 'Connect if on corporate/remote network.' `
+                    -Text @{ Title = (L 'netRepair.finding.gpDown.title' 'GlobalProtect VPN not connected'); Detail = $(if ($gpPortal) { (L 'netRepair.finding.gpDown.detailPortal' 'Adapter ''{name}'' is {status}. Portal: {portal}' @{ name = $va.Name; status = $va.Status; portal = $gpPortal }) } else { (L 'netRepair.finding.gpDown.detailNoPortal' 'Adapter ''{name}'' is {status}. Portal unknown.' @{ name = $va.Name; status = $va.Status }) }); Action = (L 'netRepair.finding.gpDown.action' 'Connect if on corporate/remote network.') } `
                     -FixCommands @(
-                        @{Desc='Check GP processes';Cmd='Get-Process PanGP* -ErrorAction SilentlyContinue | Format-Table Name,Id,CPU -AutoSize'}
-                        @{Desc='Restart GP service';Cmd='Get-Service PanGPS -ErrorAction SilentlyContinue | Restart-Service -Force; Write-Host "Restarted"'}
-                        @{Desc='Launch GP UI';Cmd='Start-Process "C:\Program Files\Palo Alto Networks\GlobalProtect\PanGPA.exe" -ErrorAction SilentlyContinue'}
+                        @{Text=(L 'netRepair.fix.gpProcesses' 'Check GP processes');Desc='Check GP processes';Cmd='Get-Process PanGP* -ErrorAction SilentlyContinue | Format-Table Name,Id,CPU -AutoSize'}
+                        @{Text=(L 'netRepair.fix.gpRestart' 'Restart GP service');Desc='Restart GP service';Cmd='Get-Service PanGPS -ErrorAction SilentlyContinue | Restart-Service -Force; Write-Host "Restarted"'}
+                        @{Text=(L 'netRepair.fix.gpLaunch' 'Launch GP UI');Desc='Launch GP UI';Cmd='Start-Process "C:\Program Files\Palo Alto Networks\GlobalProtect\PanGPA.exe" -ErrorAction SilentlyContinue'}
                     ) -FixMinutes 2
             }
         }
@@ -686,9 +713,10 @@ foreach ($pt in $portTests) {
         if (-not $ok -and $pt.Name -match 'Intune|Azure|Entra') {
             Add-Finding -Severity 'Warning' -Title "$($pt.Name) blocked ($($pt.Host):$($pt.Port))" `
                 -Detail 'Enterprise endpoint unreachable.' -Action 'Check firewall/proxy.' `
+                -Text @{ Title = (L 'netRepair.finding.portBlocked.title' '{name} blocked ({host}:{port})' @{ name = $pt.Name; host = $pt.Host; port = $pt.Port }); Detail = (L 'netRepair.finding.portBlocked.detail' 'Enterprise endpoint unreachable.'); Action = (L 'netRepair.finding.portBlocked.action' 'Check firewall/proxy.') } `
                 -FixCommands @(
-                    @{Desc='Detailed test';Cmd="Test-NetConnection -ComputerName '$($pt.Host)' -Port $($pt.Port) -InformationLevel Detailed"}
-                    @{Desc='Trace route';Cmd="tracert -d -w 1000 $($pt.Host)"}
+                    @{Text=(L 'netRepair.fix.detailedTest' 'Detailed test');Desc='Detailed test';Cmd="Test-NetConnection -ComputerName '$($pt.Host)' -Port $($pt.Port) -InformationLevel Detailed"}
+                    @{Text=(L 'netRepair.fix.traceRoute' 'Trace route');Desc='Trace route';Cmd="tracert -d -w 1000 $($pt.Host)"}
                 ) -FixMinutes 5
         }
     } catch { Add-Check -Category 'Ports' -Check $pt.Name -Status 'Info' -Value 'Error' -Detail $_.Exception.Message }
@@ -791,12 +819,13 @@ Write-Host '============================================================' -Foreg
 
 # Executive Summary
 $actCnt = @($script:AdapterData|Where-Object{$_.Status -eq 'Up'}).Count
-$wPh = if ($script:WiFiData) { $sigS=if($script:WiFiData.SignalPct -gt 0){"$($script:WiFiData.SignalPct)%"}elseif($script:WiFiData.SignalPct -eq -1){"connected"}else{"unknown"}; "WiFi '$($script:WiFiData.SSID)' ($sigS)." } else {'No WiFi.'}
-$vPh = if ($script:VpnData.Count -gt 0){$vu=@($script:VpnData|Where-Object{$_.Status -eq 'Up'});if($vu.Count -gt 0){'GP VPN connected.'}else{'GP installed, not connected.'}}else{'No VPN.'}
-$cPh = if ($internetOk){'Internet OK.'}else{'Internet FAILED.'}
-$profPh = if ($script:ProfileData.Count -gt 0) {$pp=($script:ProfileData|Select-Object -First 1);$pp.Category}else{'Unknown'}
-$ExecSummary = "$actCnt adapter(s) active. Network profile: $profPh. $wPh $vPh $cPh " +
-    "$(if($script:Findings.Count -eq 0){'All clear.'}else{"$($script:Findings.Count) finding(s)."})"
+# The summary is report prose, so it follows the operator's language.
+$wPh = if ($script:WiFiData) { $sigS=if($script:WiFiData.SignalPct -gt 0){"$($script:WiFiData.SignalPct)%"}elseif($script:WiFiData.SignalPct -eq -1){(L 'netRepair.report.exec.wifiConnected' 'connected')}else{(L 'netRepair.report.exec.wifiUnknown' 'unknown')}; (L 'netRepair.report.exec.wifi' 'WiFi ''{ssid}'' ({signal}).' @{ ssid = $script:WiFiData.SSID; signal = $sigS }) } else {(L 'netRepair.report.exec.noWifi' 'No WiFi.')}
+$vPh = if ($script:VpnData.Count -gt 0){$vu=@($script:VpnData|Where-Object{$_.Status -eq 'Up'});if($vu.Count -gt 0){(L 'netRepair.report.exec.vpnUp' 'GP VPN connected.')}else{(L 'netRepair.report.exec.vpnDown' 'GP installed, not connected.')}}else{(L 'netRepair.report.exec.noVpn' 'No VPN.')}
+$cPh = if ($internetOk){(L 'netRepair.report.exec.internetOk' 'Internet OK.')}else{(L 'netRepair.report.exec.internetFailed' 'Internet FAILED.')}
+$profPh = if ($script:ProfileData.Count -gt 0) {$pp=($script:ProfileData|Select-Object -First 1);$pp.Category}else{(L 'netRepair.report.exec.profileUnknown' 'Unknown')}
+$ExecSummary = (L 'netRepair.report.exec.adapters' '{count} adapter(s) active. Network profile: {profile}.' @{ count = $actCnt; profile = $profPh }) + ' ' + $wPh + ' ' + $vPh + ' ' + $cPh + ' ' +
+    $(if($script:Findings.Count -eq 0){(L 'netRepair.report.exec.allClear' 'All clear.')}else{(L 'netRepair.report.exec.findings' '{count} finding(s).' @{ count = $script:Findings.Count })})
 
 # ============================================================
 # INTERACTIVE REMEDIATION MENU
@@ -819,18 +848,30 @@ if ($actionableFindings.Count -gt 0) {
         $fixIndex++
         $sevColor = switch ($af.Severity) {'Critical'{'Red'}'Warning'{'Yellow'}default{'Cyan'}}
         $timeTag = if ($af.FixMinutes -le 2) {' [' + (L 'netRepair.menu.quick' 'QUICK FIX') + ']'} else {''}
-        Write-Host "  [$fixIndex] $(Get-SeverityLabel $af.Severity): $($af.Title)$timeTag" -ForegroundColor $sevColor
-        Write-Host "      $($af.Detail)" -ForegroundColor Gray
-        $ci = 0; foreach ($fc in $af.FixCommands) { $ci++; Write-Host "      ${fixIndex}.${ci} - $($fc.Desc)" -ForegroundColor DarkCyan }
+        Write-Host "  [$fixIndex] $(Get-SeverityLabel $af.Severity): $(Get-FindingText $af 'Title')$timeTag" -ForegroundColor $sevColor
+        Write-Host "      $(Get-FindingText $af 'Detail')" -ForegroundColor Gray
+        $ci = 0; foreach ($fc in $af.FixCommands) { $ci++; Write-Host "      ${fixIndex}.${ci} - $(Get-FixText $fc)" -ForegroundColor DarkCyan }
         Write-Host ''
     }
 
     Write-Host ('  ' + (L 'netRepair.menu.help' 'fix# (e.g. 1.2) | ALL (generate script) | SKIP')) -ForegroundColor Gray
     Write-Host ''
 
+    # Read one answer from the operator, discarding anything typed before the
+    # prompt appeared. On the v0.7.0 stick run a fix ran after an apparently
+    # empty answer: keys typed while the previous fix was still running sat in
+    # the console buffer and were read as the next choice. Only what is typed
+    # at the prompt counts now.
+    function Read-MenuAnswer([string]$Prompt) {
+        try { $Host.UI.RawUI.FlushInputBuffer() } catch { }
+        $a = Read-Host $Prompt
+        if ($null -eq $a) { return '' }
+        return $a.Trim()
+    }
+
     $keepAsking = $true
     while ($keepAsking) {
-        $choice = Read-Host ('  ' + (L 'netRepair.menu.prompt' 'Enter choice'))
+        $choice = Read-MenuAnswer ('  ' + (L 'netRepair.menu.prompt' 'Enter choice'))
         $ct = $choice.Trim().ToUpper()
         # TOUT and PASSER are what the French help line offers; both words work in
         # either language.
@@ -850,8 +891,8 @@ if ($actionableFindings.Count -gt 0) {
             if ($fN -ge 1 -and $fN -le $sortedFindings.Count) {
                 $tf2=$sortedFindings[$fN-1]
                 if ($cN -ge 1 -and $cN -le $tf2.FixCommands.Count) {
-                    $tc2=$tf2.FixCommands[$cN-1]; Write-Host ('  ' + (L 'netRepair.menu.running' 'Running: {desc}' @{ desc = $tc2.Desc })) -ForegroundColor Yellow
-                    $cf=Read-Host ('  ' + (L 'netRepair.menu.confirm' 'Execute? (Y/N)')); if($cf.Trim() -match '^[YyOo]'){try{Invoke-Expression $tc2.Cmd;Write-Host ('  ' + (L 'netRepair.menu.done' 'Done.')) -ForegroundColor Green}catch{Write-Host ('  ' + (L 'netRepair.menu.error' 'Error: {message}' @{ message = $_.Exception.Message })) -ForegroundColor Red}}; Write-Host ''
+                    $tc2=$tf2.FixCommands[$cN-1]; Write-Host ('  ' + (L 'netRepair.menu.running' 'Running: {desc}' @{ desc = ('[' + $ct + '] ' + (Get-FixText $tc2)) })) -ForegroundColor Yellow
+                    $cf=Read-MenuAnswer ('  ' + (L 'netRepair.menu.confirm' 'Execute? (Y/N)')); if(@('Y','YES','O','OUI') -contains $cf.ToUpper()){try{Invoke-Expression $tc2.Cmd;Write-Host ('  ' + (L 'netRepair.menu.done' 'Done.')) -ForegroundColor Green}catch{Write-Host ('  ' + (L 'netRepair.menu.error' 'Error: {message}' @{ message = $_.Exception.Message })) -ForegroundColor Red}}; Write-Host ''
                 } else {Write-Host ('  ' + (L 'netRepair.menu.invalidCmd' 'Invalid cmd#')) -ForegroundColor Red}
             } else {Write-Host ('  ' + (L 'netRepair.menu.invalidFix' 'Invalid fix#')) -ForegroundColor Red}
         } else {Write-Host ('  ' + (L 'netRepair.menu.usage' 'Use: 1.2, ALL, or SKIP')) -ForegroundColor Red}
@@ -863,9 +904,27 @@ if ($actionableFindings.Count -gt 0) {
 # ============================================================
 Write-Host ''; Write-Host (L 'netRepair.report.generating' 'Generating HTML report...') -ForegroundColor Gray
 $ReportFile = Join-Path $ReportsPath "NetRepair_${Hostname}_${Timestamp}.html"
+# One version for the product, read from CONFIG\version.json (7.0-D2). The
+# engine's own '2.0' stays in the JSON sidecar, where it versions the schema.
+$ProductVersion = ''
+try { $ProductVersion = 'v' + (Get-Content (Join-Path $ProjectRoot 'CONFIG\version.json') -Raw | ConvertFrom-Json).product } catch { }
+$ReportLang = 'en'
+if ($script:NrLocaleReady) { try { $ReportLang = Get-CurrentLocale } catch { } }
+function Get-StatusLabel {
+    # Pass/Warning/Fail are identifiers in the JSON; this is how the report shows them.
+    param([string]$Status)
+    switch ($Status) {
+        'Pass'         { return (L 'netRepair.report.status.pass' 'Pass') }
+        'Warning'      { return (L 'netRepair.report.status.warning' 'Warning') }
+        'Fail'         { return (L 'netRepair.report.status.fail' 'Fail') }
+        'Undetermined' { return (L 'netRepair.report.status.undetermined' 'Undetermined') }
+        'Info'         { return (L 'netRepair.report.status.info' 'Info') }
+        default        { return $Status }
+    }
+}
 
 # --- Connectivity Chain SVG ---
-$cSteps=@(); $cSteps+=[PSCustomObject]@{Label='This PC';Ok=$true}
+$cSteps=@(); $cSteps+=[PSCustomObject]@{Label=(L 'netRepair.report.thisPc' 'This PC');Ok=$true}
 foreach($cc in $script:ConnChain){$cSteps+=[PSCustomObject]@{Label=$cc.Target;Ok=$cc.Ok}}
 $cSvg=''; $cx2=30
 foreach($cs in $cSteps){
@@ -900,8 +959,8 @@ if ($script:PerfData.Count -gt 0) {
     foreach($pd in $script:PerfData){
         $bp2=if($pd.AvgMs -gt 0){[math]::Min([math]::Round(($pd.AvgMs/($mxL*1.2))*100,0),100)}else{100}
         $bc4=if($pd.AvgMs -lt 0){'#f44336'}elseif($pd.AvgMs -lt $Config.LatencyWarnMs){'#4caf50'}elseif($pd.AvgMs -lt $Config.LatencyFailMs){'#ff9800'}else{'#f44336'}
-        $vs2=if($pd.AvgMs -lt 0){'Timeout'}else{"$($pd.AvgMs)ms"}
-        $lBars+="<div class='lat-row'><div class='lat-label'>$($pd.Name)</div><div class='lat-track'><div class='lat-fill' style='width:${bp2}%;background:$bc4'></div></div><div class='lat-val' style='color:$bc4'>$vs2</div><div class='lat-loss'>$($pd.LossPct)% loss</div></div>"
+        $vs2=if($pd.AvgMs -lt 0){(L 'netRepair.report.timeout' 'Timeout')}else{"$($pd.AvgMs)ms"}
+        $lBars+="<div class='lat-row'><div class='lat-label'>$($pd.Name)</div><div class='lat-track'><div class='lat-fill' style='width:${bp2}%;background:$bc4'></div></div><div class='lat-val' style='color:$bc4'>$vs2</div><div class='lat-loss'>$(L 'netRepair.report.loss' '{pct}% loss' @{ pct = $pd.LossPct })</div></div>"
     }
 }
 
@@ -912,7 +971,7 @@ if ($script:DnsData.Count -gt 0) {
     foreach($dd in $script:DnsData){
         $bp3=if($dd.TimeMs -gt 0){[math]::Min([math]::Round(($dd.TimeMs/($mxD*1.2))*100,0),100)}else{100}
         $bc5=if(-not $dd.Ok){'#f44336'}elseif($dd.TimeMs -lt 100){'#4caf50'}elseif($dd.TimeMs -lt 500){'#ff9800'}else{'#f44336'}
-        $vs3=if($dd.Ok){"$($dd.TimeMs)ms"}else{'FAIL'}
+        $vs3=if($dd.Ok){"$($dd.TimeMs)ms"}else{(L 'netRepair.report.dnsFail' 'FAIL')}
         $dnsBars+="<div class='lat-row'><div class='lat-label'>$($dd.Name)</div><div class='lat-track'><div class='lat-fill' style='width:${bp3}%;background:$bc5'></div></div><div class='lat-val' style='color:$bc5'>$vs3</div></div>"
     }
 }
@@ -928,7 +987,7 @@ foreach($pd in $script:PortData){
 $fwBadges = ''
 foreach ($fw in $script:FirewallData) {
     $fc3=if($fw.Enabled){'#4caf50'}else{'#f44336'}; $fi3=if($fw.Enabled){'&#128274;'}else{'&#128275;'}
-    $fwBadges+="<div class='fw-badge' style='border-color:$fc3'><span style='color:$fc3'>$fi3</span> $($fw.Profile)<div class='fw-detail'>$(if($fw.Enabled){'Enabled'}else{'OFF'}) | In: $($fw.DefaultIn) | Out: $($fw.DefaultOut)</div></div>"
+    $fwBadges+="<div class='fw-badge' style='border-color:$fc3'><span style='color:$fc3'>$fi3</span> $($fw.Profile)<div class='fw-detail'>$(if($fw.Enabled){(L 'netRepair.report.fw.enabled' 'Enabled')}else{(L 'netRepair.report.fw.off' 'OFF')}) | $(L 'netRepair.report.fw.inOut' 'In: {inbound} | Out: {outbound}' @{ inbound = $fw.DefaultIn; outbound = $fw.DefaultOut })</div></div>"
 }
 
 # --- Findings ---
@@ -940,12 +999,12 @@ if ($script:Findings.Count -gt 0) {
         $fxB=''; if($f.FixCommands -and $f.FixCommands.Count -gt 0){
             $ci2='';$cx3=0; foreach($fc in $f.FixCommands){$cx3++;$cid2="fix-${fi4}-${cx3}"
                 $esc2=$fc.Cmd -replace '&','&amp;' -replace '<','&lt;' -replace '>','&gt;' -replace '"','&quot;'
-                $ci2+="<div class='fix-item'><div class='fix-desc'>$($fc.Desc)</div><div class='fix-cmd-wrap'><pre class='fix-cmd' id='$cid2'>$esc2</pre><button class='copy-btn' onclick=`"copyCmd('$cid2')`">Copy</button></div></div>"}
-            $fxB="<div class='fix-block'><div class='fix-header' onclick='toggleFix(this)'><span class='fix-arrow'>&#9654;</span> $($f.FixCommands.Count) Fix(es)$(if($f.FixMinutes -le 2){' <span style=''color:#4caf50''>[QUICK]</span>'})</div><div class='fix-body' style='display:none'>$ci2</div></div>"
+                $ci2+="<div class='fix-item'><div class='fix-desc'>$(Get-FixText $fc)</div><div class='fix-cmd-wrap'><pre class='fix-cmd' id='$cid2'>$esc2</pre><button class='copy-btn' onclick=`"copyCmd('$cid2')`">$((L 'netRepair.report.copy' 'Copy'))</button></div></div>"}
+            $fxB="<div class='fix-block'><div class='fix-header' onclick='toggleFix(this)'><span class='fix-arrow'>&#9654;</span> $(L 'netRepair.report.fixCount' '{count} Fix(es)' @{ count = $f.FixCommands.Count })$(if($f.FixMinutes -le 2){' <span style=''color:#4caf50''>[' + (L 'netRepair.report.quick' 'QUICK') + ']</span>'})</div><div class='fix-body' style='display:none'>$ci2</div></div>"
         }
-        $fHtml+="<div class='finding-card $svc2'><div class='finding-title'>$svi2 $($f.Severity.ToUpper()): $($f.Title)</div><div class='finding-detail'>$($f.Detail)</div><div class='finding-action'><strong>Action:</strong> $($f.Action)</div>$fxB</div>"
+        $fHtml+="<div class='finding-card $svc2'><div class='finding-title'>$svi2 $(Get-SeverityLabel $f.Severity): $(Get-FindingText $f 'Title')</div><div class='finding-detail'>$(Get-FindingText $f 'Detail')</div><div class='finding-action'><strong>$(L 'netRepair.report.action' 'Action:')</strong> $(Get-FindingText $f 'Action')</div>$fxB</div>"
     }
-} else { $fHtml='<div class="finding-card finding-info"><div class="finding-title">&#10003; All clear - no issues</div></div>' }
+} else { $fHtml='<div class="finding-card finding-info"><div class="finding-title">&#10003; ' + (L 'netRepair.report.allClear' 'All clear - no issues') + '</div></div>' }
 
 # --- Active Connections ---
 $connHtml = ''
@@ -957,12 +1016,12 @@ foreach ($tc in $script:TopConnections) {
 $crHtml = foreach($r in $script:Results){
     $sc3=switch($r.Status){'Pass'{'status-pass'}'Warning'{'status-warn'}'Fail'{'status-fail'}'Undetermined'{'status-undet'}default{'status-info'}}
     $si3=switch($r.Status){'Pass'{'&#10003;'}'Warning'{'&#9888;'}'Fail'{'&#10007;'}'Undetermined'{'&#8212;'}default{'&#8505;'}}
-    "<tr><td>$($r.Number)</td><td>$($r.Category)</td><td>$($r.Check)</td><td class='$sc3'>$si3 $($r.Status)</td><td>$($r.Value)</td><td class='detail-cell'>$($r.Detail)</td></tr>"
+    "<tr><td>$($r.Number)</td><td>$($r.Category)</td><td>$($r.Check)</td><td class='$sc3'>$si3 $(Get-StatusLabel $r.Status)</td><td>$($r.Value)</td><td class='detail-cell'>$($r.Detail)</td></tr>"
 }
 
 $HtmlContent = @"
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>FieldOps Pro - Network | $Hostname</title>
+<!DOCTYPE html><html lang="$ReportLang"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>$(L 'netRepair.report.htmlTitle' 'FieldOps Pro - Network | {host}' @{ host = $Hostname })</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}body{font-family:'Segoe UI',Tahoma,sans-serif;background:#08081a;color:#d8dce6;padding:24px;line-height:1.5}.rc{max-width:1200px;margin:0 auto}
 .hdr{background:linear-gradient(135deg,#0c1638,#162450);border-radius:14px;padding:28px 32px;margin-bottom:24px;border:1px solid #253068}.hdr-title{font-size:1.6em;font-weight:800;color:#82b1ff}.hdr-sub{font-size:0.88em;color:#7888aa;margin-top:2px}.hdr-bar{display:flex;flex-wrap:wrap;gap:20px;margin-top:16px;padding-top:14px;border-top:1px solid #253068}.hdr-item{font-size:0.8em}.hdr-lbl{color:#5a7090}.hdr-val{color:#b8c8e0;font-weight:600}
@@ -983,20 +1042,20 @@ details{background:#0c0c24;border:1px solid #1a1a44;border-radius:10px;margin-bo
 .ftr{text-align:center;padding:18px;color:#2a3a5a;font-size:0.75em;border-top:1px solid #151538;margin-top:24px}
 @media print{body{background:#fff!important;color:#222!important;padding:8px}.hdr,.grade,.exec,details,.finding-card,.gauge-card,.port-chip,.fw-badge{background:#f8f8fc!important;border-color:#ddd!important;color:#222!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.fix-cmd{background:#f0f0f0!important;color:#1a3a1a!important}.fix-header{background:#eef!important;color:#1a3a6a!important}.copy-btn{display:none!important}th{background:#eef!important;color:#1a3a6a!important}td{border-color:#ddd!important;color:#333!important}.status-pass{color:#1b7a1b!important}.status-warn{color:#b36b00!important}.status-fail{color:#c62828!important}.status-info{color:#1565c0!important}}
 </style></head><body><div class="rc">
-<div class="hdr"><div class="hdr-title">FieldOps Pro -- Network Diagnostic Report</div><div class="hdr-sub">12-section analysis with context-aware scoring, remediation &amp; visual diagnostics</div><div class="hdr-bar"><div class="hdr-item"><span class="hdr-lbl">Host</span> <span class="hdr-val">$Hostname</span></div><div class="hdr-item"><span class="hdr-lbl">Date</span> <span class="hdr-val">$DateHuman</span></div><div class="hdr-item"><span class="hdr-lbl">Checks</span> <span class="hdr-val">$($script:CheckCount)</span></div><div class="hdr-item"><span class="hdr-lbl">Duration</span> <span class="hdr-val">${ElapsedSec}s</span></div><div class="hdr-item"><span class="hdr-lbl">Engine</span> <span class="hdr-val">NetRepair v2.0</span></div><div class="hdr-item"><span class="hdr-lbl">Profile</span> <span class="hdr-val">$profPh</span></div></div></div>
-<div class="grade"><div class="grade-circle" style="background:${gradeColor}18;border-color:$gradeColor;color:$gradeColor">$grade</div><div class="grade-det"><div class="grade-score">Network Health: $scorePct%</div><div class="grade-track"><div class="grade-fill" style="width:${scorePct}%;background:linear-gradient(90deg,$gradeColor,${gradeColor}66)"></div></div><div class="grade-stats"><span class="st-p">$passCount Pass</span><span class="st-w">$warnCount Warn</span><span class="st-f">$failCount Fail</span><span class="st-i">$infoCount Info</span></div></div></div>
-<div class="exec"><div class="exec-title">Executive Summary</div>$ExecSummary</div>
-<div class="stitle">Connectivity Chain</div><div class="chain-wrap">$chainHtml</div>
-<div class="two-col"><div><div class="stitle">Category Breakdown</div>$catBarsHtml</div><div>$(if($wGauge){"<div class='stitle'>WiFi Signal</div>$wGauge"})</div></div>
-<div class="stitle">Findings &amp; Remediation <span class="badge">$($script:Findings.Count)</span></div>$fHtml
-<div class="stitle">Firewall Status</div><div class="fw-grid">$fwBadges</div>
-<div class="two-col"><div><div class="stitle">Latency</div>$lBars</div><div><div class="stitle">DNS Resolution</div>$dnsBars</div></div>
-<div class="stitle">Port Reachability <span class="badge">$($script:PortData.Count)</span></div><div class="port-grid">$pGrid</div>
-$(if($script:TopConnections.Count -gt 0){"<details><summary>Active Connections (top $($script:TopConnections.Count))</summary><div class='sect-body'><table><tr><th>Remote IP</th><th>Hostname</th><th>Connections</th></tr>$connHtml</table></div></details>"})
-<details><summary>All Checks ($($script:CheckCount))</summary><div class="sect-body"><table><tr><th>#</th><th>Category</th><th>Check</th><th>Status</th><th>Value</th><th>Detail</th></tr>$($crHtml -join '')</table></div></details>
-<div class="ftr">FieldOps Pro -- NetRepair v2.0 | $DateHuman | $($script:CheckCount) checks in ${ElapsedSec}s | $Hostname</div>
+<div class="hdr"><div class="hdr-title">$(L 'netRepair.report.title' 'FieldOps Pro -- Network Diagnostic Report')</div><div class="hdr-sub">$(L 'netRepair.report.subtitle' '12-section analysis with context-aware scoring, remediation and visual diagnostics')</div><div class="hdr-bar"><div class="hdr-item"><span class="hdr-lbl">$(L 'netRepair.report.hdr.host' 'Host')</span> <span class="hdr-val">$Hostname</span></div><div class="hdr-item"><span class="hdr-lbl">$(L 'netRepair.report.hdr.date' 'Date')</span> <span class="hdr-val">$DateHuman</span></div><div class="hdr-item"><span class="hdr-lbl">$(L 'netRepair.report.hdr.checks' 'Checks')</span> <span class="hdr-val">$($script:CheckCount)</span></div><div class="hdr-item"><span class="hdr-lbl">$(L 'netRepair.report.hdr.duration' 'Duration')</span> <span class="hdr-val">${ElapsedSec}s</span></div><div class="hdr-item"><span class="hdr-lbl">$(L 'netRepair.report.hdr.version' 'Version')</span> <span class="hdr-val">FieldOps Pro $ProductVersion</span></div><div class="hdr-item"><span class="hdr-lbl">$(L 'netRepair.report.hdr.profile' 'Profile')</span> <span class="hdr-val">$profPh</span></div></div></div>
+<div class="grade"><div class="grade-circle" style="background:${gradeColor}18;border-color:$gradeColor;color:$gradeColor">$grade</div><div class="grade-det"><div class="grade-score">$(L 'netRepair.report.health' 'Network Health: {pct}%' @{ pct = $scorePct })</div><div class="grade-track"><div class="grade-fill" style="width:${scorePct}%;background:linear-gradient(90deg,$gradeColor,${gradeColor}66)"></div></div><div class="grade-stats"><span class="st-p">$(L 'netRepair.report.stat.pass' '{count} Pass' @{ count = $passCount })</span><span class="st-w">$(L 'netRepair.report.stat.warn' '{count} Warn' @{ count = $warnCount })</span><span class="st-f">$(L 'netRepair.report.stat.fail' '{count} Fail' @{ count = $failCount })</span><span class="st-i">$(L 'netRepair.report.stat.info' '{count} Info' @{ count = $infoCount })</span></div></div></div>
+<div class="exec"><div class="exec-title">$(L 'netRepair.report.section.execSummary' 'Executive Summary')</div>$ExecSummary</div>
+<div class="stitle">$(L 'netRepair.report.section.chain' 'Connectivity Chain')</div><div class="chain-wrap">$chainHtml</div>
+<div class="two-col"><div><div class="stitle">$(L 'netRepair.report.section.categories' 'Category Breakdown')</div>$catBarsHtml</div><div>$(if($wGauge){"<div class='stitle'>$((L 'netRepair.report.section.wifi' 'WiFi Signal'))</div>$wGauge"})</div></div>
+<div class="stitle">$(L 'netRepair.report.section.findings' 'Findings and Remediation') <span class="badge">$($script:Findings.Count)</span></div>$fHtml
+<div class="stitle">$(L 'netRepair.report.section.firewall' 'Firewall Status')</div><div class="fw-grid">$fwBadges</div>
+<div class="two-col"><div><div class="stitle">$(L 'netRepair.report.section.latency' 'Latency')</div>$lBars</div><div><div class="stitle">$(L 'netRepair.report.section.dns' 'DNS Resolution')</div>$dnsBars</div></div>
+<div class="stitle">$(L 'netRepair.report.section.ports' 'Port Reachability') <span class="badge">$($script:PortData.Count)</span></div><div class="port-grid">$pGrid</div>
+$(if($script:TopConnections.Count -gt 0){"<details><summary>$((L 'netRepair.report.section.connections' 'Active Connections (top {count})' @{ count = $script:TopConnections.Count }))</summary><div class='sect-body'><table><tr><th>$((L 'netRepair.report.col.remoteIp' 'Remote IP'))</th><th>$((L 'netRepair.report.col.hostname' 'Hostname'))</th><th>$((L 'netRepair.report.col.connections' 'Connections'))</th></tr>$connHtml</table></div></details>"})
+<details><summary>$(L 'netRepair.report.section.allChecks' 'All Checks ({count})' @{ count = $script:CheckCount })</summary><div class="sect-body"><table><tr><th>#</th><th>$(L 'netRepair.report.col.category' 'Category')</th><th>$(L 'netRepair.report.col.check' 'Check')</th><th>$(L 'netRepair.report.col.status' 'Status')</th><th>$(L 'netRepair.report.col.value' 'Value')</th><th>$(L 'netRepair.report.col.detail' 'Detail')</th></tr>$($crHtml -join '')</table></div></details>
+<div class="ftr">FieldOps Pro $ProductVersion -- NetRepair | $DateHuman | $(L 'netRepair.report.footerChecks' '{count} checks in {sec}s' @{ count = $script:CheckCount; sec = $ElapsedSec }) | $Hostname</div>
 </div><script>
-function copyCmd(id){var el=document.getElementById(id);if(navigator.clipboard)navigator.clipboard.writeText(el.textContent).then(function(){var b=event.target;b.textContent='Copied!';setTimeout(function(){b.textContent='Copy'},2000)})}
+function copyCmd(id){var el=document.getElementById(id);if(navigator.clipboard)navigator.clipboard.writeText(el.textContent).then(function(){var b=event.target;b.textContent='$((L 'netRepair.report.copied' 'Copied!'))';setTimeout(function(){b.textContent='$((L 'netRepair.report.copy' 'Copy'))'},2000)})}
 function toggleFix(h){var b=h.nextElementSibling,a=h.querySelector('.fix-arrow');if(b.style.display==='none'){b.style.display='block';a.classList.add('open')}else{b.style.display='none';a.classList.remove('open')}}
 </script></body></html>
 "@
@@ -1009,7 +1068,13 @@ try {
     $allChecks = @()
     if (Get-Variable -Name 'Results' -Scope Script -EA SilentlyContinue) { $allChecks = @($script:Results) }
     $allFindings = @()
-    if (Get-Variable -Name 'Findings' -Scope Script -EA SilentlyContinue) { $allFindings = @($script:Findings) }
+    if (Get-Variable -Name 'Findings' -Scope Script -EA SilentlyContinue) {
+        # English only, as before 0.7.1: the operator's text stays out of the sidecar.
+        $allFindings = @($script:Findings | ForEach-Object {
+            [PSCustomObject]@{ Severity=$_.Severity; Title=$_.Title; Detail=$_.Detail; Action=$_.Action
+                FixCommands=@($_.FixCommands | ForEach-Object { @{ Desc=$_['Desc']; Cmd=$_['Cmd'] } }); FixMinutes=$_.FixMinutes }
+        })
+    }
 
     $reportData = [PSCustomObject]@{
         Engine     = 'NetRepair'
