@@ -305,6 +305,10 @@ if (-not $Recommendations -and $allFindings.Count -gt 0) {
     $null = $recParts.Add("Schedule follow-up assessment in 2 weeks.")
     $Recommendations = $recParts -join ' '
 }
+if (-not $Recommendations) {
+    # The section was printed empty when no engine reported a finding.
+    $Recommendations = if ($engineReports.Count -gt 0) { 'No warning or failure to act on. Schedule the next routine assessment.' } else { 'Run the diagnostic engines, then generate this report again.' }
+}
 
 # ============================================================
 # INTERACTIVE PROMPTS (if fields missing)
@@ -323,7 +327,8 @@ if (-not $Actions) {
         foreach ($rpt in $engineReports) {
             $null = $actionParts.Add("Ran $($rpt.Name) diagnostic ($($rpt.Grade) $($rpt.Pct)%)")
         }
-        $Actions = ($actionParts -join '. ') + '.'
+        # With no engine report in the window the summary was a lone '.'.
+        $Actions = if ($actionParts.Count -gt 0) { ($actionParts -join '. ') + '.' } else { 'No diagnostic engine report found in the selected window.' }
     }
 }
 
@@ -336,8 +341,12 @@ Write-Host ('  ' + (L 'incidentReport.generatingIncidentReport' 'Generating inci
 $ReportFile = Join-Path $ReportsPath "IncidentReport_${Hostname}_${Timestamp}.html"
 
 # Severity color helper
-$overallColor = if ($unifiedPct -ge 80) {'#4caf50'} elseif ($unifiedPct -ge 60) {'#ff9800'} else {'#f44336'}
-$riskBadgeColor = switch ($riskLevel) {'CRITICAL'{'#f44336'}'HIGH'{'#ff5722'}'MEDIUM'{'#ff9800'}'LOW'{'#ffca28'}default{'#4caf50'}}
+# No master history: there is no unified score to show. It used to print
+# "0%" in red next to a green "Unknown RISK" badge.
+$hasUnified   = [bool]$latestHistory
+$unifiedLabel = if ($hasUnified) { "$unifiedPct%" } else { 'N/A' }
+$overallColor = if (-not $hasUnified) {'#9e9e9e'} elseif ($unifiedPct -ge 80) {'#4caf50'} elseif ($unifiedPct -ge 60) {'#ff9800'} else {'#f44336'}
+$riskBadgeColor = switch ($riskLevel) {'CRITICAL'{'#f44336'}'HIGH'{'#ff5722'}'MEDIUM'{'#ff9800'}'LOW'{'#ffca28'}'MINIMAL'{'#4caf50'}default{'#9e9e9e'}}
 
 # Engine summary table rows
 $engineTableRows = ''
@@ -478,7 +487,7 @@ tr:hover{background:#f8f9ff}
 <div class="grade-section">
   <div class="grade-circle" style="background:$overallColor;border-color:$overallColor">$unifiedGrade</div>
   <div class="grade-info">
-    <h2>Unified Health Score: $unifiedPct%
+    <h2>Unified Health Score: $unifiedLabel
       <span class="risk-badge" style="background:$riskBadgeColor">$riskLevel RISK</span>
     </h2>
     <div class="grade-bar"><div class="grade-bar-fill" style="width:${unifiedPct}%;background:$overallColor"></div></div>

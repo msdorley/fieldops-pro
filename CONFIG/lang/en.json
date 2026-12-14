@@ -1288,6 +1288,7 @@
     "runInvokeFieldopsPs": "Run Invoke-FieldOps.ps1 on at least one machine first.",
     "scansProcessed": "Scans processed   : {totalScans}",
     "securityRateSecurityscan": "Security rate     : {secCompliance}% (SecurityScan >= 80%)",
+    "securityRateNoData": "Security rate     : n/a (no SecurityScan score in the history)",
     "since": "Since      : {dd}",
     "technician": "Technician : {techName}",
     "trendsImprovingStableDegrading": "Trends         : Improving={improvingCount} Stable={stableCount} Degrading={degradingCount}"
