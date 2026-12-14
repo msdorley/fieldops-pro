@@ -87,8 +87,26 @@ function L {
 # ==============================================================
 $techName = 'Unknown Technician'
 $orgName  = 'FieldOps Pro'
+# CONFIG\technician.json is where the technician is configured; this script
+# only read the legacy FieldOps.config.json and then guessed from the newest
+# history file, so the header named whoever scanned last.
+$techFile = Join-Path $configDir 'technician.json'
+if (Test-Path $techFile) {
+    try {
+        $tcfg = Get-Content $techFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        $v = ''
+        if (Get-Command Get-TechnicianValue -ErrorAction SilentlyContinue) {
+            $v = Get-TechnicianValue -Object $tcfg -Paths @('operator.name', 'Name')
+        } else {
+            foreach ($cand in @($(if ($tcfg.operator) { $tcfg.operator.name }), $tcfg.Name)) {
+                if ($cand -is [string] -and $cand.Trim() -and -not $cand.Trim().StartsWith('<')) { $v = $cand.Trim(); break }
+            }
+        }
+        if ($v) { $techName = $v }
+    } catch { }
+}
 $cfgFile  = Join-Path $configDir 'FieldOps.config.json'
-if (Test-Path $cfgFile) {
+if ($techName -eq 'Unknown Technician' -and (Test-Path $cfgFile)) {
     try {
         $cfg = Get-Content $cfgFile -Raw -Encoding UTF8 | ConvertFrom-Json
         foreach ($f in @('TechnicianName','Technician','TechName','Tech','Name','Engineer','User')) {
@@ -272,12 +290,14 @@ function ConvertTo-ScanRecord {
 
         # ---- SCORE (numeric 0-100) ----
         $score = 0
+        $scoreFieldSeen = $false
         $scoreFields = @('OverallScore','Score','TotalScore','FinalScore','HealthScore',
                          'Percentage','GradeScore','Total','HealthPct','Pct','Points',
                          'OverallPct','AggregateScore','CompositeScore','HealthIndex')
         foreach ($f in $scoreFields) {
             $v = $Raw.$f
             if ($null -ne $v) {
+                $scoreFieldSeen = $true
                 try {
                     $n = [double]$v
                     if ($n -ge 1 -and $n -le 100) { $score = [int][math]::Round($n); break }
@@ -313,7 +333,10 @@ function ConvertTo-ScanRecord {
         if ($grade -and -not $risk)        { $risk  = Get-RiskFromScore (Get-ScoreFromGrade $grade) }
 
         # ---- LAST RESORT: scan ALL properties for score / grade signals ----
-        if ($score -eq 0 -and -not $grade) {
+        # Only for files with no score field at all. A master history file
+        # with Pct = 0 (every engine failed) has one; scanning it picked up
+        # Checks or Duration (87 checks -> "87%").
+        if ($score -eq 0 -and -not $grade -and -not $scoreFieldSeen) {
             $Raw.PSObject.Properties | ForEach-Object {
                 $pv = $_.Value
                 if ($null -eq $pv) { return }
@@ -362,7 +385,7 @@ function ConvertTo-ScanRecord {
 
         # ---- ENGINE SCORES ----
         $engines  = @{}
-        $engNames = @('PCHealth','SecurityScan','AzureADJoin','NetworkRepair',
+        $engNames = @('PCHealth','SecurityScan','AzureADJoin','NetworkRepair','NetRepair',
                       'DiskAnalysis','VPNSetup','SoftwareDeploy')
 
         # Strategy 1: EngineResults sub-object
@@ -414,12 +437,22 @@ function ConvertTo-ScanRecord {
             }
         }
 
+        # The master engine is NetRepair; this report has always said NetworkRepair.
+        if ($engines.ContainsKey('NetRepair')) {
+            if (-not $engines.ContainsKey('NetworkRepair')) { $engines['NetworkRepair'] = $engines['NetRepair'] }
+            $engines.Remove('NetRepair')
+        }
+
         # ---- RISK CHAINS ----
+        # A number is a count, not a list: the master history's Chains = 3
+        # came out as the finding "Engine findings from last scan: 3".
         $chains = @()
         foreach ($f in @('RiskChains','Chains','Issues','Findings','Problems',
                           'FailedChecks','Alerts','Warnings','Errors')) {
             $v = $Raw.$f
-            if ($v) { $chains = @($v); break }
+            if (-not $v -or $v -is [ValueType]) { continue }
+            $items = @(@($v) | Where-Object { $null -ne $_ -and -not ($_ -is [ValueType]) })
+            if ($items.Count -gt 0) { $chains = $items; break }
         }
 
         # ---- REPORT PATH ----
@@ -847,6 +880,10 @@ function Build-FleetStats {
     $secCompliant = 0         # SecurityScan >= 80%
     $aadCompliant = 0         # AzureADJoin >= 80%
     $hwCompliant  = 0         # PCHealth >= 80%
+    # Machines that HAVE each engine's score. A rate over all machines counted
+    # every machine without the engine as failing it (0% across the board when
+    # no history carried engine scores).
+    $secScored = 0; $aadScored = 0; $hwScored = 0
     $lastScan    = [datetime]::MinValue
 
     foreach ($m in $machArr) {
@@ -858,9 +895,9 @@ function Build-FleetStats {
         if ($m.LastSeen -gt $lastScan)    { $lastScan = $m.LastSeen }
 
         $e = $m.LatestEngines
-        if ($e['SecurityScan'] -and $e['SecurityScan'] -ge 80) { $secCompliant++ }
-        if ($e['AzureADJoin']  -and $e['AzureADJoin']  -ge 80) { $aadCompliant++ }
-        if ($e['PCHealth']     -and $e['PCHealth']     -ge 80) { $hwCompliant++ }
+        if ($e.ContainsKey('SecurityScan')) { $secScored++; if ($e['SecurityScan'] -ge 80) { $secCompliant++ } }
+        if ($e.ContainsKey('AzureADJoin'))  { $aadScored++; if ($e['AzureADJoin']  -ge 80) { $aadCompliant++ } }
+        if ($e.ContainsKey('PCHealth'))     { $hwScored++;  if ($e['PCHealth']     -ge 80) { $hwCompliant++ } }
 
         foreach ($en in @($e.Keys)) {
             if (-not $engTotals.ContainsKey($en)) { $engTotals[$en] = 0; $engCounts[$en] = 0 }
@@ -884,9 +921,10 @@ function Build-FleetStats {
 
     $machCount = $machArr.Count
     $compRate   = if ($machCount -gt 0) { [math]::Round(($compliance   / $machCount) * 100) } else { 0 }
-    $secRate    = if ($machCount -gt 0) { [math]::Round(($secCompliant / $machCount) * 100) } else { 0 }
-    $aadRate    = if ($machCount -gt 0) { [math]::Round(($aadCompliant / $machCount) * 100) } else { 0 }
-    $hwRate     = if ($machCount -gt 0) { [math]::Round(($hwCompliant  / $machCount) * 100) } else { 0 }
+    # $null = no machine has this engine's score: shown as n/a, not 0%.
+    $secRate    = if ($secScored -gt 0) { [math]::Round(($secCompliant / $secScored) * 100) } else { $null }
+    $aadRate    = if ($aadScored -gt 0) { [math]::Round(($aadCompliant / $aadScored) * 100) } else { $null }
+    $hwRate     = if ($hwScored  -gt 0) { [math]::Round(($hwCompliant  / $hwScored)  * 100) } else { $null }
 
     $avgSPH = if ($machCount -gt 0) { [math]::Round($totalScans / $machCount, 1) } else { 0 }
 
@@ -1071,11 +1109,16 @@ function New-HtmlReport {
     )
     $compHtml = ''
     foreach ($ci in $compItems) {
-        $col = if ($ci.Rate -ge 85) { '#22c55e' } elseif ($ci.Rate -ge 70) { '#eab308' } else { '#ef4444' }
-        $barW = $ci.Rate
+        if ($null -eq $ci.Rate) {
+            $col = '#64748b'; $barW = 0; $rateTxt = 'n/a'
+            $ci.Sub = "$($ci.Sub) -- no score in the history"
+        } else {
+            $col = if ($ci.Rate -ge 85) { '#22c55e' } elseif ($ci.Rate -ge 70) { '#eab308' } else { '#ef4444' }
+            $barW = $ci.Rate; $rateTxt = "$($ci.Rate)%"
+        }
         $compHtml += @"
 <div class="comp-item">
-  <div class="comp-pct" style="color:$col">$($ci.Rate)%</div>
+  <div class="comp-pct" style="color:$col">$rateTxt</div>
   <div class="bar-wrap" style="margin:8px 0"><div class="bar-fill" style="width:$(${barW})%;background:$col;height:6px;border-radius:3px;"></div></div>
   <div class="comp-label">$($ci.Label)</div>
   <div style="font-size:10px;color:#475569;margin-top:2px">$($ci.Sub)</div>
@@ -1566,7 +1609,11 @@ Write-Host ('  ' + (L 'fleetReport.machinesAnalyzed' 'Machines analyzed : {total
 Write-Host ('  ' + (L 'fleetReport.scansProcessed' 'Scans processed   : {totalScans}' @{ totalScans = $stats.TotalScans }))
 Write-Host ('  ' + (L 'fleetReport.fleetAvgGrade' 'Fleet avg grade   : {avgGrade} ({avgScore}%)' @{ avgGrade = $stats.AvgGrade; avgScore = $stats.AvgScore }))
 Write-Host ('  ' + (L 'fleetReport.complianceRateBGrade' 'Compliance rate   : {complianceRate}% (B-grade threshold)' @{ complianceRate = $stats.ComplianceRate }))
-Write-Host ('  ' + (L 'fleetReport.securityRateSecurityscan' 'Security rate     : {secCompliance}% (SecurityScan >= 80%)' @{ secCompliance = $stats.SecCompliance }))
+if ($null -eq $stats.SecCompliance) {
+    Write-Host ('  ' + (L 'fleetReport.securityRateNoData' 'Security rate     : n/a (no SecurityScan score in the history)'))
+} else {
+    Write-Host ('  ' + (L 'fleetReport.securityRateSecurityscan' 'Security rate     : {secCompliance}% (SecurityScan >= 80%)' @{ secCompliance = $stats.SecCompliance }))
+}
 Write-Host ('  ' + (L 'fleetReport.highRiskCount' 'High-risk count   : {highRiskCount}' @{ highRiskCount = ($stats.CriticalCount + $stats.HighRiskCount) }))
 Write-Host ('  ' + (L 'fleetReport.fleetRecsActionItem' 'Fleet recs        : {count} action item(s)' @{ count = (@($fleetRecs).Count) }))
 Write-Host ('  ' + (L 'fleetReport.report' 'Report            : {reportPath}' @{ reportPath = $REPORT_PATH }))

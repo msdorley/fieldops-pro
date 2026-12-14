@@ -549,12 +549,18 @@ $state.AllReports = Invoke-SafeGather 'All Reports' {
 } -Default @()
 
 $state.AllSnapshots = Invoke-SafeGather 'Snapshots' {
+    # No Snapshots folder yet (a fresh stick, no compliance diff run) is
+    # normal, not a failed collector.
+    if (-not (Test-Path -LiteralPath $snapshotDir)) { return @() }
     @(Get-ChildItem -Path $snapshotDir -ErrorAction Stop |
       Where-Object { $_.Name -match '\.(json|json\.gz)$' -and $_.Name -notmatch '\.sha256$' } |
       Sort-Object LastWriteTime -Descending)
 } -Default @()
 
 $state.SnapTotalMB = [math]::Round((Get-SafeSize $state.AllSnapshots) / 1MB, 1)
+# An empty result comes back as $null, and @($null) is one item: the table
+# below then called a method on $null. Drop nulls before counting.
+$state.AllSnapshots = @($state.AllSnapshots | Where-Object { $null -ne $_ })
 $state.FleetHosts = @($state.AllSnapshots | ForEach-Object { ($_.Name -split '_')[0] } | Select-Object -Unique)
 
 # --- Tools across all SCRIPTS subfolders ---

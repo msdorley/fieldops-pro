@@ -495,7 +495,15 @@ foreach ($er in $completedEngines) {
 }
 
 # --- Save History ---
-$histEntry = @{Timestamp=$DateHuman;Hostname=$Hostname;Tech=$script:TechName;Grade=$unifiedGrade;Pct=$adjustedPct;Risk=$riskLevel;Chains=$script:RiskChains.Count;Indicators=$activeInds.Count;Checks=$totalChecks;Duration=$totalElapsed}
+# The fleet report reads these files. It needs each engine's score (its
+# hardware/security/identity rates and engine bars came out as 0% / empty
+# without them), the chain names (it printed the bare count as a "finding"),
+# and the master report path (machine identity is read from it). Chains stays
+# the count, for older readers.
+$histEngines = [ordered]@{}
+foreach ($er in $completedEngines) { $histEngines[$er.Name] = [int]$er.Pct }
+$histChainNames = @($script:RiskChains | ForEach-Object { "$($_.Severity): $($_.Name)" })
+$histEntry = @{Timestamp=$DateHuman;Hostname=$Hostname;Tech=$script:TechName;Grade=$unifiedGrade;Pct=$adjustedPct;Risk=$riskLevel;Chains=$script:RiskChains.Count;RiskChains=$histChainNames;Engines=$histEngines;MasterReportPath=(Join-Path $ReportsPath "FieldOps_Master_${Hostname}_${Timestamp}.html");Indicators=$activeInds.Count;Checks=$totalChecks;Duration=$totalElapsed}
 $histFile = Join-Path $HistoryDir "${Hostname}_${Timestamp}.json"
 try { $histEntry | ConvertTo-Json -Depth 3 | Out-File $histFile -Encoding UTF8 -Force } catch {}
 
