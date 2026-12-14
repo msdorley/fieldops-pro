@@ -1048,6 +1048,12 @@ $checkRowsHtml = foreach ($r in $script:Results) {
 # ============================================================
 # COMPOSE HTML
 # ============================================================
+# One version for the product, read from CONFIG\version.json (7.0-D2).
+# Engine-specific numbers (v1.0, v2.0, ...) printed here disagreed with
+# the product and with each other.
+$ProductVersion = ''
+try { $ProductVersion = 'v' + [string](Get-Content -LiteralPath (Join-Path (Join-Path $ProjectRoot 'CONFIG') 'version.json') -Raw -ErrorAction Stop | ConvertFrom-Json).product } catch { }
+if ($ProductVersion -eq 'v') { $ProductVersion = '' }
 $HtmlContent = @"
 <!DOCTYPE html>
 <html lang="en">
@@ -1168,7 +1174,7 @@ details .sect-body{padding:16px 20px;overflow-x:auto}
     <div class="hdr-item"><span class="hdr-lbl">Date</span> <span class="hdr-val">$DateHuman</span></div>
     <div class="hdr-item"><span class="hdr-lbl">Checks</span> <span class="hdr-val">$($script:CheckCount)</span></div>
     <div class="hdr-item"><span class="hdr-lbl">Duration</span> <span class="hdr-val">${ElapsedSec}s</span></div>
-    <div class="hdr-item"><span class="hdr-lbl">Engine</span> <span class="hdr-val">v3.0</span></div>
+    <div class="hdr-item"><span class="hdr-lbl">Version</span> <span class="hdr-val">$ProductVersion</span></div>
   </div>
 </div>
 
@@ -1234,7 +1240,7 @@ $(if ($script:DuplicateData.Count -gt 0) { "<table><tr><th>Hash</th><th>Size</th
   </div>
 </details>
 
-<div class="ftr">FieldOps Pro -- Disk Analysis Engine v3.0 | $DateHuman | $($script:CheckCount) checks in ${ElapsedSec}s | $Hostname</div>
+<div class="ftr">FieldOps Pro $ProductVersion -- Disk Analysis Engine | $DateHuman | $($script:CheckCount) checks in ${ElapsedSec}s | $Hostname</div>
 
 </div>
 

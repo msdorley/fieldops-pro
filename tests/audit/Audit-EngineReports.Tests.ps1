@@ -69,3 +69,47 @@ Describe 'Engine reports show the product version from version.json (7.0-D2)' -T
         $script:Html | Should -Not -Match 'lang="en"'
     }
 }
+
+Describe 'Every report prints the product version, not a number of its own (7.0-D2)' -Tag 'Slow' -ForEach @(
+    @{ Rel = 'SCRIPTS\Security\Invoke-SecurityScan.ps1' }
+    @{ Rel = 'SCRIPTS\Core\Invoke-FieldOps.ps1' }
+    @{ Rel = 'SCRIPTS\Deployment\Invoke-AzureADJoin.ps1' }
+    @{ Rel = 'SCRIPTS\Deployment\Invoke-SoftwareDeploy.ps1' }
+    @{ Rel = 'SCRIPTS\Diagnostics\Invoke-DiskAnalysis.ps1' }
+    @{ Rel = 'SCRIPTS\Core\Invoke-AutoFix.ps1' }
+    @{ Rel = 'SCRIPTS\Reporting\New-IncidentReport.ps1' }
+    @{ Rel = 'SCRIPTS\Core\Invoke-Dashboard.ps1' }
+    @{ Rel = 'SCRIPTS\Core\Invoke-Playbook.ps1' }
+    @{ Rel = 'SCRIPTS\Core\Invoke-FleetReport.ps1' }
+    @{ Rel = 'SCRIPTS\Core\Invoke-ComplianceDiff.ps1' }
+) {
+    # v0.10.0 still printed v1.0, v2.0, v2.1, v3.0, v3.2 and v4.0 across these
+    # reports while the product was 0.10.0: a reader could not tell which
+    # build had produced the page.
+    BeforeAll {
+        $script:Src  = Get-Src $Rel
+        $script:Html = [regex]::Match($script:Src, '(?s)<!DOCTYPE html>.*?</html>').Value
+    }
+    It '<Rel> reads CONFIG\version.json' {
+        $script:Src | Should -Match 'version\.json'
+    }
+    It '<Rel> prints no version literal in its report' {
+        $script:Html | Should -Not -BeNullOrEmpty
+        $script:Html | Should -Not -Match '\bv\d+\.\d+'
+    }
+    It '<Rel> assigns no version literal to a displayed version' {
+        $script:Src | Should -Not -Match "(?m)^\`$VERSION\s*=\s*'\d"
+    }
+}
+
+Describe 'The master report claims no AI it does not use' -Tag 'Slow' {
+    # Invoke-FieldOps calls no AI provider: its insights are fixed rules on
+    # each engine's score. v0.10.0 titled the page "AI-powered" anyway.
+    BeforeAll { $script:Src = Get-Src 'SCRIPTS\Core\Invoke-FieldOps.ps1' }
+    It 'does not call the AI client' {
+        $script:Src | Should -Not -Match 'FieldOps-AIClient|Invoke-AI'
+    }
+    It 'does not call itself AI-powered or show AI insights' {
+        $script:Src | Should -Not -Match 'AI-POWERED|AI Insights'
+    }
+}

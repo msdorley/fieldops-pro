@@ -121,7 +121,10 @@ if ($techName -eq 'Unknown Technician' -and (Test-Path $historyDir)) {
 # ==============================================================
 # CONSTANTS
 # ==============================================================
-$VERSION     = '2.1'
+# The product version, from CONFIG\version.json (7.0-D2), not a number of
+# this script's own that disagreed with every other report.
+$VERSION = ''
+try { $VERSION = [string](Get-Content -LiteralPath (Join-Path $configDir 'version.json') -Raw -ErrorAction Stop | ConvertFrom-Json).product } catch { }
 $NOW         = Get-Date
 $W           = 72
 $REPORT_NAME = "FleetReport_$($NOW.ToString('yyyyMMdd_HHmmss')).html"

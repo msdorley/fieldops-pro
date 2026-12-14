@@ -149,7 +149,10 @@ $driversDir   = Join-Path $usbRoot 'DRIVERS'
 $toolsDir     = Join-Path $usbRoot 'TOOLS'
 $docsDir      = Join-Path $usbRoot 'DOCS'
 
-$VERSION  = '3.2'
+# The product version, from CONFIG\version.json (7.0-D2), not a number of
+# this script's own that disagreed with every other report.
+$VERSION = ''
+try { $VERSION = [string](Get-Content -LiteralPath (Join-Path $configDir 'version.json') -Raw -ErrorAction Stop | ConvertFrom-Json).product } catch { }
 $NOW      = Get-Date
 $HOSTNAME = $env:COMPUTERNAME
 
