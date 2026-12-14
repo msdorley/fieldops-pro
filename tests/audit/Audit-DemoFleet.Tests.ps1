@@ -104,7 +104,7 @@ Describe 'No real identity reaches a demo artifact (6.4-D16)' {
     It 'no artifact contains this machine''s hostname, username or domain' {
         $hits = @()
         foreach ($file in $script:Artifacts) {
-            $content = Get-Content -LiteralPath $file.FullName -Raw
+            $content = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8
             foreach ($value in $script:Identity) {
                 if ($content -match [regex]::Escape($value)) {
                     $hits += ('{0} contains "{1}"' -f $file.Name, $value)
@@ -128,22 +128,22 @@ Describe 'No real identity reaches a demo artifact (6.4-D16)' {
 
     It 'every hostname carries the DEMO- prefix' {
         foreach ($file in $script:Artifacts) {
-            $data = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+            $data = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
             $data.Machine.Hostname | Should -BeLike 'DEMO-*'
         }
     }
 
     It 'every serial is synthetic' {
         foreach ($file in $script:Artifacts) {
-            $data = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+            $data = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
             $data.Machine.Serial | Should -BeLike 'DEMOSN*'
         }
     }
 
     It 'no artifact names a real technician' {
         foreach ($file in $script:Artifacts) {
-            $data = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
-            $data.Report.Technician | Should -Match 'demonstration|Demo'
+            $data = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+            $data.Report.Technician | Should -Match 'd.monstration|Demo'
         }
     }
 }
@@ -156,16 +156,16 @@ Describe 'The shipped sample carries no real identity either (6.4-D16)' {
 
     It 'exists and parses' {
         Test-Path -LiteralPath $script:Sample | Should -BeTrue
-        { Get-Content -LiteralPath $script:Sample -Raw | ConvertFrom-Json } | Should -Not -Throw
+        { Get-Content -LiteralPath $script:Sample -Raw -Encoding UTF8 | ConvertFrom-Json } | Should -Not -Throw
     }
 
     It 'does not name a real technician' {
-        $data = Get-Content -LiteralPath $script:Sample -Raw | ConvertFrom-Json
-        $data.Report.Technician | Should -Match 'demonstration|Demo'
+        $data = Get-Content -LiteralPath $script:Sample -Raw -Encoding UTF8 | ConvertFrom-Json
+        $data.Report.Technician | Should -Match 'd.monstration|Demo'
     }
 
     It 'does not contain this machine''s identity' {
-        $content = Get-Content -LiteralPath $script:Sample -Raw
+        $content = Get-Content -LiteralPath $script:Sample -Raw -Encoding UTF8
         foreach ($value in $script:Identity) {
             $content | Should -Not -Match ([regex]::Escape($value))
         }
@@ -203,8 +203,8 @@ Describe 'The fleet is reproducible (6.4-D15)' {
         try {
             & $script:Generator -Count 6 -Seed 999 -OutputDir $other *>&1 | Out-Null
 
-            $first  = Get-Content -LiteralPath $script:Artifacts[0].FullName -Raw
-            $second = Get-Content -LiteralPath (Join-Path $other $script:Artifacts[0].Name) -Raw
+            $first  = Get-Content -LiteralPath $script:Artifacts[0].FullName -Raw -Encoding UTF8
+            $second = Get-Content -LiteralPath (Join-Path $other $script:Artifacts[0].Name) -Raw -Encoding UTF8
             $first | Should -Not -Be $second
         }
         finally {
@@ -217,7 +217,7 @@ Describe 'Generated data conforms to the report contract (6.4-D15)' {
 
     It 'every machine reports exactly 42 rules' {
         foreach ($file in $script:Artifacts) {
-            $data = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+            $data = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
             $ruleCount = ($data.ModuleDetails | ForEach-Object { $_.Rules.Count } | Measure-Object -Sum).Sum
             $ruleCount | Should -Be 42
         }
@@ -225,7 +225,7 @@ Describe 'Generated data conforms to the report contract (6.4-D15)' {
 
     It 'every summary sums to its total' {
         foreach ($file in $script:Artifacts) {
-            $data = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+            $data = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
             ($data.Summary.CountCV + $data.Summary.CountPV + $data.Summary.CountHP) |
                 Should -Be $data.Summary.Total
             $data.Summary.Total | Should -Be 42
@@ -236,7 +236,7 @@ Describe 'Generated data conforms to the report contract (6.4-D15)' {
         # The counts are recomputed by the generator rather than adjusted
         # incrementally. This asserts that they did not drift anyway.
         foreach ($file in $script:Artifacts) {
-            $data  = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+            $data  = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
             $rules = $data.ModuleDetails | ForEach-Object { $_.Rules }
 
             (@($rules | Where-Object { $_.Status -eq 'cv' })).Count | Should -Be $data.Summary.CountCV
@@ -247,7 +247,7 @@ Describe 'Generated data conforms to the report contract (6.4-D15)' {
 
     It 'every rule status is a permitted value' {
         foreach ($file in $script:Artifacts) {
-            $data = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+            $data = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
             foreach ($module in $data.ModuleDetails) {
                 foreach ($rule in $module.Rules) {
                     $rule.Status | Should -BeIn @('cv', 'pv', 'hp')
@@ -261,7 +261,7 @@ Describe 'Generated data conforms to the report contract (6.4-D15)' {
         # cannot tell verified from unverifiable -- which is the opposite of
         # what the product is for.
         foreach ($file in $script:Artifacts) {
-            $data = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+            $data = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
             $data.Summary.CountCV | Should -BeLessThan 42
         }
     }
@@ -284,7 +284,7 @@ Describe 'Verdict and evidence do not contradict each other (6.4-D15)' {
         #
         # The invariant that is actually true: evidence must be reset exactly
         # where the verdict moved, and left alone everywhere else.
-        $skeleton = Get-Content -LiteralPath $script:Sample -Raw | ConvertFrom-Json
+        $skeleton = Get-Content -LiteralPath $script:Sample -Raw -Encoding UTF8 | ConvertFrom-Json
 
         $original = @{}
         foreach ($module in $skeleton.ModuleDetails) {
@@ -294,7 +294,7 @@ Describe 'Verdict and evidence do not contradict each other (6.4-D15)' {
         }
 
         foreach ($file in $script:Artifacts) {
-            $data = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+            $data = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
             foreach ($module in $data.ModuleDetails) {
                 foreach ($rule in $module.Rules) {
                     $was = $original[$rule.Id]
@@ -310,7 +310,7 @@ Describe 'Verdict and evidence do not contradict each other (6.4-D15)' {
                     if ($was.Meta  -isnot [string]) { $metaWas = "$($was.Meta.fr)||$($was.Meta.en)" }
 
                     if ($rule.Status -ne $was.Status) {
-                        $metaNow | Should -Match 'de demonstration|demonstration machine' -Because `
+                        $metaNow | Should -Match 'de d.monstration|demonstration machine' -Because `
                             ("{0} rule {1} moved {2}->{3} but kept the skeleton's evidence" -f `
                                 $file.Name, $rule.Id, $was.Status, $rule.Status)
                     }
@@ -327,7 +327,7 @@ Describe 'Verdict and evidence do not contradict each other (6.4-D15)' {
         # Resetting evidence must not leave a rule blank -- an empty row in a
         # compliance report reads as a rendering defect.
         foreach ($file in $script:Artifacts) {
-            $data = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+            $data = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
             foreach ($module in $data.ModuleDetails) {
                 foreach ($rule in $module.Rules) {
                     $rule.Meta | Should -Not -BeNullOrEmpty -Because `
@@ -341,11 +341,11 @@ Describe 'Verdict and evidence do not contradict each other (6.4-D15)' {
         # Resetting everything would produce a fleet of identical boilerplate,
         # which shows nothing about what a real report looks like. At least
         # some rules must still carry the sample's own prose.
-        $data  = Get-Content -LiteralPath $script:Artifacts[0].FullName -Raw | ConvertFrom-Json
+        $data  = Get-Content -LiteralPath $script:Artifacts[0].FullName -Raw -Encoding UTF8 | ConvertFrom-Json
         $rules = $data.ModuleDetails | ForEach-Object { $_.Rules }
 
-        $boilerplate = @($rules | Where-Object { $_.Meta -match 'de demonstration' })
-        $original    = @($rules | Where-Object { $_.Meta -notmatch 'de demonstration' })
+        $boilerplate = @($rules | Where-Object { $_.Meta -match 'de d.monstration' })
+        $original    = @($rules | Where-Object { $_.Meta -notmatch 'de d.monstration' })
 
         $original.Count | Should -BeGreaterThan 0
         $boilerplate.Count | Should -BeGreaterThan 0
@@ -356,7 +356,7 @@ Describe 'The fleet demonstrates the three-state vocabulary (6.4-D15)' {
 
     It 'includes a machine with no TPM' {
         $hosts = $script:Artifacts | ForEach-Object {
-            (Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json).Machine.Hostname
+            (Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json).Machine.Hostname
         }
         ($hosts -join ' ') | Should -Match 'NOTPM'
     }
@@ -368,7 +368,7 @@ Describe 'The fleet demonstrates the three-state vocabulary (6.4-D15)' {
         $file = $script:Artifacts | Where-Object { $_.Name -match 'notpm' } | Select-Object -First 1
         $file | Should -Not -BeNullOrEmpty
 
-        $data  = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+        $data  = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
         $rules = $data.ModuleDetails | ForEach-Object { $_.Rules }
 
         foreach ($id in @('R13', 'R14', 'R31')) {
@@ -379,7 +379,7 @@ Describe 'The fleet demonstrates the three-state vocabulary (6.4-D15)' {
 
     It 'the fleet spans a range of outcomes rather than one profile repeated' {
         $cvCounts = $script:Artifacts | ForEach-Object {
-            (Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json).Summary.CountCV
+            (Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json).Summary.CountCV
         }
         (($cvCounts | Measure-Object -Maximum).Maximum - ($cvCounts | Measure-Object -Minimum).Minimum) |
             Should -BeGreaterThan 5
@@ -391,14 +391,14 @@ Describe 'The fleet demonstrates the three-state vocabulary (6.4-D15)' {
         # stories collapsed into one. Counts are now exact per profile, and
         # this asserts they stay distinguishable.
         $cvCounts = @($script:Artifacts | ForEach-Object {
-            (Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json).Summary.CountCV
+            (Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json).Summary.CountCV
         })
         @($cvCounts | Select-Object -Unique).Count | Should -Be $cvCounts.Count
     }
 
     It 'every machine reports some pv, so the vocabulary is visible' {
         foreach ($file in $script:Artifacts) {
-            $data = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+            $data = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
             $data.Summary.CountPV | Should -BeGreaterThan 0
         }
     }

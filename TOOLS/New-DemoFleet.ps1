@@ -96,8 +96,10 @@ $Renderer   = Join-Path $RepoRoot 'SCRIPTS\Compliance\Invoke-ANSSIDiagnostic-POC
 # Fixed, synthetic, and deliberately obvious. A reader glancing at a demo
 # report should be able to tell at once that it is not a real machine.
 
-$DemoTechnician = @{ fr = 'Technicien de demonstration'; en = 'Demo Technician' }
-$DemoCustomer   = @{ fr = 'Client de demonstration';     en = 'Demo Customer'   }
+# French text is written with \u escapes so this file stays ASCII; the
+# generated JSON carries the real accents.
+$DemoTechnician = @{ fr = [regex]::Unescape('Technicien de d\u00e9monstration'); en = 'Demo Technician' }
+$DemoCustomer   = @{ fr = [regex]::Unescape('Client de d\u00e9monstration');     en = 'Demo Customer'   }
 
 # Invented models. Deliberately not real product names, to avoid implying that
 # any vendor's hardware was tested and produced these results.
@@ -231,13 +233,13 @@ function Set-DemoEvidence {
         default { '' }
     }
     $fr = switch ($NewStatus) {
-        'cv' { 'Controle observe en place sur cette machine de demonstration.' }
-        'pv' { 'Preuve incomplete sur cette machine de demonstration : le releve n''a pas pu confirmer le controle, ou le materiel necessaire est absent.' }
+        'cv' { [regex]::Unescape('Contr\u00f4le observ\u00e9 en place sur cette machine de d\u00e9monstration.') }
+        'pv' { [regex]::Unescape('Preuve incompl\u00e8te sur cette machine de d\u00e9monstration : le relev\u00e9 n''a pas pu confirmer le contr\u00f4le, ou le mat\u00e9riel n\u00e9cessaire est absent.') }
         default { '' }
     }
     if ($FindingClass -eq 'defect') {
         $en = 'Control found failing on this demonstration machine at this scan.'
-        $fr = 'Controle trouve en echec sur cette machine de demonstration lors de ce releve.'
+        $fr = [regex]::Unescape('Contr\u00f4le trouv\u00e9 en \u00e9chec sur cette machine de d\u00e9monstration lors de ce relev\u00e9.')
     }
     $text = $fr
     if ($Language -eq 'en') { $text = $en }
