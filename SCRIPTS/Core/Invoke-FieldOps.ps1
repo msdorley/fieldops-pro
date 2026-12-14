@@ -232,6 +232,9 @@ function Run-Engine {
         # which follows the operator's language since 7.2c. Pin this run to
         # English so 'Grade:' and 'Pass: | Warn:' are there to be read.
         $psi.EnvironmentVariables['FIELDOPS_CONSOLE_LANGUAGE'] = 'en'
+        # The engine's HTML report is for the customer: it follows the
+        # operator's language, not the pinned console (Enter-ReportLocale).
+        if ($script:FoLocaleReady) { try { $psi.EnvironmentVariables['FIELDOPS_REPORT_LANGUAGE'] = (Get-CurrentLocale) } catch { } }
 
         $proc = [System.Diagnostics.Process]::Start($psi)
 
@@ -273,14 +276,19 @@ function Run-Engine {
         } elseif ($result.Output -match 'PASS:\s*(\d+)\s*WARNING:\s*(\d+)\s*CRITICAL:\s*(\d+)') {
             $p=[int]$Matches[1]; $w=[int]$Matches[2]; $c=[int]$Matches[3]
             $t=$p+$w+$c; $result.Pct = if($t -gt 0){[math]::Round((($p+($w*0.5))/$t)*100,0)}else{0}
+            # PCHealth prints PASS/WARNING/CRITICAL counts, not a letter grade:
+            # give it the same grade scale as the unified score, and its counts.
+            $result.Grade = if($result.Pct -ge 95){'A+'} elseif($result.Pct -ge 90){'A'} elseif($result.Pct -ge 85){'A-'} elseif($result.Pct -ge 80){'B+'} elseif($result.Pct -ge 75){'B'} elseif($result.Pct -ge 70){'C+'} elseif($result.Pct -ge 65){'C'} elseif($result.Pct -ge 60){'D'} else {'F'}
+            $result.PassCount=$p; $result.WarnCount=$w; $result.FailCount=$c; $result.CheckCount=$t
         }
 
         # Parse pass/warn/fail/info counts
-        if ($result.Output -match 'Pass:\s*(\d+)\s*\|\s*Warn:\s*(\d+)\s*\|\s*Fail:\s*(\d+)\s*\|\s*Info:\s*(\d+)') {
+        # SecurityScan prints 'Undetermined: N' between Fail and Info since 7.0.
+        if ($result.Output -match 'Pass:\s*(\d+)\s*\|\s*Warn:\s*(\d+)\s*\|\s*Fail:\s*(\d+)(?:\s*\|\s*Undetermined:\s*\d+)?\s*\|\s*Info:\s*(\d+)') {
             $result.PassCount=[int]$Matches[1]; $result.WarnCount=[int]$Matches[2]
             $result.FailCount=[int]$Matches[3]; $result.InfoCount=[int]$Matches[4]
             $result.CheckCount=$result.PassCount+$result.WarnCount+$result.FailCount+$result.InfoCount
-        } elseif ($result.Output -match '(\d+)\s*checks\s*in') {
+        } elseif ($result.CheckCount -eq 0 -and $result.Output -match '(\d+)\s*checks\s*in') {
             $result.CheckCount = [int]$Matches[1]
         }
 
@@ -369,28 +377,28 @@ if ($allOutput) {
 $script:RiskChains = [System.Collections.ArrayList]::new()
 
 $chainDefs = @(
-    @{ Name='Ransomware Exposure';     Conds=@('NoASR','NoEncrypt','DefenderOff'); Min=2; Sev='Critical'
+    @{ Id='ransomware'; Name='Ransomware Exposure';     Conds=@('NoASR','NoEncrypt','DefenderOff'); Min=2; Sev='Critical'
        Root='Missing endpoint protection stack'; Impact='Complete data loss, file encryption, lateral spread'
        Fix='1) Enable Defender RT. 2) Enable ASR ransomware rule. 3) Enable BitLocker.'; Time=10; Domains='Security, Encryption' }
-    @{ Name='Lateral Movement';        Conds=@('SMBv1','CredRisk','StalePatches'); Min=2; Sev='Critical'
+    @{ Id='lateral'; Name='Lateral Movement';        Conds=@('SMBv1','CredRisk','StalePatches'); Min=2; Sev='Critical'
        Root='Legacy protocol + unprotected credentials + missing patches'; Impact='Network-wide compromise via EternalBlue/WannaCry path'
        Fix='Disable SMBv1 immediately. Enable LSA PPL. Apply all Windows Updates.'; Time=15; Domains='Security, Patching' }
-    @{ Name='Physical Theft Exposure'; Conds=@('NoEncrypt','AutoLogon','GuestOn'); Min=2; Sev='Critical'
+    @{ Id='theft'; Name='Physical Theft Exposure'; Conds=@('NoEncrypt','AutoLogon','GuestOn'); Min=2; Sev='Critical'
        Root='No data-at-rest protection + authentication bypass'; Impact='Full data breach, GDPR non-compliance, identity theft'
        Fix='Enable BitLocker. Disable auto-logon. Disable Guest account.'; Time=15; Domains='Encryption, Identity' }
-    @{ Name='Network Interception';    Conds=@('PublicNet','NoVPN','CredRisk','WeakWiFi'); Min=2; Sev='High'
+    @{ Id='interception'; Name='Network Interception';    Conds=@('PublicNet','NoVPN','CredRisk','WeakWiFi'); Min=2; Sev='High'
        Root='Untrusted network + no tunnel + weak credential protection'; Impact='Credential theft, session hijacking'
        Fix='Connect VPN on untrusted networks. Enable LSA PPL.'; Time=5; Domains='Network, Security' }
-    @{ Name='Compliance Failure';      Conds=@('NotJoined','NoEncrypt','StalePatches','FirewallOff'); Min=2; Sev='High'
+    @{ Id='compliance'; Name='Compliance Failure';      Conds=@('NotJoined','NoEncrypt','StalePatches','FirewallOff'); Min=2; Sev='High'
        Root='Device not under management'; Impact='Blocked from corporate resources via Conditional Access'
        Fix='Azure AD Join. Enable BitLocker. Apply updates. Enable firewall.'; Time=30; Domains='Identity, Security' }
-    @{ Name='Stealth Persistence';     Conds=@('NoScriptLog','PS2','NoASR','UACOff'); Min=2; Sev='High'
+    @{ Id='persistence'; Name='Stealth Persistence';     Conds=@('NoScriptLog','PS2','NoASR','UACOff'); Min=2; Sev='High'
        Root='Missing detection and prevention controls'; Impact='Undetectable malware persistence, no forensic trail'
        Fix='Enable Script Block Logging. Remove PS v2. Enable ASR. Fix UAC.'; Time=10; Domains='Security, PowerShell' }
-    @{ Name='Performance Degradation'; Conds=@('DiskLow','TempBloat','HighTemp','BadDrivers','HighLatency'); Min=2; Sev='Medium'
+    @{ Id='performance'; Name='Performance Degradation'; Conds=@('DiskLow','TempBloat','HighTemp','BadDrivers','HighLatency'); Min=2; Sev='Medium'
        Root='Accumulated maintenance debt'; Impact='Slow apps, long boot, potential hardware failure'
        Fix='Clean temp files. Free disk space. Update drivers. Check cooling.'; Time=15; Domains='Hardware, Storage' }
-    @{ Name='Connectivity Fragility';  Conds=@('WeakWiFi','HighLatency','PacketLoss','PublicNet'); Min=2; Sev='Medium'
+    @{ Id='connectivity'; Name='Connectivity Fragility';  Conds=@('WeakWiFi','HighLatency','PacketLoss','PublicNet'); Min=2; Sev='Medium'
        Root='Poor WiFi signal quality'; Impact='App timeouts, VPN drops, Teams call issues'
        Fix='Move closer to AP. Switch to 5GHz. Consider Ethernet.'; Time=5; Domains='Network, WiFi' }
 )
@@ -400,7 +408,7 @@ foreach ($ch in $chainDefs) {
     if ($matched.Count -ge $ch.Min) {
         $conf = [math]::Round(($matched.Count / $ch.Conds.Count) * 100, 0)
         $null = $script:RiskChains.Add([PSCustomObject]@{
-            Name=$ch.Name; Severity=$ch.Sev; Confidence=$conf
+            Id=$ch.Id; Name=$ch.Name; Severity=$ch.Sev; Confidence=$conf
             RootCause=$ch.Root; Impact=$ch.Impact; Remediation=$ch.Fix
             Domains=$ch.Domains; FixTime=$ch.Time
             Matched=($matched -join ', '); MatchCount=$matched.Count; Total=$ch.Conds.Count
@@ -423,7 +431,7 @@ foreach ($rc in $script:RiskChains) {
     $impScore = switch($rc.Severity){'Critical'{10}'High'{7}'Medium'{4}default{2}}
     $pri = [math]::Round(($impScore * $rc.Confidence) / [math]::Max($rc.FixTime, 1), 1)
     $null = $script:Roadmap.Add([PSCustomObject]@{
-        Name=$rc.Name; Priority=$pri; Severity=$rc.Severity; FixTime=$rc.FixTime
+        Id=$rc.Id; Name=$rc.Name; Priority=$pri; Severity=$rc.Severity; FixTime=$rc.FixTime
         Confidence=$rc.Confidence; Remediation=$rc.Remediation; Domains=$rc.Domains
         QuickWin=($rc.FixTime -le 10)
     })
@@ -484,11 +492,11 @@ $totalElapsed = [math]::Round($script:MasterSW.Elapsed.TotalSeconds, 1)
 $nlInsights = [System.Collections.ArrayList]::new()
 foreach ($er in $completedEngines) {
     $insight = switch ($er.Name) {
-        'PCHealth'     { if($er.Pct -ge 90){"Hardware excellent."}elseif($er.Pct -ge 70){"Hardware OK, $($er.WarnCount) warning(s)."}else{"Hardware poor. $($er.FailCount) failure(s)."} }
-        'DiskAnalysis' { if($er.Pct -ge 90){"Storage healthy."}elseif($er.Pct -ge 70){"Storage has minor issues.$(if($ind.TempBloat){' Cleanup recommended.'})"}else{"Storage at risk."} }
-        'NetRepair'    { if($er.Pct -ge 90){"Network strong."}elseif($er.Pct -ge 70){"Network OK.$(if($ind.NoVPN){' VPN disconnected.'})"}else{"Network has problems."} }
-        'SecurityScan' { if($er.Pct -ge 90){"Security strong."}elseif($er.Pct -ge 70){"Security needs work. $($er.WarnCount) gaps."}else{"Security weak. Harden urgently."} }
-        'AzureADJoin'  { if($er.Pct -ge 90){"Enrollment ready."}elseif($er.Pct -ge 70){"Enrollment possible with prep."}else{"Enrollment blocked."} }
+        'PCHealth'     { if($er.Pct -ge 90){L 'fieldOps.insight.hwGood' 'Hardware excellent.'}elseif($er.Pct -ge 70){L 'fieldOps.insight.hwOk' 'Hardware OK, {count} warning(s).' @{ count = $er.WarnCount }}else{L 'fieldOps.insight.hwPoor' 'Hardware poor. {count} failure(s).' @{ count = $er.FailCount }} }
+        'DiskAnalysis' { if($er.Pct -ge 90){L 'fieldOps.insight.diskGood' 'Storage healthy.'}elseif($er.Pct -ge 70){(L 'fieldOps.insight.diskOk' 'Storage has minor issues.') + $(if($ind.ContainsKey('TempBloat') -and $ind.TempBloat){' ' + (L 'fieldOps.insight.diskCleanup' 'Cleanup recommended.')})}else{L 'fieldOps.insight.diskPoor' 'Storage at risk.'} }
+        'NetRepair'    { if($er.Pct -ge 90){L 'fieldOps.insight.netGood' 'Network strong.'}elseif($er.Pct -ge 70){(L 'fieldOps.insight.netOk' 'Network OK.') + $(if($ind.ContainsKey('NoVPN') -and $ind.NoVPN){' ' + (L 'fieldOps.insight.netNoVpn' 'VPN disconnected.')})}else{L 'fieldOps.insight.netPoor' 'Network has problems.'} }
+        'SecurityScan' { if($er.Pct -ge 90){L 'fieldOps.insight.secGood' 'Security strong.'}elseif($er.Pct -ge 70){L 'fieldOps.insight.secOk' 'Security needs work. {count} gaps.' @{ count = $er.WarnCount }}else{L 'fieldOps.insight.secPoor' 'Security weak. Harden urgently.'} }
+        'AzureADJoin'  { if($er.Pct -ge 90){L 'fieldOps.insight.idGood' 'Enrollment ready.'}elseif($er.Pct -ge 70){L 'fieldOps.insight.idOk' 'Enrollment possible with prep.'}else{L 'fieldOps.insight.idPoor' 'Enrollment blocked.'} }
         default { "$($er.Name): $($er.Pct)%." }
     }
     $null = $nlInsights.Add([PSCustomObject]@{Engine=$er.Name;Domain=$er.Domain;Insight=$insight;Pct=$er.Pct;Color=$er.Color})
@@ -517,7 +525,7 @@ if ($prevFiles.Count -gt 0) {
         $deltaStr = if($delta -gt 0){"+$delta%"}elseif($delta -lt 0){"$delta%"}else{'='}
         $dc = if($delta -gt 0){'#4caf50'}elseif($delta -lt 0){'#f44336'}else{'#888'}
         Write-Host ('  ' + (L 'fieldOps.historyVs' 'History: {deltaStr} vs {timestamp}' @{ deltaStr = $deltaStr; timestamp = $prev.Timestamp })) -ForegroundColor $(if($delta -ge 0){'Green'}else{'Red'})
-        $histDeltaHtml = "<div class='hbox'><span class='hbox-l'>vs $($prev.Timestamp)</span><span class='hbox-v' style='color:$dc'>$deltaStr</span><span class='hbox-d'>(was $($prev.Grade) $($prev.Pct)%)</span></div>"
+        $histDeltaHtml = "<div class='hbox'><span class='hbox-l'>" + (L 'fieldOps.html.history.vs' 'vs {date}' @{ date = $prev.Timestamp }) + "</span><span class='hbox-v' style='color:$dc'>$deltaStr</span><span class='hbox-d'>(" + (L 'fieldOps.html.history.was' 'was {grade} {pct}%' @{ grade = $prev.Grade; pct = $prev.Pct }) + ")</span></div>"
     } catch {}
 }
 
@@ -551,13 +559,88 @@ Write-Host ''
 Write-Host ('  ' + (L 'fieldOps.generatingMasterReport' 'Generating Master Report...')) -ForegroundColor Gray
 $ReportFile = Join-Path $ReportsPath "FieldOps_Master_${Hostname}_${Timestamp}.html"
 
+# Report wording. Chain, domain and level identifiers stay English in the
+# console scrape, the history JSON and FleetReport; only the HTML shows them
+# in the operator's language.
+# Machine-readable summary for New-IncidentReport (v0.10.1). The visible
+# report text follows the console language, so readers must not scrape it.
+$reportDataBlock = ''
+try {
+    $rdJson = [ordered]@{ schema = 1; engine = 'FieldOps_Master'; grade = [string]$unifiedGrade; pct = [int]$adjustedPct; pass = [int]$totalPass; warn = [int]$totalWarn; fail = [int]$totalFail; checks = [int]$totalChecks; findings = @() } | ConvertTo-Json -Depth 4 -Compress
+    $reportDataBlock = '<script type="application/json" id="fieldops-report-data">' + ($rdJson -replace '</', '<\/') + '</script>'
+} catch { }
+$reportLang = 'en'
+if ($script:FoLocaleReady) { try { $reportLang = Get-CurrentLocale } catch { } }
+function Get-DomainText([string]$Domains) {
+    $map = @{
+        'Hardware' = (L 'fieldOps.html.domain.hardware' 'Hardware'); 'Storage' = (L 'fieldOps.html.domain.storage' 'Storage')
+        'Network' = (L 'fieldOps.html.domain.network' 'Network'); 'Security' = (L 'fieldOps.html.domain.security' 'Security')
+        'Identity' = (L 'fieldOps.html.domain.identity' 'Identity'); 'Encryption' = (L 'fieldOps.html.domain.encryption' 'Encryption')
+        'Patching' = (L 'fieldOps.html.domain.patching' 'Patching'); 'PowerShell' = 'PowerShell'; 'WiFi' = 'Wi-Fi'
+    }
+    return (@("$Domains" -split ',\s*' | ForEach-Object { if ($map.ContainsKey($_)) { $map[$_] } else { $_ } }) -join ', ')
+}
+function Get-ChainText([string]$Id, [string]$Part, [string]$Default) {
+    # Literal keys, so the routing audit can check every one.
+    $t = switch ("$Id.$Part") {
+        'ransomware.name' { L 'fieldOps.html.chains.ransomware.name' 'Ransomware Exposure' }
+        'ransomware.root' { L 'fieldOps.html.chains.ransomware.root' 'Missing endpoint protection stack' }
+        'ransomware.impact' { L 'fieldOps.html.chains.ransomware.impact' 'Complete data loss, file encryption, lateral spread' }
+        'ransomware.fix' { L 'fieldOps.html.chains.ransomware.fix' '1) Enable Defender RT. 2) Enable ASR ransomware rule. 3) Enable BitLocker.' }
+        'lateral.name' { L 'fieldOps.html.chains.lateral.name' 'Lateral Movement' }
+        'lateral.root' { L 'fieldOps.html.chains.lateral.root' 'Legacy protocol + unprotected credentials + missing patches' }
+        'lateral.impact' { L 'fieldOps.html.chains.lateral.impact' 'Network-wide compromise via EternalBlue/WannaCry path' }
+        'lateral.fix' { L 'fieldOps.html.chains.lateral.fix' 'Disable SMBv1 immediately. Enable LSA PPL. Apply all Windows Updates.' }
+        'theft.name' { L 'fieldOps.html.chains.theft.name' 'Physical Theft Exposure' }
+        'theft.root' { L 'fieldOps.html.chains.theft.root' 'No data-at-rest protection + authentication bypass' }
+        'theft.impact' { L 'fieldOps.html.chains.theft.impact' 'Full data breach, GDPR non-compliance, identity theft' }
+        'theft.fix' { L 'fieldOps.html.chains.theft.fix' 'Enable BitLocker. Disable auto-logon. Disable Guest account.' }
+        'interception.name' { L 'fieldOps.html.chains.interception.name' 'Network Interception' }
+        'interception.root' { L 'fieldOps.html.chains.interception.root' 'Untrusted network + no tunnel + weak credential protection' }
+        'interception.impact' { L 'fieldOps.html.chains.interception.impact' 'Credential theft, session hijacking' }
+        'interception.fix' { L 'fieldOps.html.chains.interception.fix' 'Connect VPN on untrusted networks. Enable LSA PPL.' }
+        'compliance.name' { L 'fieldOps.html.chains.compliance.name' 'Compliance Failure' }
+        'compliance.root' { L 'fieldOps.html.chains.compliance.root' 'Device not under management' }
+        'compliance.impact' { L 'fieldOps.html.chains.compliance.impact' 'Blocked from corporate resources via Conditional Access' }
+        'compliance.fix' { L 'fieldOps.html.chains.compliance.fix' 'Azure AD Join. Enable BitLocker. Apply updates. Enable firewall.' }
+        'persistence.name' { L 'fieldOps.html.chains.persistence.name' 'Stealth Persistence' }
+        'persistence.root' { L 'fieldOps.html.chains.persistence.root' 'Missing detection and prevention controls' }
+        'persistence.impact' { L 'fieldOps.html.chains.persistence.impact' 'Undetectable malware persistence, no forensic trail' }
+        'persistence.fix' { L 'fieldOps.html.chains.persistence.fix' 'Enable Script Block Logging. Remove PS v2. Enable ASR. Fix UAC.' }
+        'performance.name' { L 'fieldOps.html.chains.performance.name' 'Performance Degradation' }
+        'performance.root' { L 'fieldOps.html.chains.performance.root' 'Accumulated maintenance debt' }
+        'performance.impact' { L 'fieldOps.html.chains.performance.impact' 'Slow apps, long boot, potential hardware failure' }
+        'performance.fix' { L 'fieldOps.html.chains.performance.fix' 'Clean temp files. Free disk space. Update drivers. Check cooling.' }
+        'connectivity.name' { L 'fieldOps.html.chains.connectivity.name' 'Connectivity Fragility' }
+        'connectivity.root' { L 'fieldOps.html.chains.connectivity.root' 'Poor WiFi signal quality' }
+        'connectivity.impact' { L 'fieldOps.html.chains.connectivity.impact' 'App timeouts, VPN drops, Teams call issues' }
+        'connectivity.fix' { L 'fieldOps.html.chains.connectivity.fix' 'Move closer to AP. Switch to 5GHz. Consider Ethernet.' }
+        default { $null }
+    }
+    if ($null -eq $t) { return $Default }
+    return $t
+}
+function Get-LevelText([string]$Level) {
+    switch ($Level) {
+        'CRITICAL'  { L 'fieldOps.html.level.critical' 'CRITICAL' }
+        'HIGH'      { L 'fieldOps.html.level.high' 'HIGH' }
+        'MEDIUM'    { L 'fieldOps.html.level.medium' 'MEDIUM' }
+        'LOW'       { L 'fieldOps.html.level.low' 'LOW' }
+        'MINIMAL'   { L 'fieldOps.html.level.minimal' 'MINIMAL' }
+        'STABLE'    { L 'fieldOps.html.trend.stable' 'STABLE' }
+        'DEGRADING' { L 'fieldOps.html.trend.degrading' 'DEGRADING' }
+        'AT RISK'   { L 'fieldOps.html.trend.atRisk' 'AT RISK' }
+        default     { $Level }
+    }
+}
+
 # Engine cards
 $eCards = ''
 foreach ($er in @($script:EngineResults | Where-Object {$_.Status -eq 'Completed'})) {
     $r2=36;$circ=[math]::Round(2*[math]::PI*$r2,2);$dash=[math]::Round(($er.Pct/100)*$circ,2)
     $ec2=if($er.Pct -ge 80){$er.Color}elseif($er.Pct -ge 60){'#ff9800'}else{'#f44336'}
-    $rl=if($er.ReportFile -and (Test-Path $er.ReportFile)){$fn=Split-Path $er.ReportFile -Leaf;"<a href='$fn' class='rb2'>Open Report</a>"}else{''}
-    $eCards+="<div class='ec'><svg viewBox='0 0 80 80' class='ecr'><circle cx='40' cy='40' r='$r2' fill='none' stroke='#151530' stroke-width='6'/><circle cx='40' cy='40' r='$r2' fill='none' stroke='$ec2' stroke-width='6' stroke-dasharray='$dash $circ' stroke-linecap='round' transform='rotate(-90 40 40)'/><text x='40' y='36' text-anchor='middle' fill='$ec2' font-size='13' font-weight='900'>$($er.Grade)</text><text x='40' y='50' text-anchor='middle' fill='#666' font-size='9'>$($er.Pct)%</text></svg><div class='eci'><div class='ecn'>$($er.Name)</div><div class='ecm'>$($er.Domain) | $($er.Duration)s | $($er.CheckCount) checks</div><div class='ecs'><span class='sp'>$($er.PassCount)P</span> <span class='sw'>$($er.WarnCount)W</span> <span class='sf'>$($er.FailCount)F</span></div>$rl</div></div>"
+    $rl=if($er.ReportFile -and (Test-Path $er.ReportFile)){$fn=Split-Path $er.ReportFile -Leaf;"<a href='$fn' class='rb2'>" + (L 'fieldOps.html.openReport' 'Open Report') + "</a>"}else{''}
+    $eCards+="<div class='ec'><svg viewBox='0 0 80 80' class='ecr'><circle cx='40' cy='40' r='$r2' fill='none' stroke='#151530' stroke-width='6'/><circle cx='40' cy='40' r='$r2' fill='none' stroke='$ec2' stroke-width='6' stroke-dasharray='$dash $circ' stroke-linecap='round' transform='rotate(-90 40 40)'/><text x='40' y='36' text-anchor='middle' fill='$ec2' font-size='13' font-weight='900'>$($er.Grade)</text><text x='40' y='50' text-anchor='middle' fill='#666' font-size='9'>$($er.Pct)%</text></svg><div class='eci'><div class='ecn'>$($er.Name)</div><div class='ecm'>$(Get-DomainText $er.Domain) | $($er.Duration)s | $(L 'fieldOps.html.checksCount' '{count} checks' @{ count = $er.CheckCount })</div><div class='ecs'><span class='sp'>$(L 'fieldOps.html.passShort' '{count}P' @{ count = $er.PassCount })</span> <span class='sw'>$(L 'fieldOps.html.warnShort' '{count}W' @{ count = $er.WarnCount })</span> <span class='sf'>$(L 'fieldOps.html.failShort' '{count}F' @{ count = $er.FailCount })</span></div>$rl</div></div>"
 }
 
 # Radar SVG
@@ -573,15 +656,15 @@ $radarSvg="<svg viewBox='0 0 200 200' style='width:200px;height:200px'><circle c
 
 # Chains
 $chHtml='';if($script:RiskChains.Count -gt 0){foreach($rc in $script:RiskChains){$ccl=switch($rc.Severity){'Critical'{'cc'}'High'{'ch'}default{'cm'}}
-$chHtml+="<div class='cx $ccl'><div class='cxh'><span class='cxs'>$($rc.Severity.ToUpper())</span> $($rc.Name) <span class='cxc'>$($rc.Confidence)%</span></div><div class='cxb'><b>Root:</b> $($rc.RootCause)<br/><b>Impact:</b> $($rc.Impact)<br/><b>Fix:</b> $($rc.Remediation)<br/><span class='cxm'>Domains: $($rc.Domains) | Factors: $($rc.Matched) ($($rc.MatchCount)/$($rc.Total)) | ~$($rc.FixTime)min</span></div></div>"
-}}else{$chHtml="<div class='cx cg'><div class='cxh'>No risk chains - system well-defended</div></div>"}
+$chHtml+="<div class='cx $ccl'><div class='cxh'><span class='cxs'>$(Get-LevelText $rc.Severity.ToUpper())</span> $(Get-ChainText $rc.Id 'name' $rc.Name) <span class='cxc'>$($rc.Confidence)%</span></div><div class='cxb'><b>$(L 'fieldOps.html.chain.root' 'Root:')</b> $(Get-ChainText $rc.Id 'root' $rc.RootCause)<br/><b>$(L 'fieldOps.html.chain.impact' 'Impact:')</b> $(Get-ChainText $rc.Id 'impact' $rc.Impact)<br/><b>$(L 'fieldOps.html.chain.fix' 'Fix:')</b> $(Get-ChainText $rc.Id 'fix' $rc.Remediation)<br/><span class='cxm'>$(L 'fieldOps.html.chain.meta' 'Domains: {domains} | Factors: {factors} ({matched}/{total}) | ~{min} min' @{ domains = (Get-DomainText $rc.Domains); factors = $rc.Matched; matched = $rc.MatchCount; total = $rc.Total; min = $rc.FixTime })</span></div></div>"
+}}else{$chHtml="<div class='cx cg'><div class='cxh'>" + (L 'fieldOps.html.noChains' 'No risk chains - system well-defended') + "</div></div>"}
 
 # Roadmap
-$rmHtml='';$ri=0;foreach($rm in $script:Roadmap){$ri++;$rc2=switch($rm.Severity){'Critical'{'#f44336'}'High'{'#ff9800'}default{'#ffca28'}};$qt=if($rm.QuickWin){"<span class='qw'>QUICK WIN</span>"}else{''}
-$rmHtml+="<div class='rm'><div class='rmn' style='background:${rc2}15;color:$rc2;border-color:$rc2'>$ri</div><div class='rmb'><div class='rmt'>$($rm.Name) $qt</div><div class='rmd'>$($rm.Remediation)</div><div class='rmm'>Priority: $($rm.Priority) | ~$($rm.FixTime)min | $($rm.Domains)</div></div></div>"}
+$rmHtml='';$ri=0;foreach($rm in $script:Roadmap){$ri++;$rc2=switch($rm.Severity){'Critical'{'#f44336'}'High'{'#ff9800'}default{'#ffca28'}};$qt=if($rm.QuickWin){"<span class='qw'>" + (L 'fieldOps.html.quickWin' 'QUICK WIN') + "</span>"}else{''}
+$rmHtml+="<div class='rm'><div class='rmn' style='background:${rc2}15;color:$rc2;border-color:$rc2'>$ri</div><div class='rmb'><div class='rmt'>$(Get-ChainText $rm.Id 'name' $rm.Name) $qt</div><div class='rmd'>$(Get-ChainText $rm.Id 'fix' $rm.Remediation)</div><div class='rmm'>$(L 'fieldOps.html.roadmapMeta' 'Priority: {priority} | ~{min} min | {domains}' @{ priority = $rm.Priority; min = $rm.FixTime; domains = (Get-DomainText $rm.Domains) })</div></div></div>"}
 
 # Insights
-$niHtml='';foreach($ni in $nlInsights){$nc=if($ni.Pct -ge 80){$ni.Color}elseif($ni.Pct -ge 60){'#ff9800'}else{'#f44336'};$niHtml+="<div class='ni'><span class='nid' style='color:$nc'>$($ni.Domain)</span><span class='nit'>$($ni.Insight)</span></div>"}
+$niHtml='';foreach($ni in $nlInsights){$nc=if($ni.Pct -ge 80){$ni.Color}elseif($ni.Pct -ge 60){'#ff9800'}else{'#f44336'};$niHtml+="<div class='ni'><span class='nid' style='color:$nc'>$(Get-DomainText $ni.Domain)</span><span class='nit'>$($ni.Insight)</span></div>"}
 
 # Indicator grid
 $igHtml='';foreach($iv in ($ind.GetEnumerator()|Sort-Object Value -Descending)){$ivc=if($iv.Value){'#f44336'}else{'#2e7d32'};$ivi=if($iv.Value){'&#9679;'}else{'&#9675;'}
@@ -591,11 +674,12 @@ $igHtml+="<span class='ic' style='color:$ivc'>$ivi $($iv.Key)</span>"}
 $alHtml='';foreach($al in $script:ActionLog){$arc=if($al.Result -eq 'OK'){'#4caf50'}else{'#f44336'};$alHtml+="<tr><td>$($al.Time)</td><td>$($al.Action)</td><td>$($al.Detail)</td><td style='color:$arc'>$($al.Result)</td></tr>"}
 
 # System info
-$siHtml='';foreach($sk in $script:SysSnap.Keys){$siHtml+="<tr><td class='sl'>$sk</td><td>$($script:SysSnap[$sk])</td></tr>"}
+$siLabels = @{ Manufacturer = (L 'fieldOps.html.sys.manufacturer' 'Manufacturer'); Model = (L 'fieldOps.html.sys.model' 'Model'); Serial = (L 'fieldOps.html.sys.serial' 'Serial'); OS = (L 'fieldOps.html.sys.os' 'OS'); Build = (L 'fieldOps.html.sys.build' 'Build'); RAM = (L 'fieldOps.html.sys.ram' 'RAM'); CPU = (L 'fieldOps.html.sys.cpu' 'CPU'); Cores = (L 'fieldOps.html.sys.cores' 'Cores'); Domain = (L 'fieldOps.html.sys.domain' 'Domain'); UserName = (L 'fieldOps.html.sys.userName' 'User') }
+$siHtml='';foreach($sk in $script:SysSnap.Keys){$skl = if ($siLabels.ContainsKey($sk)) { $siLabels[$sk] } else { $sk };$siHtml+="<tr><td class='sl'>$skl</td><td>$($script:SysSnap[$sk])</td></tr>"}
 
 $Html = @"
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>FieldOps Master | $Hostname</title>
+<!DOCTYPE html><html lang="$reportLang"><head><meta charset="UTF-8">$reportDataBlock<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>$(L 'fieldOps.html.htmlTitle' 'FieldOps Master | {host}' @{ host = $Hostname })</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}body{font-family:'Segoe UI',Tahoma,sans-serif;background:#040410;color:#c8cce0;padding:24px;line-height:1.5}.rc{max-width:1200px;margin:0 auto}
 .hdr{background:linear-gradient(135deg,#080818,#101028,#080820);border-radius:16px;padding:32px 36px;margin-bottom:28px;border:1px solid #202050;position:relative;overflow:hidden}.hdr::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,#f44336,#ff9800,#4caf50,#2196f3,#9c27b0)}.ht{font-size:1.8em;font-weight:900;color:#e8e8f0}.hs{font-size:.88em;color:#6070a0;margin-top:4px}.hb{display:flex;flex-wrap:wrap;gap:20px;margin-top:18px;padding-top:14px;border-top:1px solid #202050}.hi{font-size:.8em}.hl{color:#4058a0;display:block;font-size:.82em}.hv{color:#a0b0d0;font-weight:700}
@@ -622,19 +706,19 @@ details{background:#060612;border:1px solid #181838;border-radius:10px;margin-bo
 .ft{text-align:center;padding:20px;color:#202040;font-size:.75em;border-top:1px solid #0c0c20;margin-top:28px}
 @media print{body{background:#fff!important;color:#222!important;padding:8px}.hdr,.mg,.ex,details,.cx,.ec,.hbox,.trb{background:#f8f8fc!important;border-color:#ddd!important;color:#222!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.hdr::before{display:none!important}.rb2{display:none!important}th{background:#eef!important;color:#333!important}td{border-color:#ddd!important;color:#333!important}}
 </style></head><body><div class="rc">
-<div class="hdr"><div class="ht">FIELDOPS PRO -- MASTER REPORT</div><div class="hs">Multi-engine cross-domain intelligence with risk chain analysis</div><div class="hb"><div class="hi"><span class="hl">Host</span><span class="hv">$Hostname</span></div><div class="hi"><span class="hl">Machine</span><span class="hv">$($script:SysSnap.Manufacturer) $($script:SysSnap.Model)</span></div><div class="hi"><span class="hl">Tech</span><span class="hv">$script:TechName</span></div><div class="hi"><span class="hl">Date</span><span class="hv">$DateHuman</span></div><div class="hi"><span class="hl">Duration</span><span class="hv">${totalElapsed}s</span></div><div class="hi"><span class="hl">Checks</span><span class="hv">$totalChecks</span></div><div class="hi"><span class="hl">Engines</span><span class="hv">$($completedEngines.Count)</span></div>$(if($IncidentId){"<div class='hi'><span class='hl'>Incident</span><span class='hv'>$IncidentId</span></div>"})</div></div>
-<div class="mg"><div class="mgl"><div class="mgc" style="background:${unifiedColor}12;border-color:$unifiedColor;color:$unifiedColor">$unifiedGrade</div><div class="mgd"><div class="mgs">Unified: $adjustedPct%$(if($chainPenalty -gt 0){" <span style='font-size:.6em;color:#888'>(raw ${unifiedPct}% - ${chainPenalty}pt)</span>"}) <span class="rb" style="background:${riskColor}18;color:$riskColor;border:1px solid $riskColor">$riskLevel</span></div><div class="mgt"><div class="mgf" style="width:${adjustedPct}%;background:linear-gradient(90deg,$unifiedColor,${unifiedColor}55)"></div></div><div class="mgst"><span class="sp">$totalPass P</span><span class="sw">$totalWarn W</span><span class="sf">$totalFail F</span><span style="color:#9c27b0;font-weight:700">$($script:RiskChains.Count) chains</span><span style="color:$trendColor;font-weight:700">$($activeInds.Count) ind.</span></div></div></div><div>$radarSvg</div></div>
+<div class="hdr"><div class="ht">$(L 'fieldOps.html.title' 'FIELDOPS PRO -- MASTER REPORT')</div><div class="hs">$(L 'fieldOps.html.subtitle' 'Multi-engine cross-domain intelligence with risk chain analysis')</div><div class="hb"><div class="hi"><span class="hl">$(L 'fieldOps.html.meta.host' 'Host')</span><span class="hv">$Hostname</span></div><div class="hi"><span class="hl">$(L 'fieldOps.html.meta.machine' 'Machine')</span><span class="hv">$($script:SysSnap.Manufacturer) $($script:SysSnap.Model)</span></div><div class="hi"><span class="hl">$(L 'fieldOps.html.meta.tech' 'Tech')</span><span class="hv">$script:TechName</span></div><div class="hi"><span class="hl">$(L 'fieldOps.html.meta.date' 'Date')</span><span class="hv">$DateHuman</span></div><div class="hi"><span class="hl">$(L 'fieldOps.html.meta.duration' 'Duration')</span><span class="hv">${totalElapsed}s</span></div><div class="hi"><span class="hl">$(L 'fieldOps.html.meta.checks' 'Checks')</span><span class="hv">$totalChecks</span></div><div class="hi"><span class="hl">$(L 'fieldOps.html.meta.engines' 'Engines')</span><span class="hv">$($completedEngines.Count)</span></div>$(if($IncidentId){"<div class='hi'><span class='hl'>" + (L 'fieldOps.html.meta.incident' 'Incident') + "</span><span class='hv'>$IncidentId</span></div>"})</div></div>
+<div class="mg"><div class="mgl"><div class="mgc" style="background:${unifiedColor}12;border-color:$unifiedColor;color:$unifiedColor">$unifiedGrade</div><div class="mgd"><div class="mgs">$(L 'fieldOps.html.unified' 'Unified: {pct}%' @{ pct = $adjustedPct })$(if($chainPenalty -gt 0){" <span style='font-size:.6em;color:#888'>(" + (L 'fieldOps.html.rawPenalty' 'raw {raw}% - {pts}pt' @{ raw = $unifiedPct; pts = $chainPenalty }) + ")</span>"}) <span class="rb" style="background:${riskColor}18;color:$riskColor;border:1px solid $riskColor">$(Get-LevelText $riskLevel)</span></div><div class="mgt"><div class="mgf" style="width:${adjustedPct}%;background:linear-gradient(90deg,$unifiedColor,${unifiedColor}55)"></div></div><div class="mgst"><span class="sp">$(L 'fieldOps.html.passShort' '{count}P' @{ count = $totalPass })</span><span class="sw">$(L 'fieldOps.html.warnShort' '{count}W' @{ count = $totalWarn })</span><span class="sf">$(L 'fieldOps.html.failShort' '{count}F' @{ count = $totalFail })</span><span style="color:#9c27b0;font-weight:700">$(L 'fieldOps.html.chainsCount' '{count} chains' @{ count = $script:RiskChains.Count })</span><span style="color:$trendColor;font-weight:700">$(L 'fieldOps.html.indCount' '{count} ind.' @{ count = $activeInds.Count })</span></div></div></div><div>$radarSvg</div></div>
 $histDeltaHtml
-<div class="trb"><div class="trl">Health Prediction</div><div class="trv" style="color:$trendColor">$healthTrend ($($activeInds.Count) risk indicators active)</div></div>
-<div class="ex"><div class="ext">Executive Summary</div>$Hostname ($($script:SysSnap.Manufacturer) $($script:SysSnap.Model)) assessed by $script:TechName on $DateHuman. $($completedEngines.Count) engines ran $totalChecks checks in ${totalElapsed}s. Grade: $unifiedGrade ($adjustedPct%). Risk: $riskLevel. $($script:RiskChains.Count) risk chain(s). $($activeInds.Count) indicators. $(if($quickWins.Count -gt 0){"$($quickWins.Count) quick win(s)."}) $(if($IncidentId){"Incident: $IncidentId."}) $(if($Notes){"Notes: $Notes"})</div>
-<div class="st">Engine Results <span class="bd">$($completedEngines.Count)</span></div><div class="eg">$eCards</div>
-<div class="st">Engine Insights</div>$niHtml
-$(if($script:RiskChains.Count -gt 0){"<div class='st'>Risk Chains <span class='bd'>$($script:RiskChains.Count)</span></div>$chHtml"})
-$(if($script:Roadmap.Count -gt 0){"<div class='st'>Remediation Roadmap <span class='bd'>$($script:Roadmap.Count)</span></div>$rmHtml"})
-<details><summary>Risk Indicators ($($activeInds.Count)/$($ind.Count) active)</summary><div class="sb"><div class="ig">$igHtml</div></div></details>
-<details><summary>System Info</summary><div class="sb"><table>$siHtml</table></div></details>
-<details><summary>Session Log ($($script:ActionLog.Count))</summary><div class="sb"><table><tr><th>Time</th><th>Action</th><th>Detail</th><th>Result</th></tr>$alHtml</table></div></details>
-<div class="ft">FIELDOPS PRO $ProductVersion | $DateHuman | $totalChecks checks | $($completedEngines.Count) engines | ${totalElapsed}s | $Hostname | $script:TechName</div>
+<div class="trb"><div class="trl">$(L 'fieldOps.html.trend.title' 'Health Prediction')</div><div class="trv" style="color:$trendColor">$(L 'fieldOps.html.trend.value' '{trend} ({count} risk indicators active)' @{ trend = (Get-LevelText $healthTrend); count = $activeInds.Count })</div></div>
+<div class="ex"><div class="ext">$(L 'fieldOps.html.exec.title' 'Executive Summary')</div>$(L 'fieldOps.html.exec.body' '{host} ({machine}) assessed by {tech} on {date}. {engines} engines ran {checks} checks in {sec}s. Grade: {grade} ({pct}%). Risk: {risk}. {chains} risk chain(s). {inds} indicators.' @{ host = $Hostname; machine = "$($script:SysSnap.Manufacturer) $($script:SysSnap.Model)"; tech = $script:TechName; date = $DateHuman; engines = $completedEngines.Count; checks = $totalChecks; sec = $totalElapsed; grade = $unifiedGrade; pct = $adjustedPct; risk = (Get-LevelText $riskLevel); chains = $script:RiskChains.Count; inds = $activeInds.Count }) $(if($quickWins.Count -gt 0){L 'fieldOps.html.exec.quickWins' '{count} quick win(s).' @{ count = $quickWins.Count }}) $(if($IncidentId){L 'fieldOps.html.exec.incident' 'Incident: {id}.' @{ id = $IncidentId }}) $(if($Notes){L 'fieldOps.html.exec.notes' 'Notes: {notes}' @{ notes = $Notes }})</div>
+<div class="st">$(L 'fieldOps.html.engineResults' 'Engine Results') <span class="bd">$($completedEngines.Count)</span></div><div class="eg">$eCards</div>
+<div class="st">$(L 'fieldOps.html.insights' 'Engine Insights')</div>$niHtml
+$(if($script:RiskChains.Count -gt 0){"<div class='st'>" + (L 'fieldOps.html.riskChains' 'Risk Chains') + " <span class='bd'>$($script:RiskChains.Count)</span></div>$chHtml"})
+$(if($script:Roadmap.Count -gt 0){"<div class='st'>" + (L 'fieldOps.html.roadmap' 'Remediation Roadmap') + " <span class='bd'>$($script:Roadmap.Count)</span></div>$rmHtml"})
+<details><summary>$(L 'fieldOps.html.indicators' 'Risk Indicators ({active}/{total} active)' @{ active = $activeInds.Count; total = $ind.Count })</summary><div class="sb"><div class="ig">$igHtml</div></div></details>
+<details><summary>$(L 'fieldOps.html.systemInfo' 'System Info')</summary><div class="sb"><table>$siHtml</table></div></details>
+<details><summary>$(L 'fieldOps.html.sessionLog' 'Session Log ({count})' @{ count = $script:ActionLog.Count })</summary><div class="sb"><table><tr><th>$(L 'fieldOps.html.col.time' 'Time')</th><th>$(L 'fieldOps.html.col.action' 'Action')</th><th>$(L 'fieldOps.html.col.detail' 'Detail')</th><th>$(L 'fieldOps.html.col.result' 'Result')</th></tr>$alHtml</table></div></details>
+<div class="ft">$(L 'fieldOps.html.footer' 'FIELDOPS PRO {version} | {date} | {checks} checks | {engines} engines | {sec}s | {host} | {tech}' @{ version = $ProductVersion; date = $DateHuman; checks = $totalChecks; engines = $completedEngines.Count; sec = $totalElapsed; host = $Hostname; tech = $script:TechName })</div>
 </div></body></html>
 "@
 

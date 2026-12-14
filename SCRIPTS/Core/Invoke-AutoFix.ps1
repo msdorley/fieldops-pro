@@ -560,13 +560,22 @@ if ($dryCount -eq 0 -and @($script:FixResults | Where-Object {$_.Status -in @('V
     Write-Host ('  ' + (L 'autoFix.rollbackScript' 'Rollback script: {rollbackFile}' @{ rollbackFile = $rollbackFile })) -ForegroundColor DarkGray
 }
 
-# HTML report
+# HTML report. Fix names stay English (they are the rule identifiers in the
+# JSON log and the rollback script); the report's own wording follows the
+# operator's language.
+$reportLang = 'en'
+if ($script:AfLocaleReady) { try { $reportLang = Get-CurrentLocale } catch { } }
+$domainText = @{
+    'Hardware' = (L 'autoFix.html.domain.hardware' 'Hardware'); 'Identity' = (L 'autoFix.html.domain.identity' 'Identity')
+    'Network' = (L 'autoFix.html.domain.network' 'Network'); 'Security' = (L 'autoFix.html.domain.security' 'Security')
+}
+$levelText = @{ 'Safe' = (L 'autoFix.html.level.safe' 'Safe'); 'Moderate' = (L 'autoFix.html.level.moderate' 'Moderate') }
 $fixRowsHtml = ''
 foreach ($fr in $script:FixResults) {
     $sc = switch($fr.Status){'Verified'{'#4caf50'}'Applied'{'#ff9800'}'Failed'{'#f44336'}'DryRun'{'#64b5f6'}default{'#888'}}
-    $vi = if($fr.Verified){'&#10003; Verified'}elseif($fr.Status -eq 'DryRun'){'Dry Run'}elseif($fr.Status -eq 'Failed'){'&#10007; Failed'}else{'&#9888; Unverified'}
+    $vi = if($fr.Verified){'&#10003; ' + (L 'autoFix.html.status.verified' 'Verified')}elseif($fr.Status -eq 'DryRun'){L 'autoFix.html.status.dryRun' 'Dry Run'}elseif($fr.Status -eq 'Failed'){'&#10007; ' + (L 'autoFix.html.status.failed' 'Failed')}else{'&#9888; ' + (L 'autoFix.html.status.unverified' 'Unverified')}
     $lc = switch($fr.Level){'Safe'{'#4caf50'}'Moderate'{'#ff9800'}default{'#f44336'}}
-    $fixRowsHtml += "<tr><td style='font-weight:600'>$($fr.Id)</td><td>$($fr.Name)</td><td>$($fr.Domain)</td><td style='color:$lc'>$($fr.Level)</td><td style='color:$sc;font-weight:700'>$vi</td><td>+$($fr.Impact)</td><td>$(if($fr.Reboot){'Yes'}else{'No'})</td></tr>"
+    $fixRowsHtml += "<tr><td style='font-weight:600'>$($fr.Id)</td><td>$($fr.Name)</td><td>$(if ($domainText.ContainsKey([string]$fr.Domain)) { $domainText[[string]$fr.Domain] } else { $fr.Domain })</td><td style='color:$lc'>$(if ($levelText.ContainsKey([string]$fr.Level)) { $levelText[[string]$fr.Level] } else { $fr.Level })</td><td style='color:$sc;font-weight:700'>$vi</td><td>+$($fr.Impact)</td><td>$(if($fr.Reboot){L 'autoFix.html.yes' 'Yes'}else{L 'autoFix.html.no' 'No'})</td></tr>"
 }
 
 $changeRowsHtml = ''
@@ -582,8 +591,8 @@ $ProductVersion = ''
 try { $ProductVersion = 'v' + [string](Get-Content -LiteralPath (Join-Path $ConfigPath 'version.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).product } catch { }
 if ($ProductVersion -eq 'v') { $ProductVersion = '' }
 $ChangeHtml = @"
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>AutoFix | $Hostname</title>
+<!DOCTYPE html><html lang="$reportLang"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>$(L 'autoFix.html.htmlTitle' 'AutoFix | {host}' @{ host = $Hostname })</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}body{font-family:'Segoe UI',Tahoma,sans-serif;background:#040810;color:#c8d0e0;padding:24px;line-height:1.5}
 .rc{max-width:1100px;margin:0 auto}
@@ -599,21 +608,21 @@ table{width:100%;border-collapse:collapse;font-size:.82em;margin-bottom:16px}th{
 .ftr{text-align:center;padding:18px;color:#1a2848;font-size:.75em;margin-top:24px;border-top:1px solid #0c1020}
 @media print{body{background:#fff!important;color:#222!important}.hdr,.summary{background:#f8f8fc!important;border-color:#ddd!important;color:#222!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.hdr::before{display:none}th{background:#eef!important;color:#333!important}td{border-color:#ddd!important;color:#333!important}}
 </style></head><body><div class="rc">
-<div class="hdr"><h1>FIELDOPS PRO -- SELF-HEALING CHANGE REPORT</h1><p>Interactive automated remediation with verification and rollback</p>
-<div class="hdr-bar"><div class="it"><span class="lb">Host</span><span class="vl">$Hostname</span></div><div class="it"><span class="lb">Technician</span><span class="vl">$script:TechName</span></div><div class="it"><span class="lb">Date</span><span class="vl">$DateHuman</span></div><div class="it"><span class="lb">Mode</span><span class="vl">$(if($dryCount -gt 0){'Dry Run'}else{'Live'})</span></div><div class="it"><span class="lb">Duration</span><span class="vl">${elapsed}s</span></div></div></div>
+<div class="hdr"><h1>$(L 'autoFix.html.title' 'FIELDOPS PRO -- SELF-HEALING CHANGE REPORT')</h1><p>$(L 'autoFix.html.subtitle' 'Interactive automated remediation with verification and rollback')</p>
+<div class="hdr-bar"><div class="it"><span class="lb">$(L 'autoFix.html.meta.host' 'Host')</span><span class="vl">$Hostname</span></div><div class="it"><span class="lb">$(L 'autoFix.html.meta.technician' 'Technician')</span><span class="vl">$script:TechName</span></div><div class="it"><span class="lb">$(L 'autoFix.html.meta.date' 'Date')</span><span class="vl">$DateHuman</span></div><div class="it"><span class="lb">$(L 'autoFix.html.meta.mode' 'Mode')</span><span class="vl">$(if($dryCount -gt 0){L 'autoFix.html.mode.dryRun' 'Dry Run'}else{L 'autoFix.html.mode.live' 'Live'})</span></div><div class="it"><span class="lb">$(L 'autoFix.html.meta.duration' 'Duration')</span><span class="vl">${elapsed}s</span></div></div></div>
 <div class="summary">
-<div class="sum-item"><div class="sum-big" style="color:#64b5f6">$($script:FixRules.Count)</div><div class="sum-label">Rules</div></div>
-<div class="sum-item"><div class="sum-big" style="color:#ff9800">$($script:DetectedIssues.Count)</div><div class="sum-label">Detected</div></div>
-<div class="sum-item"><div class="sum-big" style="color:#4caf50">$(if($dryCount -gt 0){$dryCount}else{$appliedCount})</div><div class="sum-label">$(if($dryCount -gt 0){'Would Fix'}else{'Applied'})</div></div>
-<div class="sum-item"><div class="sum-big" style="color:#4caf50">$verifiedCount</div><div class="sum-label">Verified</div></div>
-<div class="sum-item"><div class="sum-big" style="color:#f44336">$failedCount</div><div class="sum-label">Failed</div></div>
-<div class="sum-item"><div class="sum-big" style="color:#4caf50">+$(if($dryCount -gt 0){$impactDry}else{$impactApplied})</div><div class="sum-label">Grade Impact</div></div>
+<div class="sum-item"><div class="sum-big" style="color:#64b5f6">$($script:FixRules.Count)</div><div class="sum-label">$(L 'autoFix.html.sum.rules' 'Rules')</div></div>
+<div class="sum-item"><div class="sum-big" style="color:#ff9800">$($script:DetectedIssues.Count)</div><div class="sum-label">$(L 'autoFix.html.sum.detected' 'Detected')</div></div>
+<div class="sum-item"><div class="sum-big" style="color:#4caf50">$(if($dryCount -gt 0){$dryCount}else{$appliedCount})</div><div class="sum-label">$(if($dryCount -gt 0){L 'autoFix.html.sum.wouldFix' 'Would Fix'}else{L 'autoFix.html.sum.applied' 'Applied'})</div></div>
+<div class="sum-item"><div class="sum-big" style="color:#4caf50">$verifiedCount</div><div class="sum-label">$(L 'autoFix.html.sum.verified' 'Verified')</div></div>
+<div class="sum-item"><div class="sum-big" style="color:#f44336">$failedCount</div><div class="sum-label">$(L 'autoFix.html.sum.failed' 'Failed')</div></div>
+<div class="sum-item"><div class="sum-big" style="color:#4caf50">+$(if($dryCount -gt 0){$impactDry}else{$impactApplied})</div><div class="sum-label">$(L 'autoFix.html.sum.impact' 'Grade Impact')</div></div>
 </div>
-$(if($needsReboot){"<div class='reboot-box'>REBOOT REQUIRED for some fixes to take full effect.</div>"})
-<div class="st">Fix Results</div>
-<table><tr><th>ID</th><th>Fix</th><th>Domain</th><th>Level</th><th>Status</th><th>Impact</th><th>Reboot</th></tr>$fixRowsHtml</table>
-$(if($changeRowsHtml){"<div class='st'>Change Log</div><table><tr><th>Time</th><th>ID</th><th>Fix</th><th>Result</th></tr>$changeRowsHtml</table>"})
-<div class="ftr">FieldOps Pro $ProductVersion -- Self-Healing Engine | $DateHuman | $Hostname | $script:TechName</div>
+$(if($needsReboot){"<div class='reboot-box'>" + (L 'autoFix.html.reboot' 'REBOOT REQUIRED for some fixes to take full effect.') + "</div>"})
+<div class="st">$(L 'autoFix.html.fixResults' 'Fix Results')</div>
+<table><tr><th>ID</th><th>$(L 'autoFix.html.col.fix' 'Fix')</th><th>$(L 'autoFix.html.col.domain' 'Domain')</th><th>$(L 'autoFix.html.col.level' 'Level')</th><th>$(L 'autoFix.html.col.status' 'Status')</th><th>$(L 'autoFix.html.col.impact' 'Impact')</th><th>$(L 'autoFix.html.col.reboot' 'Reboot')</th></tr>$fixRowsHtml</table>
+$(if($changeRowsHtml){"<div class='st'>" + (L 'autoFix.html.changeLog' 'Change Log') + "</div><table><tr><th>" + (L 'autoFix.html.col.time' 'Time') + "</th><th>ID</th><th>" + (L 'autoFix.html.col.fix' 'Fix') + "</th><th>" + (L 'autoFix.html.col.result' 'Result') + "</th></tr>$changeRowsHtml</table>"})
+<div class="ftr">$(L 'autoFix.html.footer' 'FieldOps Pro {version} -- Self-Healing Engine | {date} | {host} | {tech}' @{ version = $ProductVersion; date = $DateHuman; host = $Hostname; tech = $script:TechName })</div>
 </div></body></html>
 "@
 

@@ -491,8 +491,8 @@ $script:LargeFileData = [System.Collections.ArrayList]::new()
 try {
     $systemDrive = $env:SystemDrive
     $userProfile = $env:USERPROFILE
-    $scanPaths = @($userProfile, "$systemDrive\Program Files", "$systemDrive\Program Files (x86)",
-        "$systemDrive\ProgramData", "$systemDrive\Users\Public") | Where-Object { Test-Path $_ }
+    $scanPaths = @(@($userProfile, "$systemDrive\Program Files", "$systemDrive\Program Files (x86)",
+        "$systemDrive\ProgramData", "$systemDrive\Users\Public") | Where-Object { $_ -and (Test-Path $_) })
     Write-Host ('  ' + (L 'diskAnalysis.scanningDirectories' 'Scanning {count} directories...' @{ count = $scanPaths.Count })) -ForegroundColor Gray
     $allLargeFiles = [System.Collections.ArrayList]::new()
     foreach ($scanPath in $scanPaths) {
@@ -533,11 +533,11 @@ $hashCount             = 0
 
 try {
     $userProfile  = $env:USERPROFILE
-    $dupScanPaths = @(
+    $dupScanPaths = @(@(
         (Join-Path $userProfile 'Downloads'), (Join-Path $userProfile 'Documents'),
         (Join-Path $userProfile 'Desktop'), (Join-Path $userProfile 'Pictures'),
         (Join-Path $userProfile 'Videos')
-    ) | Where-Object { Test-Path $_ }
+    ) | Where-Object { Test-Path $_ })
     $dupScanPathCount = $dupScanPaths.Count
     Write-Host ('  ' + (L 'diskAnalysis.scanningDirectories2' 'Scanning {dupScanPathCount} directories...' @{ dupScanPathCount = $dupScanPathCount })) -ForegroundColor Gray
     $minSizeBytes = $Config.DupMinSizeMB * 1MB
@@ -886,6 +886,33 @@ Write-Host (L 'diskAnalysis.generatingHtmlReport' 'Generating HTML report...') -
 
 $ReportFile = Join-Path $ReportsPath "DiskAnalysis_${Hostname}_${Timestamp}.html"
 
+# The report follows the operator's language, even when Invoke-FieldOps
+# pinned this run's console to English (FIELDOPS_REPORT_LANGUAGE).
+$reportLocalePrev = ''
+if ($script:DaLocaleReady) { try { $reportLocalePrev = Enter-ReportLocale } catch { } }
+# Machine-readable summary for New-IncidentReport (v0.10.1). The visible
+# report text follows the console language, so readers must not scrape it.
+$reportDataBlock = ''
+try {
+    $rdFindings = @(@($script:Results) | Where-Object { $_.Status -eq 'Warning' -or $_.Status -eq 'Fail' } | Select-Object -First 20 | ForEach-Object { [ordered]@{ check = [string]$_.Check; value = [string]$_.Value } })
+    $rdJson = [ordered]@{ schema = 1; engine = 'DiskAnalysis'; grade = [string]$grade; pct = [int]$scorePct; pass = [int]$passCount; warn = [int]$warnCount; fail = [int]$failCount; checks = [int]($passCount + $warnCount + $failCount); findings = $rdFindings } | ConvertTo-Json -Depth 4 -Compress
+    $reportDataBlock = '<script type="application/json" id="fieldops-report-data">' + ($rdJson -replace '</', '<\/') + '</script>'
+} catch { }
+$reportLang = 'en'
+if ($script:DaLocaleReady) { try { $reportLang = Get-CurrentLocale } catch { } }
+$statusText = @{
+    'Pass' = (L 'diskAnalysis.html.status.pass' 'Pass'); 'Warning' = (L 'diskAnalysis.html.status.warning' 'Warning')
+    'Fail' = (L 'diskAnalysis.html.status.fail' 'Fail'); 'Info' = (L 'diskAnalysis.html.status.info' 'Info')
+}
+$sevText = @{
+    'Critical' = (L 'diskAnalysis.html.severity.critical' 'CRITICAL'); 'Warning' = (L 'diskAnalysis.html.severity.warning' 'WARNING'); 'Info' = (L 'diskAnalysis.html.severity.info' 'INFO')
+}
+$execSummaryHtml = (L 'diskAnalysis.html.exec.body' 'This machine has {disks} disk(s) ({nvme} NVMe) with {space}. {enc} of {vols} volumes encrypted. Temp bloat: {temp}. {dups} duplicate groups ({waste} wasted).' @{
+    disks = $script:PhysicalDiskData.Count; nvme = $nvmeCount
+    space = $(if ($script:VolumeData.Count -gt 0) { L 'diskAnalysis.html.exec.space' '{free} GB free across {total} GB' @{ free = $tf; total = $tc } } else { 'N/A' })
+    enc = $blEnc; vols = $blTot; temp = (Format-Size -Bytes $totalTempBytes); dups = $script:DuplicateData.Count; waste = (Format-Size -Bytes $totalDupWaste) }) + ' ' +
+    $(if ($script:Findings.Count -eq 0) { L 'diskAnalysis.html.exec.noIssues' 'No issues found.' } else { L 'diskAnalysis.html.exec.findings' '{count} finding(s) with fix commands below.' @{ count = $script:Findings.Count } })
+
 # --- SVG Donuts ---
 $donutHtml = ''
 foreach ($v in $script:VolumeData) {
@@ -899,11 +926,11 @@ foreach ($v in $script:VolumeData) {
     <circle cx="65" cy="65" r="$r" fill="none" stroke="$dc" stroke-width="12"
       stroke-dasharray="$usedDash $circ" stroke-linecap="round" transform="rotate(-90 65 65)"/>
     <text x="65" y="60" text-anchor="middle" class="donut-pct">$($v.UsedPct)%</text>
-    <text x="65" y="76" text-anchor="middle" class="donut-label">used</text>
+    <text x="65" y="76" text-anchor="middle" class="donut-label">$(L 'diskAnalysis.html.donut.used' 'used')</text>
   </svg>
   <div class="donut-info">
     <div class="donut-drive">$($v.DriveLetter): [$($v.Label)]</div>
-    <div class="donut-detail">$($v.FreeGB) GB free / $($v.TotalGB) GB</div>
+    <div class="donut-detail">$(L 'diskAnalysis.html.donut.free' '{free} GB free / {total} GB' @{ free = $v.FreeGB; total = $v.TotalGB })</div>
     <div class="donut-detail">$($v.FileSystem)</div>
   </div>
 </div>
@@ -918,7 +945,7 @@ foreach ($dg in $diskGroups) {
     $diskTotal = ($parts | Measure-Object -Property SizeBytes -Sum).Sum
     if ($diskTotal -le 0) { continue }
     $pdm = $script:PhysicalDiskData | Where-Object { $_.DeviceId -eq $dn } | Select-Object -First 1
-    $dModel = if ($pdm) { $pdm.Model } else { "Disk $dn" }
+    $dModel = if ($pdm) { $pdm.Model } else { L 'diskAnalysis.html.disk' 'Disk {n}' @{ n = $dn } }
     $dSize  = if ($pdm) { $pdm.SizeStr } else { Format-Size -Bytes $diskTotal }
     $segs = foreach ($pt in $parts) {
         $wp = [math]::Max([math]::Round(($pt.SizeBytes / $diskTotal) * 100, 1), 0.5)
@@ -931,7 +958,7 @@ foreach ($dg in $diskGroups) {
         $sl = if ($pt.Drive -ne '--') { "$($pt.Drive) " } else { '' }
         "<span class='legend-item'><span class='legend-dot' style='background:$sc'></span>${sl}$($pt.Type) $($pt.Size)</span>"
     }
-    $partMapHtml += "<div class='partmap-disk'><div class='partmap-header'>Disk ${dn}: $dModel ($dSize)</div><div class='partmap-bar'>$($segs -join '')</div><div class='partmap-legend'>$($legend -join '')</div></div>`n"
+    $partMapHtml += "<div class='partmap-disk'><div class='partmap-header'>$(L 'diskAnalysis.html.diskHeader' 'Disk {n}: {model} ({size})' @{ n = $dn; model = $dModel; size = $dSize })</div><div class='partmap-bar'>$($segs -join '')</div><div class='partmap-legend'>$($legend -join '')</div></div>`n"
 }
 
 # --- Gauges ---
@@ -950,7 +977,7 @@ foreach ($sm in $script:SmartData) {
     <text x="60" y="58" text-anchor="middle" class="gauge-val">${tv}C</text>
   </svg>
   <div class="gauge-label">$($sm.Disk)</div>
-  <div class="gauge-sub">$($sm.BusType) | Warn $($sm.WarnTemp)C | Max $($sm.FailTemp)C</div>
+  <div class="gauge-sub">$(L 'diskAnalysis.html.gauge.sub' '{bus} | Warn {warn}C | Max {max}C' @{ bus = $sm.BusType; warn = $sm.WarnTemp; max = $sm.FailTemp })</div>
 </div>
 "@
 }
@@ -964,7 +991,7 @@ if ($sortedTemp.Count -gt 0 -and $totalTempBytes -gt 0) {
         $pct = [math]::Max([math]::Round(($t.SizeBytes / $totalTempBytes) * 100, 1), 1)
         $ci = $sortedTemp.IndexOf($t) % $tmColors.Count
         $tc = $tmColors[$ci]
-        "<div class='tm-block' style='flex-basis:${pct}%;background:${tc}20;border-color:$tc' title='$($t.Name): $($t.Size) ($($t.Files) files)'><div class='tm-name'>$($t.Name)</div><div class='tm-size'>$($t.Size)</div></div>"
+        "<div class='tm-block' style='flex-basis:${pct}%;background:${tc}20;border-color:$tc' title='$($t.Name): $($t.Size) ($(L 'diskAnalysis.html.files' '{count} files' @{ count = $t.Files }))'><div class='tm-name'>$($t.Name)</div><div class='tm-size'>$($t.Size)</div></div>"
     }
     $treemapHtml = $treemapHtml -join "`n"
 }
@@ -992,7 +1019,7 @@ if ($script:Findings.Count -gt 0) {
   <div class="fix-desc">$($fc.Desc)</div>
   <div class="fix-cmd-wrap">
     <pre class="fix-cmd" id="$cmdId">$escapedCmd</pre>
-    <button class="copy-btn" onclick="copyCmd('$cmdId')" title="Copy to clipboard">Copy</button>
+    <button class="copy-btn" onclick="copyCmd('$cmdId')" title="$(L 'diskAnalysis.html.copyTitle' 'Copy to clipboard')">$(L 'diskAnalysis.html.copy' 'Copy')</button>
   </div>
 </div>
 "@
@@ -1003,8 +1030,8 @@ if ($script:Findings.Count -gt 0) {
             $fixBlockHtml = @"
 <div class="fix-block">
   <div class="fix-header" onclick="toggleFix(this)">
-    <span class="fix-arrow">&#9654;</span> $($f.FixCommands.Count) Fix Command(s) Available
-    <button class="copy-all-btn" onclick="event.stopPropagation();copyCmd('$allId')" title="Copy all commands">Copy All</button>
+    <span class="fix-arrow">&#9654;</span> $(L 'diskAnalysis.html.fixCommands' '{count} fix command(s) available' @{ count = $f.FixCommands.Count })
+    <button class="copy-all-btn" onclick="event.stopPropagation();copyCmd('$allId')" title="$(L 'diskAnalysis.html.copyAllTitle' 'Copy all commands')">$(L 'diskAnalysis.html.copyAll' 'Copy All')</button>
   </div>
   <div class="fix-body" style="display:none">
     $cmdItems
@@ -1016,15 +1043,15 @@ if ($script:Findings.Count -gt 0) {
 
         $findingsHtml += @"
 <div class="finding-card $sevClass">
-  <div class="finding-title">$sevIcon $($f.Severity.ToUpper()): $($f.Title)</div>
+  <div class="finding-title">$sevIcon $(if ($sevText.ContainsKey([string]$f.Severity)) { $sevText[[string]$f.Severity] } else { $f.Severity.ToUpper() }): $($f.Title)</div>
   <div class="finding-detail">$($f.Detail)</div>
-  <div class="finding-action"><strong>Recommended:</strong> $($f.Action)</div>
+  <div class="finding-action"><strong>$(L 'diskAnalysis.html.recommended' 'Recommended:')</strong> $($f.Action)</div>
   $fixBlockHtml
 </div>
 "@
     }
 } else {
-    $findingsHtml = '<div class="finding-card finding-info"><div class="finding-title">&#10003; No issues detected</div></div>'
+    $findingsHtml = '<div class="finding-card finding-info"><div class="finding-title">&#10003; ' + (L 'diskAnalysis.html.noIssues' 'No issues detected') + '</div></div>'
 }
 
 # --- Tables ---
@@ -1042,7 +1069,7 @@ $dupRowsHtml = foreach ($d in $script:DuplicateData) {
 $checkRowsHtml = foreach ($r in $script:Results) {
     $sc = switch ($r.Status) { 'Pass' {'status-pass'} 'Warning' {'status-warn'} 'Fail' {'status-fail'} default {'status-info'} }
     $si = switch ($r.Status) { 'Pass' {'&#10003;'} 'Warning' {'&#9888;'} 'Fail' {'&#10007;'} default {'&#8505;'} }
-    "<tr><td>$($r.Number)</td><td>$($r.Category)</td><td>$($r.Check)</td><td class='$sc'>$si $($r.Status)</td><td>$($r.Value)</td><td class='detail-cell'>$($r.Detail)</td></tr>"
+    "<tr><td>$($r.Number)</td><td>$($r.Category)</td><td>$($r.Check)</td><td class='$sc'>$si $(if ($statusText.ContainsKey([string]$r.Status)) { $statusText[[string]$r.Status] } else { $r.Status })</td><td>$($r.Value)</td><td class='detail-cell'>$($r.Detail)</td></tr>"
 }
 
 # ============================================================
@@ -1056,11 +1083,11 @@ try { $ProductVersion = 'v' + [string](Get-Content -LiteralPath (Join-Path (Join
 if ($ProductVersion -eq 'v') { $ProductVersion = '' }
 $HtmlContent = @"
 <!DOCTYPE html>
-<html lang="en">
+<html lang="$reportLang">
 <head>
-<meta charset="UTF-8">
+<meta charset="UTF-8">$reportDataBlock
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FieldOps Pro - Disk Analysis | $Hostname</title>
+<title>$(L 'diskAnalysis.html.htmlTitle' 'FieldOps Pro - Disk Analysis | {host}' @{ host = $Hostname })</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Segoe UI',Tahoma,sans-serif;background:#08081a;color:#d8dce6;padding:28px;line-height:1.55}
@@ -1167,80 +1194,80 @@ details .sect-body{padding:16px 20px;overflow-x:auto}
 <div class="rc">
 
 <div class="hdr">
-  <div class="hdr-title">FieldOps Pro -- Disk Analysis Report</div>
-  <div class="hdr-sub">Comprehensive storage health, encryption, space analysis &amp; remediation</div>
+  <div class="hdr-title">$(L 'diskAnalysis.html.title' 'FieldOps Pro -- Disk Analysis Report')</div>
+  <div class="hdr-sub">$(L 'diskAnalysis.html.subtitle' 'Comprehensive storage health, encryption, space analysis &amp; remediation')</div>
   <div class="hdr-bar">
-    <div class="hdr-item"><span class="hdr-lbl">Hostname</span> <span class="hdr-val">$Hostname</span></div>
-    <div class="hdr-item"><span class="hdr-lbl">Date</span> <span class="hdr-val">$DateHuman</span></div>
-    <div class="hdr-item"><span class="hdr-lbl">Checks</span> <span class="hdr-val">$($script:CheckCount)</span></div>
-    <div class="hdr-item"><span class="hdr-lbl">Duration</span> <span class="hdr-val">${ElapsedSec}s</span></div>
-    <div class="hdr-item"><span class="hdr-lbl">Version</span> <span class="hdr-val">$ProductVersion</span></div>
+    <div class="hdr-item"><span class="hdr-lbl">$(L 'diskAnalysis.html.meta.host' 'Hostname')</span> <span class="hdr-val">$Hostname</span></div>
+    <div class="hdr-item"><span class="hdr-lbl">$(L 'diskAnalysis.html.meta.date' 'Date')</span> <span class="hdr-val">$DateHuman</span></div>
+    <div class="hdr-item"><span class="hdr-lbl">$(L 'diskAnalysis.html.meta.checks' 'Checks')</span> <span class="hdr-val">$($script:CheckCount)</span></div>
+    <div class="hdr-item"><span class="hdr-lbl">$(L 'diskAnalysis.html.meta.duration' 'Duration')</span> <span class="hdr-val">${ElapsedSec}s</span></div>
+    <div class="hdr-item"><span class="hdr-lbl">$(L 'diskAnalysis.html.meta.version' 'Version')</span> <span class="hdr-val">$ProductVersion</span></div>
   </div>
 </div>
 
 <div class="grade">
   <div class="grade-circle" style="background:${gradeColor}18;border-color:$gradeColor;color:$gradeColor">$grade</div>
   <div class="grade-det">
-    <div class="grade-score">Disk Health Score: $scorePct%</div>
+    <div class="grade-score">$(L 'diskAnalysis.html.score' 'Disk Health Score: {pct}%' @{ pct = $scorePct })</div>
     <div class="grade-track"><div class="grade-fill" style="width:${scorePct}%;background:linear-gradient(90deg,$gradeColor,${gradeColor}66)"></div></div>
-    <div class="grade-stats"><span class="st-p">$passCount Passed</span><span class="st-w">$warnCount Warnings</span><span class="st-f">$failCount Failed</span><span class="st-i">$infoCount Info</span></div>
+    <div class="grade-stats"><span class="st-p">$passCount $(L 'diskAnalysis.html.stat.pass' 'Passed')</span><span class="st-w">$warnCount $(L 'diskAnalysis.html.stat.warn' 'Warnings')</span><span class="st-f">$failCount $(L 'diskAnalysis.html.stat.fail' 'Failed')</span><span class="st-i">$infoCount $(L 'diskAnalysis.html.stat.info' 'Info')</span></div>
   </div>
 </div>
 
-<div class="exec"><div class="exec-title">Executive Summary</div>$ExecSummary</div>
+<div class="exec"><div class="exec-title">$(L 'diskAnalysis.html.exec.title' 'Executive Summary')</div>$execSummaryHtml</div>
 
-<div class="stitle">Findings &amp; Remediation <span class="badge">$($script:Findings.Count) finding(s)</span></div>
+<div class="stitle">$(L 'diskAnalysis.html.findings' 'Findings &amp; Remediation') <span class="badge">$(L 'diskAnalysis.html.findingsBadge' '{count} finding(s)' @{ count = $script:Findings.Count })</span></div>
 $findingsHtml
 
 $(if ($actionableFindings.Count -gt 0) {
-'<div class="gen-script-wrap"><button class="gen-script-btn" onclick="generateScript()">Generate Combined Remediation Script</button></div>'
+'<div class="gen-script-wrap"><button class="gen-script-btn" onclick="generateScript()">' + (L 'diskAnalysis.html.genScript' 'Generate Combined Remediation Script') + '</button></div>'
 })
 
-<div class="stitle">Volume Space <span class="badge">$($script:VolumeData.Count) volume(s)</span></div>
+<div class="stitle">$(L 'diskAnalysis.html.volumes' 'Volume Space') <span class="badge">$(L 'diskAnalysis.html.volumesBadge' '{count} volume(s)' @{ count = $script:VolumeData.Count })</span></div>
 <div class="donut-row">$donutHtml</div>
 
-<div class="stitle">Partition Layout <span class="badge">$($script:PartitionData.Count) partition(s)</span></div>
+<div class="stitle">$(L 'diskAnalysis.html.partitions' 'Partition Layout') <span class="badge">$(L 'diskAnalysis.html.partitionsBadge' '{count} partition(s)' @{ count = $script:PartitionData.Count })</span></div>
 $partMapHtml
 
 $(if ($gaugeHtml.Length -gt 0) {
 @"
-<div class="stitle">Drive Temperatures <span class="badge">SMART</span></div>
+<div class="stitle">$(L 'diskAnalysis.html.temps' 'Drive Temperatures') <span class="badge">SMART</span></div>
 <div class="gauge-row">$gaugeHtml</div>
 "@
 })
 
-<div class="stitle">Temp File Bloat <span class="badge">$(Format-Size -Bytes $totalTempBytes)</span></div>
+<div class="stitle">$(L 'diskAnalysis.html.tempBloat' 'Temp File Bloat') <span class="badge">$(Format-Size -Bytes $totalTempBytes)</span></div>
 <div class="tm-container">$treemapHtml</div>
 
 <details open>
-  <summary>BitLocker ($($script:BitLockerData.Count) volumes)</summary>
+  <summary>$(L 'diskAnalysis.html.bitlocker' 'BitLocker ({count} volumes)' @{ count = $script:BitLockerData.Count })</summary>
   <div class="sect-body">
-$(if ($script:BitLockerData.Count -gt 0) { "<table><tr><th>Mount</th><th>Type</th><th>Protection</th><th>Method</th><th>Key Protectors</th></tr>$($blRowsHtml -join '')</table>" } else { '<p style="color:#5a7090">Not available.</p>' })
+$(if ($script:BitLockerData.Count -gt 0) { "<table><tr><th>" + (L 'diskAnalysis.html.col.mount' 'Mount') + "</th><th>" + (L 'diskAnalysis.html.col.type' 'Type') + "</th><th>" + (L 'diskAnalysis.html.col.protection' 'Protection') + "</th><th>" + (L 'diskAnalysis.html.col.method' 'Method') + "</th><th>" + (L 'diskAnalysis.html.col.keyProtectors' 'Key Protectors') + "</th></tr>$($blRowsHtml -join '')</table>" } else { '<p style="color:#5a7090">' + (L 'diskAnalysis.html.notAvailable' 'Not available.') + '</p>' })
   </div>
 </details>
 
 <details>
-  <summary>Top $($Config.LargeFileCount) Largest Files ($($script:LargeFileData.Count) found)</summary>
+  <summary>$(L 'diskAnalysis.html.largeFiles' 'Top {top} Largest Files ({count} found)' @{ top = $Config.LargeFileCount; count = $script:LargeFileData.Count })</summary>
   <div class="sect-body">
-$(if ($script:LargeFileData.Count -gt 0) { "<table><tr><th>Filename</th><th>Size</th><th>Type</th><th>Modified</th><th>Path</th></tr>$($largeRowsHtml -join '')</table>" } else { '<p style="color:#5a7090">None found.</p>' })
+$(if ($script:LargeFileData.Count -gt 0) { "<table><tr><th>" + (L 'diskAnalysis.html.col.filename' 'Filename') + "</th><th>" + (L 'diskAnalysis.html.col.size' 'Size') + "</th><th>" + (L 'diskAnalysis.html.col.type' 'Type') + "</th><th>" + (L 'diskAnalysis.html.col.modified' 'Modified') + "</th><th>" + (L 'diskAnalysis.html.col.path' 'Path') + "</th></tr>$($largeRowsHtml -join '')</table>" } else { '<p style="color:#5a7090">' + (L 'diskAnalysis.html.noneFound' 'None found.') + '</p>' })
   </div>
 </details>
 
 <details>
-  <summary>Duplicates ($($script:DuplicateData.Count) groups, $(Format-Size -Bytes $totalDupWaste) reclaimable)</summary>
+  <summary>$(L 'diskAnalysis.html.duplicates' 'Duplicates ({count} groups, {size} reclaimable)' @{ count = $script:DuplicateData.Count; size = (Format-Size -Bytes $totalDupWaste) })</summary>
   <div class="sect-body">
-$(if ($script:DuplicateData.Count -gt 0) { "<table><tr><th>Hash</th><th>Size</th><th>Copies</th><th>Wasted</th><th>Paths</th></tr>$($dupRowsHtml -join '')</table>" } else { '<p style="color:#5a7090">None found.</p>' })
+$(if ($script:DuplicateData.Count -gt 0) { "<table><tr><th>" + (L 'diskAnalysis.html.col.hash' 'Hash') + "</th><th>" + (L 'diskAnalysis.html.col.size' 'Size') + "</th><th>" + (L 'diskAnalysis.html.col.copies' 'Copies') + "</th><th>" + (L 'diskAnalysis.html.col.wasted' 'Wasted') + "</th><th>" + (L 'diskAnalysis.html.col.paths' 'Paths') + "</th></tr>$($dupRowsHtml -join '')</table>" } else { '<p style="color:#5a7090">' + (L 'diskAnalysis.html.noneFound' 'None found.') + '</p>' })
   </div>
 </details>
 
 <details>
-  <summary>All Checks ($($script:CheckCount))</summary>
+  <summary>$(L 'diskAnalysis.html.allChecks' 'All Checks ({count})' @{ count = $script:CheckCount })</summary>
   <div class="sect-body">
-    <table><tr><th>#</th><th>Category</th><th>Check</th><th>Status</th><th>Value</th><th>Detail</th></tr>$($checkRowsHtml -join '')</table>
+    <table><tr><th>#</th><th>$(L 'diskAnalysis.html.col.category' 'Category')</th><th>$(L 'diskAnalysis.html.col.check' 'Check')</th><th>$(L 'diskAnalysis.html.col.status' 'Status')</th><th>$(L 'diskAnalysis.html.col.value' 'Value')</th><th>$(L 'diskAnalysis.html.col.detail' 'Detail')</th></tr>$($checkRowsHtml -join '')</table>
   </div>
 </details>
 
-<div class="ftr">FieldOps Pro $ProductVersion -- Disk Analysis Engine | $DateHuman | $($script:CheckCount) checks in ${ElapsedSec}s | $Hostname</div>
+<div class="ftr">$(L 'diskAnalysis.html.footer' 'FieldOps Pro {version} -- Disk Analysis Engine | {date} | {checks} checks in {sec}s | {host}' @{ version = $ProductVersion; date = $DateHuman; checks = $script:CheckCount; sec = $ElapsedSec; host = $Hostname })</div>
 
 </div>
 
@@ -1250,7 +1277,7 @@ function copyCmd(id){
   var text=el.tagName==='TEXTAREA'?el.value:el.textContent;
   if(navigator.clipboard){navigator.clipboard.writeText(text).then(function(){
     var btns=el.closest('.fix-cmd-wrap')||el.closest('.fix-block');
-    if(btns){var b=event.target;b.textContent='Copied!';b.classList.add('copied');setTimeout(function(){b.textContent=b.classList.contains('copy-all-btn')?'Copy All':'Copy';b.classList.remove('copied')},2000)}
+    if(btns){var b=event.target;b.textContent='$(L 'diskAnalysis.html.copied' 'Copied!')';b.classList.add('copied');setTimeout(function(){b.textContent=b.classList.contains('copy-all-btn')?'$(L 'diskAnalysis.html.copyAll' 'Copy All')':'$(L 'diskAnalysis.html.copy' 'Copy')';b.classList.remove('copied')},2000)}
   })}else{var ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta)}
 }
 function toggleFix(header){
@@ -1263,8 +1290,8 @@ function generateScript(){
   var cmds='# FieldOps Pro - Combined Remediation Script\n# Generated: $DateHuman | Host: $Hostname\n# Review each command before running.\n\n';
   document.querySelectorAll('.fix-cmd').forEach(function(el){cmds+=el.textContent+'\n\n'});
   if(navigator.clipboard){navigator.clipboard.writeText(cmds).then(function(){
-    var btn=document.querySelector('.gen-script-btn');btn.textContent='Copied to Clipboard!';btn.style.background='linear-gradient(135deg,#2e7d32,#4caf50)';
-    setTimeout(function(){btn.textContent='Generate Combined Remediation Script';btn.style.background=''},3000)
+    var btn=document.querySelector('.gen-script-btn');btn.textContent='$(L 'diskAnalysis.html.copiedClipboard' 'Copied to Clipboard!')';btn.style.background='linear-gradient(135deg,#2e7d32,#4caf50)';
+    setTimeout(function(){btn.textContent='$(L 'diskAnalysis.html.genScript' 'Generate Combined Remediation Script')';btn.style.background=''},3000)
   })}
 }
 </script>
@@ -1273,6 +1300,7 @@ function generateScript(){
 "@
 
 $HtmlContent | Out-File -FilePath $ReportFile -Encoding UTF8 -Force
+if ($script:DaLocaleReady) { try { Exit-ReportLocale -Previous $reportLocalePrev } catch { } }
 
 Write-Host ''
 Write-Host ('  ' + (L 'diskAnalysis.reportSaved' 'Report saved: {reportFile}' @{ reportFile = $ReportFile })) -ForegroundColor Green

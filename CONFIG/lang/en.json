@@ -375,7 +375,84 @@
     "openingLatest": "Opening latest report: {name}",
     "generatedAt": "Generated: {date}",
     "sizeKB": "Size: {size} KB",
-    "recentReports": "Recent reports:"
+    "recentReports": "Recent reports:",
+    "html": {
+      "overall": {
+        "IMPROVED": "IMPROVED",
+        "NEUTRAL": "NEUTRAL",
+        "DEGRADED": "DEGRADED",
+        "SUSPICIOUS": "SUSPICIOUS"
+      },
+      "class": {
+        "Improvement": "Improvement",
+        "Regression": "Regression",
+        "Suspicious": "Suspicious",
+        "Neutral": "Neutral"
+      },
+      "severity": {
+        "Critical": "Critical",
+        "High": "High",
+        "Medium": "Medium",
+        "Low": "Low",
+        "Info": "Info"
+      },
+      "type": {
+        "ADDED": "ADDED",
+        "REMOVED": "REMOVED",
+        "MODIFIED": "MODIFIED"
+      },
+      "unknown": "Unknown",
+      "na": "N/A",
+      "localRules": "Local Rules",
+      "ai": {
+        "section": "AI ANALYSIS -- {model}",
+        "exec": "Executive Summary",
+        "suspicious": "Suspicious Findings",
+        "recs": "Prioritized Recommendations"
+      },
+      "title": "Compliance Diff -- {host} -- {date}",
+      "engine": "FIELDOPS PRO -- AI COMPLIANCE DIFF ENGINE v{version}",
+      "heading": "COMPLIANCE DIFF REPORT",
+      "meta": {
+        "technician": "Technician: {v}",
+        "ticket": "Ticket: {v}",
+        "before": "Before: {v}",
+        "after": "After: {v}",
+        "total": "Total Changes: {v}",
+        "ai": "AI: {v}"
+      },
+      "kpi": {
+        "total": "Total Changes",
+        "improvements": "Improvements",
+        "regressions": "Regressions",
+        "suspicious": "Suspicious",
+        "neutral": "Neutral",
+        "delta": "Security Delta"
+      },
+      "log": "Full Change Log ({count} changes)",
+      "col": {
+        "type": "Type",
+        "category": "Category",
+        "item": "Item",
+        "class": "Classification",
+        "severity": "Severity",
+        "risk": "Risk",
+        "mitre": "MITRE ATT&amp;CK",
+        "before": "Before",
+        "after": "After",
+        "expl": "Explanation",
+        "cis": "CIS/NIST"
+      },
+      "rb": {
+        "section": "Rollback Script",
+        "label": "Auto-generated rollback commands",
+        "saved": "Rollback script saved to:",
+        "run": "Run this script in an elevated PowerShell session to reverse applied changes.",
+        "important": "IMPORTANT:",
+        "review": "Review every command before running. Test in isolated environment first."
+      },
+      "footer": "FieldOps Pro AI Compliance Diff Engine v{version}"
+    }
   },
   "tools": {
     "autoFix": "Self-healing engine: auto-remediates 40+ issues",
@@ -494,6 +571,65 @@
       "generating": "Generating HTML report...",
       "jsonFailed": "JSON sidecar failed: {message}",
       "path": "Report: {path}"
+    },
+    "html": {
+      "status": {
+        "pass": "Pass",
+        "warning": "Warning",
+        "fail": "Fail",
+        "info": "Info",
+        "undetermined": "Undetermined"
+      },
+      "risk": {
+        "critical": "CRITICAL RISK",
+        "high": "HIGH RISK",
+        "medium": "MEDIUM RISK",
+        "low": "LOW RISK",
+        "minimal": "MINIMAL RISK"
+      },
+      "exec": {
+        "title": "Executive Summary",
+        "body": "Security posture grade {grade} ({pct}%), {risk}. {checks} checks performed across {domains} security domains. {pass} passed, {warn} warnings, {fail} failures, {crit} critical finding(s).",
+        "noFix": "No remediation needed.",
+        "fixes": "{count} finding(s) with hardening commands."
+      },
+      "copy": "Copy",
+      "copied": "Copied!",
+      "fixCommands": "{count} hardening command(s)",
+      "action": "Action:",
+      "noFindings": "No findings - system is hardened",
+      "htmlTitle": "FieldOps Pro - Security | {host}",
+      "title": "FieldOps Pro -- Security Posture Report",
+      "subtitle": "{count}-section security analysis with CIS benchmark mapping and interactive hardening",
+      "meta": {
+        "host": "Host",
+        "date": "Date",
+        "checks": "Checks",
+        "duration": "Duration",
+        "engine": "Engine",
+        "elevation": "Elevation",
+        "admin": "Administrator",
+        "standardUser": "Standard user"
+      },
+      "score": "Security Score: {pct}%",
+      "stat": {
+        "pass": "Pass",
+        "warn": "Warn",
+        "fail": "Fail",
+        "info": "Info",
+        "critical": "Critical"
+      },
+      "domainScores": "Security Domain Scores",
+      "findings": "Findings &amp; Hardening",
+      "allChecks": "All Checks ({count})",
+      "col": {
+        "domain": "Domain",
+        "check": "Check",
+        "status": "Status",
+        "value": "Value",
+        "detail": "Detail"
+      },
+      "footer": "FieldOps Pro {version} -- Security Posture Engine | {date} | {checks} checks across {domains} domains in {sec}s | {host}"
     }
   },
   "netRepair": {
@@ -755,7 +891,99 @@
     "toOpenTheReport": "To open the report:",
     "typeAFixNumber": "Type a fix number (e.g. 1.2) to run that specific command",
     "typeAllToGenerate": "Type ALL to generate a combined remediation script",
-    "typeSkipToSkip": "Type SKIP to skip and just view the HTML report"
+    "typeSkipToSkip": "Type SKIP to skip and just view the HTML report",
+    "html": {
+      "status": {
+        "pass": "Pass",
+        "warning": "Warning",
+        "fail": "Fail",
+        "info": "Info"
+      },
+      "severity": {
+        "critical": "CRITICAL",
+        "warning": "WARNING",
+        "info": "INFO"
+      },
+      "exec": {
+        "body": "This machine has {disks} disk(s) ({nvme} NVMe) with {space}. {enc} of {vols} volumes encrypted. Temp bloat: {temp}. {dups} duplicate groups ({waste} wasted).",
+        "space": "{free} GB free across {total} GB",
+        "noIssues": "No issues found.",
+        "findings": "{count} finding(s) with fix commands below.",
+        "title": "Executive Summary"
+      },
+      "donut": {
+        "used": "used",
+        "free": "{free} GB free / {total} GB"
+      },
+      "disk": "Disk {n}",
+      "diskHeader": "Disk {n}: {model} ({size})",
+      "gauge": {
+        "sub": "{bus} | Warn {warn}C | Max {max}C"
+      },
+      "files": "{count} files",
+      "copyTitle": "Copy to clipboard",
+      "copy": "Copy",
+      "copyAllTitle": "Copy all commands",
+      "copyAll": "Copy All",
+      "copied": "Copied!",
+      "copiedClipboard": "Copied to Clipboard!",
+      "fixCommands": "{count} fix command(s) available",
+      "recommended": "Recommended:",
+      "noIssues": "No issues detected",
+      "htmlTitle": "FieldOps Pro - Disk Analysis | {host}",
+      "title": "FieldOps Pro -- Disk Analysis Report",
+      "subtitle": "Comprehensive storage health, encryption, space analysis &amp; remediation",
+      "meta": {
+        "host": "Hostname",
+        "date": "Date",
+        "checks": "Checks",
+        "duration": "Duration",
+        "version": "Version"
+      },
+      "score": "Disk Health Score: {pct}%",
+      "stat": {
+        "pass": "Passed",
+        "warn": "Warnings",
+        "fail": "Failed",
+        "info": "Info"
+      },
+      "findings": "Findings &amp; Remediation",
+      "findingsBadge": "{count} finding(s)",
+      "genScript": "Generate Combined Remediation Script",
+      "volumes": "Volume Space",
+      "volumesBadge": "{count} volume(s)",
+      "partitions": "Partition Layout",
+      "partitionsBadge": "{count} partition(s)",
+      "temps": "Drive Temperatures",
+      "tempBloat": "Temp File Bloat",
+      "bitlocker": "BitLocker ({count} volumes)",
+      "col": {
+        "mount": "Mount",
+        "type": "Type",
+        "protection": "Protection",
+        "method": "Method",
+        "keyProtectors": "Key Protectors",
+        "filename": "Filename",
+        "size": "Size",
+        "modified": "Modified",
+        "path": "Path",
+        "hash": "Hash",
+        "copies": "Copies",
+        "wasted": "Wasted",
+        "paths": "Paths",
+        "category": "Category",
+        "check": "Check",
+        "status": "Status",
+        "value": "Value",
+        "detail": "Detail"
+      },
+      "notAvailable": "Not available.",
+      "noneFound": "None found.",
+      "largeFiles": "Top {top} Largest Files ({count} found)",
+      "duplicates": "Duplicates ({count} groups, {size} reclaimable)",
+      "allChecks": "All Checks ({count})",
+      "footer": "FieldOps Pro {version} -- Disk Analysis Engine | {date} | {checks} checks in {sec}s | {host}"
+    }
   },
   "azureADJoin": {
     "actionSPrioritySorted": "{count} action(s) | Priority sorted",
@@ -818,7 +1046,86 @@
     "useAllOrSkip": "Use: 1.1, ALL, or SKIP",
     "waitingForMdmEnrollment": "[{ts}] Waiting for MDM enrollment...",
     "warningNotAdminEnrollment": "WARNING: Not admin. Enrollment actions limited.",
-    "wifiProfileImported": "WiFi profile imported: {importWiFi}"
+    "wifiProfileImported": "WiFi profile imported: {importWiFi}",
+    "html": {
+      "status": {
+        "pass": "Pass",
+        "warning": "Warning",
+        "fail": "Fail",
+        "info": "Info"
+      },
+      "severity": {
+        "critical": "CRITICAL",
+        "warning": "WARNING",
+        "info": "INFO"
+      },
+      "pipe": {
+        "hybridJoined": "Hybrid Joined",
+        "aadJoined": "AAD Joined",
+        "domainJoined": "Domain Joined",
+        "hybridSync": "Hybrid Sync",
+        "aadRegistered": "AAD Registered",
+        "removeWpj": "Remove WPJ",
+        "aadJoin": "AAD Join",
+        "mdmEnroll": "MDM Enroll",
+        "notJoined": "Not Joined",
+        "compliance": "Compliance"
+      },
+      "readiness": {
+        "ready": "READY",
+        "readyWarnings": "READY WITH WARNINGS",
+        "partial": "PARTIALLY READY",
+        "notReady": "NOT READY"
+      },
+      "state": {
+        "aadJoined": "AAD Joined",
+        "workplaceJoined": "Workplace Joined",
+        "notJoined": "Not joined"
+      },
+      "exec": {
+        "body": "Readiness: {pct}% ({readiness}). State: {state}. Endpoints: {ep}/{epTotal} ({critFail} critical blocked). CA factors: {ca}/{caTotal}. {checks} checks in {sec}s. Path: {path}",
+        "title": "Executive Summary"
+      },
+      "copy": "Copy",
+      "copied": "Copied!",
+      "fixActions": "{count} action(s)",
+      "quick": "QUICK",
+      "action": "Action:",
+      "noIssues": "No issues",
+      "htmlTitle": "FieldOps Pro - Azure AD | {host}",
+      "title": "FieldOps Pro -- Azure AD Enrollment Report",
+      "subtitle": "Enrollment readiness with CA pre-check, Autopilot, WiFi management &amp; real-time monitor",
+      "meta": {
+        "host": "Host",
+        "user": "User",
+        "date": "Date",
+        "checks": "Checks",
+        "duration": "Duration",
+        "version": "Version",
+        "tenant": "Tenant"
+      },
+      "score": "Enrollment: {pct}%",
+      "stat": {
+        "pass": "Pass",
+        "warn": "Warn",
+        "fail": "Fail",
+        "info": "Info",
+        "endpoints": "EP: {ok}/{total}"
+      },
+      "pipeline": "Enrollment Pipeline",
+      "sections": "Section Readiness",
+      "findings": "Findings &amp; Actions",
+      "endpoints": "Endpoints",
+      "allChecks": "All Checks ({count})",
+      "col": {
+        "section": "Section",
+        "check": "Check",
+        "status": "Status",
+        "value": "Value",
+        "detail": "Detail"
+      },
+      "footer": "FieldOps Pro {version} -- Azure AD Enrollment Engine | {date} | {checks} checks in {sec}s | {host}"
+    }
   },
   "autoFix": {
     "aboutToApplyFix": "About to apply {count} fix(es). Continue? (Y/N)",
@@ -882,7 +1189,64 @@
     "selectDomain": "Select domain:",
     "sessionComplete": "SESSION COMPLETE",
     "warningNotRunningAs": "WARNING: Not running as Administrator. Most fixes will fail.",
-    "wouldHaveAppliedFix": "Would have applied: {dryCount} fix(es) | Estimated impact: +{impactDry} points"
+    "wouldHaveAppliedFix": "Would have applied: {dryCount} fix(es) | Estimated impact: +{impactDry} points",
+    "html": {
+      "domain": {
+        "hardware": "Hardware",
+        "identity": "Identity",
+        "network": "Network",
+        "security": "Security"
+      },
+      "level": {
+        "safe": "Safe",
+        "moderate": "Moderate"
+      },
+      "status": {
+        "verified": "Verified",
+        "dryRun": "Dry Run",
+        "failed": "Failed",
+        "unverified": "Unverified"
+      },
+      "yes": "Yes",
+      "no": "No",
+      "htmlTitle": "AutoFix | {host}",
+      "title": "FIELDOPS PRO -- SELF-HEALING CHANGE REPORT",
+      "subtitle": "Interactive automated remediation with verification and rollback",
+      "meta": {
+        "host": "Host",
+        "technician": "Technician",
+        "date": "Date",
+        "mode": "Mode",
+        "duration": "Duration"
+      },
+      "mode": {
+        "dryRun": "Dry Run",
+        "live": "Live"
+      },
+      "sum": {
+        "rules": "Rules",
+        "detected": "Detected",
+        "wouldFix": "Would Fix",
+        "applied": "Applied",
+        "verified": "Verified",
+        "failed": "Failed",
+        "impact": "Grade Impact"
+      },
+      "reboot": "REBOOT REQUIRED for some fixes to take full effect.",
+      "fixResults": "Fix Results",
+      "col": {
+        "fix": "Fix",
+        "domain": "Domain",
+        "level": "Level",
+        "status": "Status",
+        "impact": "Impact",
+        "reboot": "Reboot",
+        "time": "Time",
+        "result": "Result"
+      },
+      "changeLog": "Change Log",
+      "footer": "FieldOps Pro {version} -- Self-Healing Engine | {date} | {host} | {tech}"
+    }
   },
   "playbook": {
     "aNewPowershellWindow": "A new PowerShell window will open. Complete the step, then close it.",
@@ -945,7 +1309,53 @@
     "unknownEngine": "Unknown engine: '{engineKey}'",
     "warnings": "Warnings  : {warned}",
     "writeFailed": "Could not write playbook {name}: {error}",
-    "yesNo": "[Y/N]"
+    "yesNo": "[Y/N]",
+    "html": {
+      "overall": {
+        "incomplete": "INCOMPLETE",
+        "warnings": "COMPLETED WITH WARNINGS",
+        "completed": "COMPLETED"
+      },
+      "result": {
+        "PASS": "PASS",
+        "WARN": "WARN",
+        "FAIL": "FAIL",
+        "SKIP": "SKIP",
+        "HALT": "HALT"
+      },
+      "minutes": "{n} min",
+      "na": "N/A",
+      "dryRun": "DRY RUN -- No engines were executed. This is a preview of the playbook execution plan.",
+      "unknownPlaybook": "Unknown Playbook",
+      "title": "Playbook Run -- {name} -- {date}",
+      "heading": "FIELDOPS PRO -- PLAYBOOK RUN REPORT",
+      "meta": {
+        "technician": "Technician: {v}",
+        "host": "Host: {v}",
+        "category": "Category: {v}",
+        "ticket": "Ticket: {v}",
+        "duration": "Duration: {v} min",
+        "generated": "Generated: {v}"
+      },
+      "kpi": {
+        "total": "Total Steps",
+        "passed": "Passed",
+        "warnings": "Warnings",
+        "failed": "Failed",
+        "skipped": "Skipped",
+        "duration": "Duration"
+      },
+      "steps": "Step Results",
+      "col": {
+        "step": "Step",
+        "engine": "Engine",
+        "result": "Result",
+        "score": "Score",
+        "duration": "Duration",
+        "notes": "Notes"
+      },
+      "footer": "FieldOps Pro Playbook Run {version}"
+    }
   },
   "pcHealth": {
     "accounts": "{adminCount} accounts",
@@ -1165,7 +1575,32 @@
     "uninstall": "UNINSTALL:",
     "uninstallAPackage": "Uninstall a package",
     "uninstalling": "Uninstalling {name}...",
-    "usbFree": "USB Free:"
+    "usbFree": "USB Free:",
+    "html": {
+      "title": "FieldOps Pro Deploy Report",
+      "heading": "FIELDOPS PRO {version} -- DEPLOYMENT REPORT",
+      "meta": {
+        "host": "Host:",
+        "date": "Date:",
+        "os": "OS:",
+        "aad": "AAD:",
+        "free": "Free C:"
+      },
+      "col": {
+        "app": "Application",
+        "status": "Status",
+        "message": "Message",
+        "verified": "Verified",
+        "time": "Time"
+      },
+      "status": {
+        "Success": "Success",
+        "SuccessRebootNeeded": "Success (reboot needed)",
+        "AlreadyInstalled": "Already installed",
+        "NoFile": "No installer file",
+        "Failed": "Failed"
+      }
+    }
   },
   "vpnSetup": {
     "aRebootIsRequired": "A reboot is required to complete installation.",
@@ -1291,7 +1726,166 @@
     "securityRateNoData": "Security rate     : n/a (no SecurityScan score in the history)",
     "since": "Since      : {dd}",
     "technician": "Technician : {techName}",
-    "trendsImprovingStableDegrading": "Trends         : Improving={improvingCount} Stable={stableCount} Degrading={degradingCount}"
+    "trendsImprovingStableDegrading": "Trends         : Improving={improvingCount} Stable={stableCount} Degrading={degradingCount}",
+    "html": {
+      "rec": {
+        "machine": {
+          "degraded": "Health degraded {delta}% since last visit. Investigate: recent Windows Update side effects, driver regression, hardware wear, or GPO/Intune policy drift.",
+          "critical": "CRITICAL machine at {score}%. Schedule emergency maintenance within 24 hours. Notify team lead. Do not wait for next field cycle.",
+          "high": "HIGH risk at {score}%. Schedule maintenance this week. Prioritize over routine visits.",
+          "medium": "MEDIUM risk at {score}%. Schedule maintenance within 2 weeks.",
+          "pcCritical": "PCHealth {score}%: Critical hardware state. Boot Memtest86+ from USB for RAM diagnostics. Check all SMART attributes via CrystalDiskInfo. Inspect thermals -- use HWiNFO for temp logs. Review Windows Event Log for hardware errors (Kernel-PnP, disk, memory).",
+          "pcIssues": "PCHealth {score}%: Hardware issues present. Review failing PCHealth checks specifically. Update chipset/firmware drivers. Run SMART short self-test. Check RAM seating if access available.",
+          "pcMinor": "PCHealth {score}%: Minor hardware anomalies. Monitor on next visit. Run extended SMART test proactively.",
+          "secCritical": "SecurityScan {score}%: Critical security posture. Immediately verify: (1) BitLocker encryption status, (2) Windows Defender service state and definition age, (3) Windows Firewall profile states, (4) CIS Level 1 benchmark gaps. Consider isolating from corporate network until remediated.",
+          "secSignificant": "SecurityScan {score}%: Significant CIS baseline gaps. Address in priority order: BitLocker status, Defender definitions, account lockout policy (max 5 attempts), audit log configuration, and UAC settings.",
+          "secSeveral": "SecurityScan {score}%: Several CIS controls unmet. Review: software restriction policies, screensaver lock timeout (<=15 min), NTP configuration, and local admin account state.",
+          "secMinor": "SecurityScan {score}%: Minor CIS gaps remain. Fine-tune remaining controls on next scheduled visit.",
+          "aadSignificant": "AzureADJoin {score}%: Significant Azure AD / Intune issues. Check: dsregcmd /status for join state, Intune enrollment in Settings > Access work, certificate chain validity, GlobalProtect VPN connectivity. Re-join if dsregcmd shows AzureAdJoined: NO.",
+          "aadGaps": "AzureADJoin {score}%: Identity/MDM gaps. Sync Intune policies (Settings > Accounts > Access work > Sync). Check device compliance status in Azure AD portal. Verify co-management workloads.",
+          "netSerious": "NetworkRepair {score}%: Serious network issues. Run: netsh int ip reset, netsh winsock reset, ipconfig /flushdns. Check GlobalProtect VPN gateway. Update NIC drivers. Review DNS suffix search list and WINS configuration.",
+          "netUnstable": "NetworkRepair {score}%: Network instability. Review: DNS server config (must resolve internal corp domains), proxy settings, VPN split-tunnel rules, NIC adapter power management (disable 'Allow the computer to turn off this device to save power').",
+          "diskHealth": "DiskAnalysis {score}%: Disk health concern. Check SMART reallocated sector count and pending sectors. Run chkdsk /scan. For SSD: check wear level percentage. Consider proactive drive replacement if wear level <20% or reallocated sectors >50.",
+          "diskSuboptimal": "DiskAnalysis {score}%: Storage suboptimal. Review free space (minimum 15% recommended), clean temp files, check fragmentation (HDD only). Verify SMART attributes for early wear indicators.",
+          "vpn": "VPNSetup {score}%: GlobalProtect VPN configuration issues. Verify gateway URL, re-run VPN installer from USB, check certificate trust chain, confirm user is licensed for GlobalProtect in Prisma Access.",
+          "firstScan": "First scan recorded. Run follow-up scan within 30 days to establish trend data. No trend analysis possible until 2+ scans exist.",
+          "findings": "Engine findings from last scan: {summary}",
+          "more": " (+ {count} more)",
+          "healthy": "All engines within acceptable thresholds. Machine is healthy. Maintain current scan schedule."
+        },
+        "fleet": {
+          "critical": "{count} CRITICAL machine(s) require immediate field visit: {names}. Escalate to team lead. Do not wait for next scheduled cycle.",
+          "high": "{count} HIGH-risk machine(s) need maintenance this week: {names}. Add to priority field schedule.",
+          "degrading": "{count} machines ({pct}% of fleet) are degrading health-over-time. Investigate systemic cause: recent Windows Update batch, Intune policy change, or hardware aging cohort. Pull update history from WSUS or Intune.",
+          "complianceLow": "Only {rate}% of fleet meets the B-grade compliance threshold. Escalate fleet health report to management. Request emergency maintenance budget and accelerated field cycle.",
+          "complianceMid": "{rate}% fleet compliance (B-grade threshold). Review and remediate at-risk machines before next audit cycle. Target: >90%.",
+          "secPolicy": "Fleet SecurityScan average {score}% -- this is a policy-level problem, not per-machine. Review: Intune security baseline profile deployment, Azure AD Conditional Access enforcement, Defender for Endpoint onboarding status, and BitLocker policy scope.",
+          "secTighten": "Fleet SecurityScan average {score}%. Tighten CIS baseline via Intune configuration profiles. Focus on account lockout policies, audit settings, and screensaver lock enforcement.",
+          "hw": "Fleet PCHealth average {score}% -- systemic hardware concern. Audit device age and warranty status across fleet. Identify if degradation correlates with specific device model or purchase cohort. Consider hardware refresh proposal.",
+          "aad": "Fleet AzureADJoin average {score}%. MDM enrollment health issue across multiple machines. Check Intune Device Enrollment > Enrollment failures report in Azure portal. Verify certificate authority chain is trusted on all machines.",
+          "net": "Fleet NetworkRepair average {score}%. Network instability across multiple machines. Review GlobalProtect gateway configuration, DNS suffix search list in DHCP, and NIC driver version consistency across device models.",
+          "frequency": "Average scan frequency: {n} scans/machine. Insufficient data for reliable trend analysis. Target minimum 2 scans/machine/month to detect degradation patterns early.",
+          "stale": "Last fleet scan was {days} days ago. Schedule comprehensive field sweep to refresh machine baselines. Machines may have drifted from last known state.",
+          "good": "Fleet is in good health across all dimensions. Maintain current field schedule and scan frequency. Run weekly fleet reports to catch early degradation trends."
+        }
+      },
+      "kpi": {
+        "avgGrade": "Fleet Avg Grade",
+        "machines": "Machines",
+        "scans": "Total Scans",
+        "highRisk": "High Risk",
+        "degrading": "Degrading",
+        "improving": "Improving",
+        "compliant": "Compliant",
+        "avgScans": "Avg Scans"
+      },
+      "kpiSub": {
+        "hosts": "unique hosts",
+        "records": "scan records",
+        "critHigh": "CRIT + HIGH",
+        "prior": "vs prior scan",
+        "bGrade": "B-grade (80%+)",
+        "perMachine": "per machine"
+      },
+      "level": {
+        "CRITICAL": "CRITICAL",
+        "HIGH": "HIGH",
+        "MEDIUM": "MEDIUM",
+        "LOW": "LOW",
+        "MINIMAL": "MINIMAL",
+        "INFO": "INFO",
+        "OK": "OK",
+        "HEALTHY": "HEALTHY",
+        "UNKNOWN": "UNKNOWN"
+      },
+      "noEngineData": "No engine score data available.",
+      "comp": {
+        "overall": "Overall (B-grade)",
+        "hardware": "Hardware (PCHealth)",
+        "security": "Security",
+        "identity": "Identity",
+        "scoreMin": "Score >= 80%",
+        "ssMin": "SecurityScan >= 80%",
+        "aadMin": "AzureADJoin >= 80%",
+        "noScore": "{sub} -- no score in the history"
+      },
+      "na": "n/a",
+      "openMaster": "Open Master Report",
+      "actions": "{count} action(s)",
+      "card": {
+        "serial": "Serial:",
+        "os": "OS:",
+        "cpu": "CPU:",
+        "ram": "RAM:",
+        "ip": "IP:",
+        "techs": "Technician(s):",
+        "scans": "Scans:",
+        "trend": "Trend:",
+        "last": "{count} | Last: {date}",
+        "engines": "Engine Scores",
+        "actions": "Recommended Actions"
+      },
+      "trend": {
+        "improving": "Improving",
+        "degrading": "Degrading",
+        "stable": "Stable"
+      },
+      "category": {
+        "Baseline": "Baseline",
+        "Escalation": "Escalation",
+        "Findings": "Findings",
+        "Hardware": "Hardware",
+        "Identity": "Identity",
+        "Network": "Network",
+        "Overall": "Overall",
+        "Security": "Security",
+        "Storage": "Storage",
+        "Trend": "Trend",
+        "VPN": "VPN"
+      },
+      "title": "FieldOps Pro Fleet Report -- {date}",
+      "heading": "FLEET INTELLIGENCE DASHBOARD",
+      "meta": {
+        "technician": "Technician: {v}",
+        "period": "Period: {from} - {to}",
+        "generated": "Generated: {v}"
+      },
+      "s": {
+        "overview": "Fleet Overview",
+        "risk": "Risk Distribution",
+        "engines": "Engine Performance (Fleet Avg)",
+        "grades": "Grade Distribution",
+        "baseline": "Compliance Baseline",
+        "plan": "Fleet-Wide Action Plan",
+        "inventory": "Machine Inventory",
+        "perMachine": "Per-Machine Recommendations",
+        "techs": "Technician Activity"
+      },
+      "perMachineHint": "CRITICAL and HIGH machines are expanded by default. Click any machine to see full details and action items.",
+      "col": {
+        "hostname": "Hostname",
+        "manufacturer": "Manufacturer",
+        "model": "Model",
+        "serial": "Serial",
+        "os": "OS",
+        "grade": "Grade",
+        "score": "Score",
+        "risk": "Risk",
+        "trend": "Trend",
+        "scans": "Scans",
+        "lastSeen": "Last Seen",
+        "action": "Action",
+        "technician": "Technician",
+        "machinesVisited": "Machines Visited",
+        "totalScans": "Total Scans",
+        "avgScans": "Avg Scans/Machine"
+      },
+      "footer": {
+        "engine": "FieldOps Pro Fleet Intelligence Dashboard v{version}",
+        "generated": "Generated {date} by {tech}",
+        "analyzed": "{machines} machines / {scans} scans analyzed"
+      }
+    }
   },
   "incidentReport": {
     "category": "Category   : {category}",
@@ -1319,7 +1913,115 @@
     "report": "Report: {reportFile}",
     "report2": "Report    : {reportFile}",
     "technician": "Technician : {name}",
-    "zipExportFailed": "ZIP export failed: {message}"
+    "zipExportFailed": "ZIP export failed: {message}",
+    "html": {
+      "summary": {
+        "auto": "Routine {category} assessment of {host} ({make} {model}). {engines} diagnostic engine(s) executed with {checks} total checks. Unified grade: {grade} ({pct}%). Risk level: {risk}."
+      },
+      "actions": {
+        "ran": "Ran {name} diagnostic ({grade} {pct}%)",
+        "none": "No diagnostic engine report found in the selected window."
+      },
+      "recs": {
+        "fail": "Address {count} critical failure(s) immediately.",
+        "warn": "Review {count} warning(s) and remediate within 1 week.",
+        "security": "Security posture needs hardening - run SecurityScan with AutoFix.",
+        "identity": "Complete Azure AD enrollment for central management.",
+        "followUp": "Schedule follow-up assessment in 2 weeks.",
+        "nothing": "No warning or failure to act on. Schedule the next routine assessment.",
+        "noEngines": "Run the diagnostic engines, then generate this report again."
+      },
+      "category": {
+        "maintenance": "Maintenance",
+        "incident": "Incident",
+        "deployment": "Deployment",
+        "audit": "Audit",
+        "repair": "Repair"
+      },
+      "domain": {
+        "Hardware": "Hardware",
+        "Storage": "Storage",
+        "Network": "Network",
+        "Security": "Security",
+        "Identity": "Identity",
+        "Master": "Master"
+      },
+      "risk": {
+        "CRITICAL": "CRITICAL",
+        "HIGH": "HIGH",
+        "MEDIUM": "MEDIUM",
+        "LOW": "LOW",
+        "MINIMAL": "MINIMAL",
+        "Unknown": "UNKNOWN"
+      },
+      "riskBadge": "{risk} RISK",
+      "machine": {
+        "Manufacturer": "Manufacturer",
+        "Model": "Model",
+        "Serial": "Serial",
+        "OS": "OS",
+        "Build": "Build",
+        "RAM": "RAM",
+        "CPU": "CPU",
+        "Domain": "Domain",
+        "Hostname": "Hostname",
+        "User": "User",
+        "Admin": "Admin"
+      },
+      "yes": "True",
+      "no": "False",
+      "moreFindings": "... and {count} more findings",
+      "title": "Incident Report",
+      "heading": "FIELDOPS PRO -- INCIDENT REPORT",
+      "subtitle": "Field Operations Diagnostic Assessment",
+      "meta": {
+        "incidentId": "Incident ID",
+        "category": "Category",
+        "date": "Date",
+        "hostname": "Hostname",
+        "technician": "Technician",
+        "region": "Region"
+      },
+      "unified": "Unified Health Score: {label}",
+      "stats": {
+        "passed": "{count} Passed",
+        "warnings": "{count} Warnings",
+        "failures": "{count} Failures",
+        "checks": "{count} Total Checks",
+        "engines": "{count} Engines"
+      },
+      "s1": "1. Executive Summary",
+      "s2": "2. Machine Identity",
+      "s3": "3. Diagnostic Engine Results",
+      "col": {
+        "engine": "Engine",
+        "domain": "Domain",
+        "grade": "Grade",
+        "score": "Score",
+        "pass": "Pass",
+        "warn": "Warn",
+        "fail": "Fail",
+        "checks": "Checks",
+        "scanTime": "Scan Time",
+        "check": "Check",
+        "finding": "Finding"
+      },
+      "s4count": "4. Findings ({count} total)",
+      "s4": "4. Findings",
+      "s4none": "No warnings or failures detected across all engines.",
+      "s5": "5. Actions Taken",
+      "s6": "6. Recommendations",
+      "s7": "7. Linked Reports",
+      "sig": {
+        "technician": "Technician",
+        "signature": "Signature",
+        "date": "Date",
+        "reference": "Incident Reference",
+        "machine": "Machine",
+        "serial": "Serial"
+      },
+      "footer": "Incident Report"
+    }
   },
   "fieldOps": {
     "aiAnalysisEngineCross": "AI ANALYSIS ENGINE - Cross-Domain Intelligence",
@@ -1348,7 +2050,169 @@
     "target": "Target     : {hostname} ({manufacturer} {model})",
     "technician": "Technician : {name}",
     "totalChecksEnginesS": "TOTAL         : {totalChecks} checks | {engines} engines | {totalElapsed}s",
-    "unifiedGrade": "UNIFIED GRADE : {grade} ({pct}%)"
+    "unifiedGrade": "UNIFIED GRADE : {grade} ({pct}%)",
+    "html": {
+      "chains": {
+        "ransomware": {
+          "name": "Ransomware Exposure",
+          "root": "Missing endpoint protection stack",
+          "impact": "Complete data loss, file encryption, lateral spread",
+          "fix": "1) Enable Defender RT. 2) Enable ASR ransomware rule. 3) Enable BitLocker."
+        },
+        "lateral": {
+          "name": "Lateral Movement",
+          "root": "Legacy protocol + unprotected credentials + missing patches",
+          "impact": "Network-wide compromise via EternalBlue/WannaCry path",
+          "fix": "Disable SMBv1 immediately. Enable LSA PPL. Apply all Windows Updates."
+        },
+        "theft": {
+          "name": "Physical Theft Exposure",
+          "root": "No data-at-rest protection + authentication bypass",
+          "impact": "Full data breach, GDPR non-compliance, identity theft",
+          "fix": "Enable BitLocker. Disable auto-logon. Disable Guest account."
+        },
+        "interception": {
+          "name": "Network Interception",
+          "root": "Untrusted network + no tunnel + weak credential protection",
+          "impact": "Credential theft, session hijacking",
+          "fix": "Connect VPN on untrusted networks. Enable LSA PPL."
+        },
+        "compliance": {
+          "name": "Compliance Failure",
+          "root": "Device not under management",
+          "impact": "Blocked from corporate resources via Conditional Access",
+          "fix": "Azure AD Join. Enable BitLocker. Apply updates. Enable firewall."
+        },
+        "persistence": {
+          "name": "Stealth Persistence",
+          "root": "Missing detection and prevention controls",
+          "impact": "Undetectable malware persistence, no forensic trail",
+          "fix": "Enable Script Block Logging. Remove PS v2. Enable ASR. Fix UAC."
+        },
+        "performance": {
+          "name": "Performance Degradation",
+          "root": "Accumulated maintenance debt",
+          "impact": "Slow apps, long boot, potential hardware failure",
+          "fix": "Clean temp files. Free disk space. Update drivers. Check cooling."
+        },
+        "connectivity": {
+          "name": "Connectivity Fragility",
+          "root": "Poor WiFi signal quality",
+          "impact": "App timeouts, VPN drops, Teams call issues",
+          "fix": "Move closer to AP. Switch to 5GHz. Consider Ethernet."
+        }
+      },
+      "domain": {
+        "hardware": "Hardware",
+        "storage": "Storage",
+        "network": "Network",
+        "security": "Security",
+        "identity": "Identity",
+        "encryption": "Encryption",
+        "patching": "Patching"
+      },
+      "level": {
+        "critical": "CRITICAL",
+        "high": "HIGH",
+        "medium": "MEDIUM",
+        "low": "LOW",
+        "minimal": "MINIMAL"
+      },
+      "trend": {
+        "stable": "STABLE",
+        "degrading": "DEGRADING",
+        "atRisk": "AT RISK",
+        "title": "Health Prediction",
+        "value": "{trend} ({count} risk indicators active)"
+      },
+      "openReport": "Open Report",
+      "checksCount": "{count} checks",
+      "passShort": "{count}P",
+      "warnShort": "{count}W",
+      "failShort": "{count}F",
+      "chain": {
+        "root": "Root:",
+        "impact": "Impact:",
+        "fix": "Fix:",
+        "meta": "Domains: {domains} | Factors: {factors} ({matched}/{total}) | ~{min} min"
+      },
+      "noChains": "No risk chains - system well-defended",
+      "quickWin": "QUICK WIN",
+      "roadmapMeta": "Priority: {priority} | ~{min} min | {domains}",
+      "sys": {
+        "manufacturer": "Manufacturer",
+        "model": "Model",
+        "serial": "Serial",
+        "os": "OS",
+        "build": "Build",
+        "ram": "RAM",
+        "cpu": "CPU",
+        "cores": "Cores",
+        "domain": "Domain",
+        "userName": "User"
+      },
+      "htmlTitle": "FieldOps Master | {host}",
+      "title": "FIELDOPS PRO -- MASTER REPORT",
+      "subtitle": "Multi-engine cross-domain intelligence with risk chain analysis",
+      "meta": {
+        "host": "Host",
+        "machine": "Machine",
+        "tech": "Tech",
+        "date": "Date",
+        "duration": "Duration",
+        "checks": "Checks",
+        "engines": "Engines",
+        "incident": "Incident"
+      },
+      "unified": "Unified: {pct}%",
+      "rawPenalty": "raw {raw}% - {pts}pt",
+      "chainsCount": "{count} chains",
+      "indCount": "{count} ind.",
+      "exec": {
+        "title": "Executive Summary",
+        "body": "{host} ({machine}) assessed by {tech} on {date}. {engines} engines ran {checks} checks in {sec}s. Grade: {grade} ({pct}%). Risk: {risk}. {chains} risk chain(s). {inds} indicators.",
+        "quickWins": "{count} quick win(s).",
+        "incident": "Incident: {id}.",
+        "notes": "Notes: {notes}"
+      },
+      "engineResults": "Engine Results",
+      "insights": "Engine Insights",
+      "riskChains": "Risk Chains",
+      "roadmap": "Remediation Roadmap",
+      "indicators": "Risk Indicators ({active}/{total} active)",
+      "systemInfo": "System Info",
+      "sessionLog": "Session Log ({count})",
+      "col": {
+        "time": "Time",
+        "action": "Action",
+        "detail": "Detail",
+        "result": "Result"
+      },
+      "footer": "FIELDOPS PRO {version} | {date} | {checks} checks | {engines} engines | {sec}s | {host} | {tech}",
+      "history": {
+        "vs": "vs {date}",
+        "was": "was {grade} {pct}%"
+      }
+    },
+    "insight": {
+      "hwGood": "Hardware excellent.",
+      "hwOk": "Hardware OK, {count} warning(s).",
+      "hwPoor": "Hardware poor. {count} failure(s).",
+      "diskGood": "Storage healthy.",
+      "diskOk": "Storage has minor issues.",
+      "diskCleanup": "Cleanup recommended.",
+      "diskPoor": "Storage at risk.",
+      "netGood": "Network strong.",
+      "netOk": "Network OK.",
+      "netNoVpn": "VPN disconnected.",
+      "netPoor": "Network has problems.",
+      "secGood": "Security strong.",
+      "secOk": "Security needs work. {count} gaps.",
+      "secPoor": "Security weak. Harden urgently.",
+      "idGood": "Enrollment ready.",
+      "idOk": "Enrollment possible with prep.",
+      "idPoor": "Enrollment blocked."
+    }
   },
   "testInstall": {
     "caveats": "USABLE, WITH CAVEATS",

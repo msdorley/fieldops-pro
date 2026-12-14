@@ -13,7 +13,9 @@
       product's). The product version has one source, CONFIG\version.json
       (Phase 7, 7.0-D2), and the reports read it.
     - The reports were English whatever the operator's language: the page
-      now declares and uses the console language.
+      now declares and uses the console language. v0.10.1 extends this to
+      the ten other engine reports, and to engine reports run from the
+      master (FIELDOPS_REPORT_LANGUAGE).
 #>
 
 BeforeAll {
@@ -111,5 +113,119 @@ Describe 'The master report claims no AI it does not use' -Tag 'Slow' {
     }
     It 'does not call itself AI-powered or show AI insights' {
         $script:Src | Should -Not -Match 'AI-POWERED|AI Insights'
+    }
+}
+
+Describe 'Every engine report follows the console language (v0.10.1)' -Tag 'Slow' -ForEach @(
+    @{ Rel = 'SCRIPTS\Security\Invoke-SecurityScan.ps1';        Ns = 'securityScan' }
+    @{ Rel = 'SCRIPTS\Core\Invoke-FieldOps.ps1';                Ns = 'fieldOps' }
+    @{ Rel = 'SCRIPTS\Deployment\Invoke-AzureADJoin.ps1';       Ns = 'azureADJoin' }
+    @{ Rel = 'SCRIPTS\Diagnostics\Invoke-DiskAnalysis.ps1';     Ns = 'diskAnalysis' }
+    @{ Rel = 'SCRIPTS\Core\Invoke-AutoFix.ps1';                 Ns = 'autoFix' }
+    @{ Rel = 'SCRIPTS\Reporting\New-IncidentReport.ps1';        Ns = 'incidentReport' }
+    @{ Rel = 'SCRIPTS\Deployment\Invoke-SoftwareDeploy.ps1';    Ns = 'softwareDeploy' }
+    @{ Rel = 'SCRIPTS\Core\Invoke-Playbook.ps1';                Ns = 'playbook' }
+    @{ Rel = 'SCRIPTS\Core\Invoke-ComplianceDiff.ps1';          Ns = 'complianceDiff' }
+    @{ Rel = 'SCRIPTS\Core\Invoke-FleetReport.ps1';             Ns = 'fleetReport' }
+) {
+    # v0.10.0 wrote these ten reports in English whatever the operator's
+    # language. Their text now comes from the bundles under <ns>.html.*;
+    # check names, values and JSON data stay English.
+    BeforeAll {
+        $script:Src  = Get-Src $Rel
+        $script:Html = [regex]::Match($script:Src, '(?s)<!DOCTYPE html>.*?</html>').Value
+        $script:Bundles = @{}
+        foreach ($lang in @('en', 'fr')) {
+            $script:Bundles[$lang] = Get-Content -LiteralPath (Join-Path $script:RepoRoot "CONFIG\lang\$lang.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+        }
+        function Resolve-BundleKey($Bundle, [string]$Key) {
+            $node = $Bundle
+            foreach ($part in $Key.Split('.')) {
+                if ($null -eq $node -or -not ($node.PSObject.Properties.Name -contains $part)) { return $null }
+                $node = $node.$part
+            }
+            return $node
+        }
+    }
+    It '<Rel> declares the report language' {
+        $script:Html | Should -Match 'lang="\$reportLang"'
+        $script:Html | Should -Not -Match 'lang="en"'
+    }
+    It '<Rel> takes its report text from <Ns>.html.*' {
+        $script:Src | Should -Match ("L '" + $Ns + '\.html\.')
+    }
+    It '<Rel> has every <Ns>.html key it names in both bundles' {
+        $keys = @([regex]::Matches($script:Src, "L '(" + $Ns + "\.html\.[A-Za-z0-9_.]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        $keys.Count | Should -BeGreaterThan 0
+        $missing = @(foreach ($k in $keys) { foreach ($lang in @('en', 'fr')) {
+            if (-not ((Resolve-BundleKey $script:Bundles[$lang] $k) -is [string])) { "$lang $k" } } })
+        $missing | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'The incident report reads engine numbers that do not depend on language (v0.10.1)' -Tag 'Slow' {
+    # It scraped 'Pass', 'Warn', 'Fail' and 'Grade:' out of the engine pages,
+    # so French pages gave it 0 checks. The engines now embed their numbers
+    # in a JSON block, and the incident report reads that first.
+    It '<_> embeds the fieldops-report-data block in its page' -ForEach @(
+        'SCRIPTS\Diagnostics\Invoke-PCHealth.ps1', 'SCRIPTS\Diagnostics\Invoke-DiskAnalysis.ps1',
+        'SCRIPTS\Network\Invoke-NetRepair.ps1', 'SCRIPTS\Security\Invoke-SecurityScan.ps1',
+        'SCRIPTS\Deployment\Invoke-AzureADJoin.ps1', 'SCRIPTS\Core\Invoke-FieldOps.ps1'
+    ) {
+        $src  = Get-Src $_
+        $html = [regex]::Match($src, '(?s)<!DOCTYPE html>.*?</html>').Value
+        $src  | Should -Match 'id="fieldops-report-data"'
+        $html | Should -Match '\$reportDataBlock'
+    }
+    It 'New-IncidentReport reads the block before falling back to scraping' {
+        $src = Get-Src 'SCRIPTS\Reporting\New-IncidentReport.ps1'
+        $src | Should -Match 'id="fieldops-report-data"'
+        $src.IndexOf('fieldops-report-data') | Should -BeLessThan $src.IndexOf('# Extract grade')
+    }
+}
+
+Describe 'Run from the master, engine reports follow the operator language (v0.10.1)' -Tag 'Slow' {
+    It 'the master passes its language to the engines it runs' {
+        Get-Src 'SCRIPTS\Core\Invoke-FieldOps.ps1' | Should -Match "FIELDOPS_REPORT_LANGUAGE'\]\s*=\s*\(Get-CurrentLocale\)"
+    }
+    It '<_> switches to the report language around its page and back' -ForEach @(
+        'SCRIPTS\Diagnostics\Invoke-PCHealth.ps1', 'SCRIPTS\Diagnostics\Invoke-DiskAnalysis.ps1',
+        'SCRIPTS\Network\Invoke-NetRepair.ps1', 'SCRIPTS\Security\Invoke-SecurityScan.ps1',
+        'SCRIPTS\Deployment\Invoke-AzureADJoin.ps1'
+    ) {
+        $src = Get-Src $_
+        $src | Should -Match 'Enter-ReportLocale'
+        $src | Should -Match 'Exit-ReportLocale -Previous'
+    }
+}
+
+Describe 'Enter-ReportLocale and Exit-ReportLocale (v0.10.1)' -Tag 'Slow' {
+    BeforeAll {
+        $script:SavedEnv = $env:FIELDOPS_REPORT_LANGUAGE
+        Import-Module (Join-Path $script:RepoRoot 'SCRIPTS\Core\FieldOps-Locale.psm1') -Force -DisableNameChecking
+        $script:SavedLang = Get-CurrentLocale
+        $null = Initialize-Locale -ConfigDir (Join-Path $script:RepoRoot 'CONFIG') -Language 'en'
+    }
+    AfterAll {
+        $env:FIELDOPS_REPORT_LANGUAGE = $script:SavedEnv
+        if ($script:SavedLang) { $null = Initialize-Locale -ConfigDir (Join-Path $script:RepoRoot 'CONFIG') -Language $script:SavedLang }
+    }
+    It 'switches to the requested language and returns the previous one' {
+        $env:FIELDOPS_REPORT_LANGUAGE = 'fr'
+        $prev = Enter-ReportLocale
+        $prev | Should -Be 'en'
+        Get-CurrentLocale | Should -Be 'fr'
+        Exit-ReportLocale -Previous $prev
+        Get-CurrentLocale | Should -Be 'en'
+    }
+    It 'does nothing when no report language is set' {
+        $env:FIELDOPS_REPORT_LANGUAGE = ''
+        Enter-ReportLocale | Should -Be ''
+        Get-CurrentLocale | Should -Be 'en'
+    }
+    It 'ignores a language that has no bundle' {
+        $env:FIELDOPS_REPORT_LANGUAGE = 'xx'
+        Enter-ReportLocale | Should -Be ''
+        Get-CurrentLocale | Should -Be 'en'
     }
 }

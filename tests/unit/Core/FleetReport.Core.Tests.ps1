@@ -99,7 +99,8 @@ Describe 'Incident report and dashboard on an empty stick' -Tag 'Fast' {
         $script:Inc | Should -Match "'MINIMAL'\{'#4caf50'\}default\{'#9e9e9e'\}"
     }
     It 'shows N/A instead of a 0% unified score when there is no master history' {
-        $script:Inc | Should -Match 'Unified Health Score: \$unifiedLabel'
+        # v0.10.1: the heading is translated; it still shows $unifiedLabel.
+        $script:Inc | Should -Match "'Unified Health Score: \{label\}' @\{ label = \`$unifiedLabel \}"
     }
     It 'never prints a lone dot as the actions taken' {
         $script:Inc | Should -Match 'if \(\$actionParts\.Count -gt 0\)'

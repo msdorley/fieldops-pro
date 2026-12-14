@@ -660,6 +660,17 @@ function Install-Package {
 # ==============================================================================
 # REPORT GENERATOR
 # ==============================================================================
+function Get-SdStatusText([string]$Value) {
+    # Literal keys, so the routing audit can check every one.
+    switch ($Value) {
+        'Success' { L 'softwareDeploy.html.status.Success' 'Success' }
+        'SuccessRebootNeeded' { L 'softwareDeploy.html.status.SuccessRebootNeeded' 'Success (reboot needed)' }
+        'AlreadyInstalled' { L 'softwareDeploy.html.status.AlreadyInstalled' 'Already installed' }
+        'NoFile' { L 'softwareDeploy.html.status.NoFile' 'No installer file' }
+        'Failed' { L 'softwareDeploy.html.status.Failed' 'Failed' }
+        default { $Value }
+    }
+}
 function New-DeploymentReport {
     param([array]$Results, [PSCustomObject]$SysEnv)
     $ts = Get-Date -Format 'yyyyMMdd_HHmmss'
@@ -683,7 +694,9 @@ function New-DeploymentReport {
             default               { '#aaaaaa' }
         }
         $tsec = "$($_.TimeSec)s"
-        "<tr><td>$($_.Name)</td><td style='color:$color;font-weight:bold'>$($_.Status)</td>
+        # Status names are identifiers in the JSON; this is how the report shows them.
+        $statusText = Get-SdStatusText ([string]$_.Status)
+        "<tr><td>$($_.Name)</td><td style='color:$color;font-weight:bold'>$statusText</td>
          <td style='color:#aaa'>$($_.Message)</td>
          <td style='text-align:center'>$(if($_.Verified){'OK'}else{'--'})</td>
          <td style='color:#aaa'>$tsec</td></tr>"
@@ -694,8 +707,10 @@ function New-DeploymentReport {
     $ProductVersion = ''
     try { $ProductVersion = 'v' + [string](Get-Content -LiteralPath (Join-Path (Join-Path $usbRoot 'CONFIG') 'version.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).product } catch { }
     if ($ProductVersion -eq 'v') { $ProductVersion = '' }
+    $reportLang = 'en'
+    if ($script:SdLocaleReady) { try { $reportLang = Get-CurrentLocale } catch { } }
     @"
-<!DOCTYPE html><html><head><meta charset='UTF-8'><title>FieldOps Pro Deploy Report</title>
+<!DOCTYPE html><html lang="$reportLang"><head><meta charset='UTF-8'><title>$(L 'softwareDeploy.html.title' 'FieldOps Pro Deploy Report')</title>
 <style>body{background:#0d0d0d;color:#e0e0e0;font-family:Consolas,monospace;padding:20px}
 h1{color:#00ccff;border-bottom:2px solid #00ccff;padding-bottom:10px}
 table{width:100%;border-collapse:collapse;margin-top:20px}
@@ -703,12 +718,12 @@ th{background:#1a1a2e;color:#00ccff;padding:10px;text-align:left}
 td{padding:8px;border-bottom:1px solid #222}
 .meta{background:#111;border:1px solid #333;padding:15px;border-radius:4px;margin-bottom:20px}
 .meta span{color:#00ccff}</style></head><body>
-<h1>FIELDOPS PRO $ProductVersion -- DEPLOYMENT REPORT</h1>
+<h1>$(L 'softwareDeploy.html.heading' 'FIELDOPS PRO {version} -- DEPLOYMENT REPORT' @{ version = $ProductVersion })</h1>
 <div class='meta'>
-<span>Host:</span> $hn &nbsp;<span>Date:</span> $($SysEnv.Timestamp) &nbsp;
-<span>OS:</span> $($SysEnv.OS) &nbsp;<span>AAD:</span> $($SysEnv.AADStatus) &nbsp;
-<span>Free C:</span> $($SysEnv.FreeGB) GB</div>
-<table><tr><th>Application</th><th>Status</th><th>Message</th><th>Verified</th><th>Time</th></tr>
+<span>$(L 'softwareDeploy.html.meta.host' 'Host:')</span> $hn &nbsp;<span>$(L 'softwareDeploy.html.meta.date' 'Date:')</span> $($SysEnv.Timestamp) &nbsp;
+<span>$(L 'softwareDeploy.html.meta.os' 'OS:')</span> $($SysEnv.OS) &nbsp;<span>$(L 'softwareDeploy.html.meta.aad' 'AAD:')</span> $($SysEnv.AADStatus) &nbsp;
+<span>$(L 'softwareDeploy.html.meta.free' 'Free C:')</span> $($SysEnv.FreeGB) GB</div>
+<table><tr><th>$(L 'softwareDeploy.html.col.app' 'Application')</th><th>$(L 'softwareDeploy.html.col.status' 'Status')</th><th>$(L 'softwareDeploy.html.col.message' 'Message')</th><th>$(L 'softwareDeploy.html.col.verified' 'Verified')</th><th>$(L 'softwareDeploy.html.col.time' 'Time')</th></tr>
 $($rows -join "`n")</table>
 <p style='color:#444;font-size:12px;text-align:center;margin-top:30px'>FieldOps Pro $ProductVersion</p>
 </body></html>

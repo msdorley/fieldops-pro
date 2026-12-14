@@ -1674,13 +1674,53 @@ function New-RollbackScript {
 # ==============================================================
 # HTML REPORT GENERATOR
 # ==============================================================
+function Get-CdOverallText([string]$Value) {
+    # Literal keys, so the routing audit can check every one.
+    switch ($Value) {
+        'IMPROVED' { L 'complianceDiff.html.overall.IMPROVED' 'IMPROVED' }
+        'NEUTRAL' { L 'complianceDiff.html.overall.NEUTRAL' 'NEUTRAL' }
+        'DEGRADED' { L 'complianceDiff.html.overall.DEGRADED' 'DEGRADED' }
+        'SUSPICIOUS' { L 'complianceDiff.html.overall.SUSPICIOUS' 'SUSPICIOUS' }
+        default { $Value }
+    }
+}
+function Get-CdTypeText([string]$Value) {
+    # Literal keys, so the routing audit can check every one.
+    switch ($Value) {
+        'ADDED' { L 'complianceDiff.html.type.ADDED' 'ADDED' }
+        'REMOVED' { L 'complianceDiff.html.type.REMOVED' 'REMOVED' }
+        'MODIFIED' { L 'complianceDiff.html.type.MODIFIED' 'MODIFIED' }
+        default { $Value }
+    }
+}
+function Get-CdClassText([string]$Value) {
+    # Literal keys, so the routing audit can check every one.
+    switch ($Value) {
+        'Improvement' { L 'complianceDiff.html.class.Improvement' 'Improvement' }
+        'Regression' { L 'complianceDiff.html.class.Regression' 'Regression' }
+        'Suspicious' { L 'complianceDiff.html.class.Suspicious' 'Suspicious' }
+        'Neutral' { L 'complianceDiff.html.class.Neutral' 'Neutral' }
+        default { $Value }
+    }
+}
+function Get-CdSeverityText([string]$Value) {
+    # Literal keys, so the routing audit can check every one.
+    switch ($Value) {
+        'Critical' { L 'complianceDiff.html.severity.Critical' 'Critical' }
+        'High' { L 'complianceDiff.html.severity.High' 'High' }
+        'Medium' { L 'complianceDiff.html.severity.Medium' 'Medium' }
+        'Low' { L 'complianceDiff.html.severity.Low' 'Low' }
+        'Info' { L 'complianceDiff.html.severity.Info' 'Info' }
+        default { $Value }
+    }
+}
 function New-DiffReport {
     param($BeforeSnap, $AfterSnap, $AllChanges, $AiResult, [string]$RollbackPath)
 
     $changeArr = @($AllChanges)
     $genTime   = $NOW.ToString('yyyy-MM-dd HH:mm:ss')
-    $bTime     = if ($BeforeSnap.Timestamp) { [datetime]::Parse($BeforeSnap.Timestamp).ToString('yyyy-MM-dd HH:mm:ss') } else { 'Unknown' }
-    $aTime     = if ($AfterSnap.Timestamp)  { [datetime]::Parse($AfterSnap.Timestamp).ToString('yyyy-MM-dd HH:mm:ss') }  else { 'Unknown' }
+    $bTime     = if ($BeforeSnap.Timestamp) { [datetime]::Parse($BeforeSnap.Timestamp).ToString('yyyy-MM-dd HH:mm:ss') } else { L 'complianceDiff.html.unknown' 'Unknown' }
+    $aTime     = if ($AfterSnap.Timestamp)  { [datetime]::Parse($AfterSnap.Timestamp).ToString('yyyy-MM-dd HH:mm:ss') }  else { L 'complianceDiff.html.unknown' 'Unknown' }
 
     $improvements= @($changeArr | Where-Object { $_.LocalClass -eq 'Improvement' -or ($AiResult -and (Get-AiClass $AiResult $_.Item) -eq 'Improvement') }).Count
     $regressions = @($changeArr | Where-Object { $_.LocalClass -eq 'Regression'  -or ($AiResult -and (Get-AiClass $AiResult $_.Item) -eq 'Regression') }).Count
@@ -1698,6 +1738,10 @@ function New-DiffReport {
         default      { '#94a3b8' }
     }
 
+    # Assessment names are identifiers (and the AI's answer); this is how the report shows them.
+    $overallText  = Get-CdOverallText ([string]$overall)
+    $reportLang = 'en'
+    if ($script:CdLocaleReady) { try { $reportLang = Get-CurrentLocale } catch { } }
     $secDelta     = if ($AiResult -and $null -ne $AiResult.securityDelta) { $AiResult.securityDelta } else { $improvements - ($regressions * 3) - ($suspicious * 5) }
     $secDeltaColor= if ($secDelta -gt 0) { '#22c55e' } elseif ($secDelta -lt 0) { '#ef4444' } else { '#94a3b8' }
     $secDeltaStr  = if ($secDelta -gt 0) { "+$secDelta" } else { "$secDelta" }
@@ -1725,14 +1769,14 @@ function New-DiffReport {
         }
 
         $aiHtml = @"
-<div class="section-title">AI ANALYSIS -- $AI_MODEL</div>
+<div class="section-title">$(L 'complianceDiff.html.ai.section' 'AI ANALYSIS -- {model}' @{ model = $AI_MODEL })</div>
 <div class="card" style="margin-bottom:16px">
-  <div class="card-label">Executive Summary</div>
+  <div class="card-label">$(L 'complianceDiff.html.ai.exec' 'Executive Summary')</div>
   <div style="color:#cbd5e1;line-height:1.7;font-size:13px">$execSum</div>
   $(if ($compNote) { "<div style='color:#64748b;font-size:11px;margin-top:10px;border-top:1px solid #334155;padding-top:10px'>$compNote</div>" })
 </div>
-$(if ($suspHtml) { "<div class='card' style='border-left:3px solid #f97316;margin-bottom:16px'><div class='card-label' style='color:#f97316'>Suspicious Findings</div>$suspHtml</div>" })
-$(if ($recHtml) { "<div class='card' style='margin-bottom:16px'><div class='card-label'>Prioritized Recommendations</div>$recHtml</div>" })
+$(if ($suspHtml) { "<div class='card' style='border-left:3px solid #f97316;margin-bottom:16px'><div class='card-label' style='color:#f97316'>$(L 'complianceDiff.html.ai.suspicious' 'Suspicious Findings')</div>$suspHtml</div>" })
+$(if ($recHtml) { "<div class='card' style='margin-bottom:16px'><div class='card-label'>$(L 'complianceDiff.html.ai.recs' 'Prioritized Recommendations')</div>$recHtml</div>" })
 "@
     }
 
@@ -1783,13 +1827,16 @@ $(if ($recHtml) { "<div class='card' style='margin-bottom:16px'><div class='card
         $riskVal  = if ($ch.PSObject.Properties['RiskScore']) { $ch.RiskScore } else { 0 }
         $riskColor= if ($riskVal -ge 20) { '#ef4444' } elseif ($riskVal -ge 10) { '#f97316' } elseif ($riskVal -gt 0) { '#eab308' } elseif ($riskVal -lt 0) { '#22c55e' } else { '#64748b' }
 
+        $typeText  = Get-CdTypeText ([string]$ch.ChangeType)
+        $classText = Get-CdClassText ([string]$class)
+        $sevText   = Get-CdSeverityText ([string]$sev)
         $rowsHtml += @"
 <tr>
-  <td><span class="badge" style="background:$(${typeColor})22;color:$typeColor;border:1px solid $typeColor">$($ch.ChangeType)</span></td>
+  <td><span class="badge" style="background:$(${typeColor})22;color:$typeColor;border:1px solid $typeColor">$typeText</span></td>
   <td style="color:#94a3b8;font-size:11px">$($ch.Category)</td>
   <td style="color:#e2e8f0;font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="$($ch.Item)">$($ch.Item)</td>
-  <td><span class="badge" style="background:$(${cColor})22;color:$cColor;border:1px solid $cColor">$class</span></td>
-  <td><span class="badge" style="background:$(${sColor})22;color:$sColor;border:1px solid $sColor">$sev</span></td>
+  <td><span class="badge" style="background:$(${cColor})22;color:$cColor;border:1px solid $cColor">$classText</span></td>
+  <td><span class="badge" style="background:$(${sColor})22;color:$sColor;border:1px solid $sColor">$sevText</span></td>
   <td style="color:$riskColor;font-size:11px;font-weight:bold;text-align:center">$riskVal</td>
   <td style="color:#a855f7;font-size:10px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="$mitreVal">$mitreVal</td>
   <td style="color:#64748b;font-size:10px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="$bStrRaw">$bTrunc</td>
@@ -1801,15 +1848,16 @@ $(if ($recHtml) { "<div class='card' style='margin-bottom:16px'><div class='card
     }
 
     $rbName = [IO.Path]::GetFileName($RollbackPath)
-    $incText= if ($IncidentId) { $IncidentId } else { 'N/A' }
+    $incText= if ($IncidentId) { $IncidentId } else { L 'complianceDiff.html.na' 'N/A' }
+    $aiText = if ($AiResult) { $AI_MODEL } else { L 'complianceDiff.html.localRules' 'Local Rules' }
 
     return @"
 <!DOCTYPE html>
-<html lang="en">
+<html lang="$reportLang">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Compliance Diff -- $HOSTNAME -- $($NOW.ToString('yyyy-MM-dd'))</title>
+<title>$(L 'complianceDiff.html.title' 'Compliance Diff -- {host} -- {date}' @{ host = $HOSTNAME; date = $NOW.ToString('yyyy-MM-dd') })</title>
 <style>
 * { box-sizing:border-box; margin:0; padding:0; }
 body { background:#0f172a; color:#e2e8f0; font-family:'Consolas','Courier New',monospace; padding:24px; }
@@ -1840,60 +1888,57 @@ tr:hover td { background:rgba(56,189,248,0.03); }
 <body>
 
 <div class="header">
-  <div style="font-size:11px;color:#64748b;letter-spacing:2px;margin-bottom:6px">FIELDOPS PRO -- AI COMPLIANCE DIFF ENGINE v$ProductVersion</div>
-  <h1>COMPLIANCE DIFF REPORT</h1>
+  <div style="font-size:11px;color:#64748b;letter-spacing:2px;margin-bottom:6px">$(L 'complianceDiff.html.engine' 'FIELDOPS PRO -- AI COMPLIANCE DIFF ENGINE v{version}' @{ version = $ProductVersion })</div>
+  <h1>$(L 'complianceDiff.html.heading' 'COMPLIANCE DIFF REPORT')</h1>
   <div style="font-size:14px;color:#94a3b8;margin-top:6px">$HOSTNAME</div>
   <div class="meta">
-    <span>Technician: $techName</span>
-    <span>Ticket: $incText</span>
-    <span>Before: $bTime</span>
-    <span>After: $aTime</span>
-    <span>Total Changes: $($changeArr.Count)</span>
-    <span>AI: $(if ($AiResult) { $AI_MODEL } else { 'Local Rules' })</span>
+    <span>$(L 'complianceDiff.html.meta.technician' 'Technician: {v}' @{ v = $techName })</span>
+    <span>$(L 'complianceDiff.html.meta.ticket' 'Ticket: {v}' @{ v = $incText })</span>
+    <span>$(L 'complianceDiff.html.meta.before' 'Before: {v}' @{ v = $bTime })</span>
+    <span>$(L 'complianceDiff.html.meta.after' 'After: {v}' @{ v = $aTime })</span>
+    <span>$(L 'complianceDiff.html.meta.total' 'Total Changes: {v}' @{ v = $changeArr.Count })</span>
+    <span>$(L 'complianceDiff.html.meta.ai' 'AI: {v}' @{ v = $aiText })</span>
   </div>
 </div>
 
 <div class="status-banner" style="background:$($overallColor)11;color:$overallColor;border-color:$overallColor">
-  $overall
+  $overallText
 </div>
 
 <div class="kpi-grid">
-  <div class="kpi"><div class="v" style="color:#38bdf8">$($changeArr.Count)</div><div class="l">Total Changes</div></div>
-  <div class="kpi"><div class="v" style="color:#22c55e">$improvements</div><div class="l">Improvements</div></div>
-  <div class="kpi"><div class="v" style="color:#ef4444">$regressions</div><div class="l">Regressions</div></div>
-  <div class="kpi"><div class="v" style="color:#f97316">$suspicious</div><div class="l">Suspicious</div></div>
-  <div class="kpi"><div class="v" style="color:#94a3b8">$neutral</div><div class="l">Neutral</div></div>
-  <div class="kpi"><div class="v" style="color:$secDeltaColor">$secDeltaStr</div><div class="l">Security Delta</div></div>
+  <div class="kpi"><div class="v" style="color:#38bdf8">$($changeArr.Count)</div><div class="l">$(L 'complianceDiff.html.kpi.total' 'Total Changes')</div></div>
+  <div class="kpi"><div class="v" style="color:#22c55e">$improvements</div><div class="l">$(L 'complianceDiff.html.kpi.improvements' 'Improvements')</div></div>
+  <div class="kpi"><div class="v" style="color:#ef4444">$regressions</div><div class="l">$(L 'complianceDiff.html.kpi.regressions' 'Regressions')</div></div>
+  <div class="kpi"><div class="v" style="color:#f97316">$suspicious</div><div class="l">$(L 'complianceDiff.html.kpi.suspicious' 'Suspicious')</div></div>
+  <div class="kpi"><div class="v" style="color:#94a3b8">$neutral</div><div class="l">$(L 'complianceDiff.html.kpi.neutral' 'Neutral')</div></div>
+  <div class="kpi"><div class="v" style="color:$secDeltaColor">$secDeltaStr</div><div class="l">$(L 'complianceDiff.html.kpi.delta' 'Security Delta')</div></div>
 </div>
 
 $aiHtml
 
-<div class="section-title">Full Change Log ($($changeArr.Count) changes)</div>
+<div class="section-title">$(L 'complianceDiff.html.log' 'Full Change Log ({count} changes)' @{ count = $changeArr.Count })</div>
 <div style="overflow-x:auto;margin-bottom:32px">
 <table>
 <thead><tr>
-  <th>Type</th><th>Category</th><th>Item</th>
-  <th>Classification</th><th>Severity</th><th>Risk</th><th>MITRE ATT&amp;CK</th>
-  <th>Before</th><th>After</th>
-  <th>Explanation</th><th>CIS/NIST</th>
+  <th>$(L 'complianceDiff.html.col.type' 'Type')</th><th>$(L 'complianceDiff.html.col.category' 'Category')</th><th>$(L 'complianceDiff.html.col.item' 'Item')</th><th>$(L 'complianceDiff.html.col.class' 'Classification')</th><th>$(L 'complianceDiff.html.col.severity' 'Severity')</th><th>$(L 'complianceDiff.html.col.risk' 'Risk')</th><th>$(L 'complianceDiff.html.col.mitre' 'MITRE ATT&amp;CK')</th><th>$(L 'complianceDiff.html.col.before' 'Before')</th><th>$(L 'complianceDiff.html.col.after' 'After')</th><th>$(L 'complianceDiff.html.col.expl' 'Explanation')</th><th>$(L 'complianceDiff.html.col.cis' 'CIS/NIST')</th>
 </tr></thead>
 <tbody>$rowsHtml</tbody>
 </table>
 </div>
 
-<div class="section-title">Rollback Script</div>
+<div class="section-title">$(L 'complianceDiff.html.rb.section' 'Rollback Script')</div>
 <div class="card" style="margin-bottom:32px">
-  <div class="card-label">Auto-generated rollback commands</div>
+  <div class="card-label">$(L 'complianceDiff.html.rb.label' 'Auto-generated rollback commands')</div>
   <div style="color:#cbd5e1;font-size:12px">
-    Rollback script saved to: <span style="color:#38bdf8">$RollbackPath</span><br>
-    Run this script in an elevated PowerShell session to reverse applied changes.<br>
-    <strong style="color:#f97316">IMPORTANT:</strong> Review every command before running. Test in isolated environment first.
+    $(L 'complianceDiff.html.rb.saved' 'Rollback script saved to:') <span style="color:#38bdf8">$RollbackPath</span><br>
+    $(L 'complianceDiff.html.rb.run' 'Run this script in an elevated PowerShell session to reverse applied changes.')<br>
+    <strong style="color:#f97316">$(L 'complianceDiff.html.rb.important' 'IMPORTANT:')</strong> $(L 'complianceDiff.html.rb.review' 'Review every command before running. Test in isolated environment first.')
   </div>
 </div>
 
 <div class="footer">
-  FieldOps Pro AI Compliance Diff Engine v$ProductVersion | $genTime | $techName | $HOSTNAME |
-  AI: $(if ($AiResult) { $AI_MODEL } else { 'Local Rules' })
+  $(L 'complianceDiff.html.footer' 'FieldOps Pro AI Compliance Diff Engine v{version}' @{ version = $ProductVersion }) | $genTime | $techName | $HOSTNAME |
+  $(L 'complianceDiff.html.meta.ai' 'AI: {v}' @{ v = $aiText })
 </div>
 </body>
 </html>

@@ -208,6 +208,27 @@ foreach ($ep in $enginePatterns) {
         try {
             $htmlContent = Get-Content $found.FullName -Raw -Encoding UTF8 -EA Stop
 
+            # v0.10.1 reports carry their numbers in a JSON block, because the
+            # visible text follows the console language. Older reports are
+            # scraped as before.
+            $rdFound = $false
+            $rdMatch = [regex]::Match($htmlContent, '<script type="application/json" id="fieldops-report-data">(.*?)</script>', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+            if ($rdMatch.Success) {
+                try {
+                    $rd = ($rdMatch.Groups[1].Value -replace '<\\/', '</') | ConvertFrom-Json
+                    $reportData.Grade  = [string]$rd.grade
+                    $reportData.Pct    = [int]$rd.pct
+                    $reportData.Pass   = [int]$rd.pass
+                    $reportData.Warn   = [int]$rd.warn
+                    $reportData.Fail   = [int]$rd.fail
+                    $reportData.Checks = [int]$rd.checks
+                    foreach ($rf in @($rd.findings)) {
+                        if ($rf -and $reportData.Findings.Count -lt 20) { $null = $reportData.Findings.Add(@{Check=[string]$rf.check; Value=[string]$rf.value}) }
+                    }
+                    $rdFound = $true
+                } catch { }
+            }
+            if (-not $rdFound) {
             # Extract grade
             if ($htmlContent -match 'Grade:\s*([A-F][+-]?)\s*\((\d+)%\)' -or
                 $htmlContent -match '>([A-F][+-]?)</text>' -or
@@ -235,6 +256,7 @@ foreach ($ep in $enginePatterns) {
                 if ($reportData.Findings.Count -lt 20) {
                     $null = $reportData.Findings.Add(@{Check=$fm.Groups[1].Value; Value=$fm.Groups[2].Value})
                 }
+            }
             }
         } catch {}
 
@@ -291,31 +313,87 @@ foreach ($rpt in $engineReports) {
     $null = $engineSummary.Add([PSCustomObject]@{Name=$rpt.Name;Domain=$rpt.Domain;Grade=$rpt.Grade;Pct=$rpt.Pct;Pass=$rpt.Pass;Warn=$rpt.Warn;Fail=$rpt.Fail;Checks=$rpt.Checks;Color=$rpt.Color;Time=$rpt.Time})
 }
 
+function Get-IrDomainText([string]$Value) {
+    # Literal keys, so the routing audit can check every one.
+    switch ($Value) {
+        'Hardware' { L 'incidentReport.html.domain.Hardware' 'Hardware' }
+        'Storage' { L 'incidentReport.html.domain.Storage' 'Storage' }
+        'Network' { L 'incidentReport.html.domain.Network' 'Network' }
+        'Security' { L 'incidentReport.html.domain.Security' 'Security' }
+        'Identity' { L 'incidentReport.html.domain.Identity' 'Identity' }
+        'Master' { L 'incidentReport.html.domain.Master' 'Master' }
+        default { $Value }
+    }
+}
+function Get-IrMachineLabel([string]$Value) {
+    # Literal keys, so the routing audit can check every one.
+    switch ($Value) {
+        'Manufacturer' { L 'incidentReport.html.machine.Manufacturer' 'Manufacturer' }
+        'Model' { L 'incidentReport.html.machine.Model' 'Model' }
+        'Serial' { L 'incidentReport.html.machine.Serial' 'Serial' }
+        'OS' { L 'incidentReport.html.machine.OS' 'OS' }
+        'Build' { L 'incidentReport.html.machine.Build' 'Build' }
+        'RAM' { L 'incidentReport.html.machine.RAM' 'RAM' }
+        'CPU' { L 'incidentReport.html.machine.CPU' 'CPU' }
+        'Domain' { L 'incidentReport.html.machine.Domain' 'Domain' }
+        'Hostname' { L 'incidentReport.html.machine.Hostname' 'Hostname' }
+        'User' { L 'incidentReport.html.machine.User' 'User' }
+        'Admin' { L 'incidentReport.html.machine.Admin' 'Admin' }
+        default { $Value }
+    }
+}
+function Get-IrCategoryText([string]$Value) {
+    # Literal keys, so the routing audit can check every one.
+    switch ($Value) {
+        'maintenance' { L 'incidentReport.html.category.maintenance' 'Maintenance' }
+        'incident' { L 'incidentReport.html.category.incident' 'Incident' }
+        'deployment' { L 'incidentReport.html.category.deployment' 'Deployment' }
+        'audit' { L 'incidentReport.html.category.audit' 'Audit' }
+        'repair' { L 'incidentReport.html.category.repair' 'Repair' }
+        default { $Value }
+    }
+}
+function Get-IrRiskText([string]$Value) {
+    # Literal keys, so the routing audit can check every one.
+    switch ($Value) {
+        'CRITICAL' { L 'incidentReport.html.risk.CRITICAL' 'CRITICAL' }
+        'HIGH' { L 'incidentReport.html.risk.HIGH' 'HIGH' }
+        'MEDIUM' { L 'incidentReport.html.risk.MEDIUM' 'MEDIUM' }
+        'LOW' { L 'incidentReport.html.risk.LOW' 'LOW' }
+        'MINIMAL' { L 'incidentReport.html.risk.MINIMAL' 'MINIMAL' }
+        'Unknown' { L 'incidentReport.html.risk.Unknown' 'UNKNOWN' }
+        default { $Value }
+    }
+}
+# Report text follows the console language (v0.10.1). Category, domain and
+# risk identifiers stay English in the data; only their display is mapped.
+$categoryText = Get-IrCategoryText $Category
+$riskText = Get-IrRiskText $riskLevel
 # Auto-generate summary if not provided
 if (-not $Summary) {
-    $Summary = "Routine $($Category.ToLower()) assessment of $Hostname ($($machine.Manufacturer) $($machine.Model)). " +
-               "$($engineReports.Count) diagnostic engine(s) executed with $totalChecks total checks. " +
-               "Unified grade: $unifiedGrade ($unifiedPct%). Risk level: $riskLevel."
+    $Summary = L 'incidentReport.html.summary.auto' 'Routine {category} assessment of {host} ({make} {model}). {engines} diagnostic engine(s) executed with {checks} total checks. Unified grade: {grade} ({pct}%). Risk level: {risk}.' @{
+        category = $categoryText.ToLower(); host = $Hostname; make = $machine.Manufacturer; model = $machine.Model
+        engines = $engineReports.Count; checks = $totalChecks; grade = $unifiedGrade; pct = $unifiedPct; risk = $riskText }
 }
 
 # Auto-generate recommendations if not provided
 if (-not $Recommendations -and $allFindings.Count -gt 0) {
     $recParts = [System.Collections.ArrayList]::new()
-    if ($totalFail -gt 0) { $null = $recParts.Add("Address $totalFail critical failure(s) immediately.") }
-    if ($totalWarn -gt 5) { $null = $recParts.Add("Review $totalWarn warning(s) and remediate within 1 week.") }
+    if ($totalFail -gt 0) { $null = $recParts.Add((L 'incidentReport.html.recs.fail' 'Address {count} critical failure(s) immediately.' @{ count = $totalFail })) }
+    if ($totalWarn -gt 5) { $null = $recParts.Add((L 'incidentReport.html.recs.warn' 'Review {count} warning(s) and remediate within 1 week.' @{ count = $totalWarn })) }
 
     # Domain-specific recs
     $secFindings = @($allFindings | Where-Object {$_.Domain -eq 'Security'}).Count
     $idFindings  = @($allFindings | Where-Object {$_.Domain -eq 'Identity'}).Count
-    if ($secFindings -gt 5)  { $null = $recParts.Add("Security posture needs hardening - run SecurityScan with AutoFix.") }
-    if ($idFindings -gt 0)   { $null = $recParts.Add("Complete Azure AD enrollment for central management.") }
+    if ($secFindings -gt 5)  { $null = $recParts.Add((L 'incidentReport.html.recs.security' 'Security posture needs hardening - run SecurityScan with AutoFix.')) }
+    if ($idFindings -gt 0)   { $null = $recParts.Add((L 'incidentReport.html.recs.identity' 'Complete Azure AD enrollment for central management.')) }
 
-    $null = $recParts.Add("Schedule follow-up assessment in 2 weeks.")
+    $null = $recParts.Add((L 'incidentReport.html.recs.followUp' 'Schedule follow-up assessment in 2 weeks.'))
     $Recommendations = $recParts -join ' '
 }
 if (-not $Recommendations) {
     # The section was printed empty when no engine reported a finding.
-    $Recommendations = if ($engineReports.Count -gt 0) { 'No warning or failure to act on. Schedule the next routine assessment.' } else { 'Run the diagnostic engines, then generate this report again.' }
+    $Recommendations = if ($engineReports.Count -gt 0) { L 'incidentReport.html.recs.nothing' 'No warning or failure to act on. Schedule the next routine assessment.' } else { L 'incidentReport.html.recs.noEngines' 'Run the diagnostic engines, then generate this report again.' }
 }
 
 # ============================================================
@@ -333,10 +411,10 @@ if (-not $Actions) {
     if (-not $Actions) {
         $actionParts = [System.Collections.ArrayList]::new()
         foreach ($rpt in $engineReports) {
-            $null = $actionParts.Add("Ran $($rpt.Name) diagnostic ($($rpt.Grade) $($rpt.Pct)%)")
+            $null = $actionParts.Add((L 'incidentReport.html.actions.ran' 'Ran {name} diagnostic ({grade} {pct}%)' @{ name = $rpt.Name; grade = $rpt.Grade; pct = $rpt.Pct }))
         }
         # With no engine report in the window the summary was a lone '.'.
-        $Actions = if ($actionParts.Count -gt 0) { ($actionParts -join '. ') + '.' } else { 'No diagnostic engine report found in the selected window.' }
+        $Actions = if ($actionParts.Count -gt 0) { ($actionParts -join '. ') + '.' } else { L 'incidentReport.html.actions.none' 'No diagnostic engine report found in the selected window.' }
     }
 }
 
@@ -364,7 +442,7 @@ foreach ($es in $engineSummary) {
     $engineTableRows += @"
 <tr>
   <td style="font-weight:700;color:$($es.Color)">$($es.Name)</td>
-  <td>$($es.Domain)</td>
+  <td>$(Get-IrDomainText $es.Domain)</td>
   <td style="font-weight:700;color:$gc">$($es.Grade)</td>
   <td><div class="bar-track"><div class="bar-fill" style="width:${barW}%;background:$gc"></div></div></td>
   <td style="text-align:center">$($es.Pct)%</td>
@@ -382,8 +460,8 @@ $findingsTableRows = ''
 $fi = 0
 foreach ($af in $allFindings) {
     $fi++
-    if ($fi -gt 30) { $findingsTableRows += "<tr><td colspan='4' style='color:#888;font-style:italic'>... and $($allFindings.Count - 30) more findings</td></tr>"; break }
-    $findingsTableRows += "<tr><td>$($af.Engine)</td><td>$($af.Domain)</td><td>$($af.Check)</td><td>$($af.Value)</td></tr>"
+    if ($fi -gt 30) { $findingsTableRows += "<tr><td colspan='4' style='color:#888;font-style:italic'>$(L 'incidentReport.html.moreFindings' '... and {count} more findings' @{ count = ($allFindings.Count - 30) })</td></tr>"; break }
+    $findingsTableRows += "<tr><td>$($af.Engine)</td><td>$(Get-IrDomainText $af.Domain)</td><td>$($af.Check)</td><td>$($af.Value)</td></tr>"
 }
 
 # Linked reports
@@ -395,11 +473,11 @@ foreach ($rpt in $discoveredReports) {
 # Machine info rows
 $machineRows = ''
 foreach ($mk in @('Manufacturer','Model','Serial','OS','Build','RAM','CPU','Domain')) {
-    $machineRows += "<tr><td class='mi-label'>$mk</td><td>$($machine[$mk])</td></tr>"
+    $machineRows += "<tr><td class='mi-label'>$(Get-IrMachineLabel $mk)</td><td>$($machine[$mk])</td></tr>"
 }
-$machineRows += "<tr><td class='mi-label'>Hostname</td><td>$Hostname</td></tr>"
-$machineRows += "<tr><td class='mi-label'>User</td><td>$env:USERNAME</td></tr>"
-$machineRows += "<tr><td class='mi-label'>Admin</td><td>$IsAdmin</td></tr>"
+$machineRows += "<tr><td class='mi-label'>$(L 'incidentReport.html.machine.Hostname' 'Hostname')</td><td>$Hostname</td></tr>"
+$machineRows += "<tr><td class='mi-label'>$(L 'incidentReport.html.machine.User' 'User')</td><td>$env:USERNAME</td></tr>"
+$machineRows += "<tr><td class='mi-label'>$(L 'incidentReport.html.machine.Admin' 'Admin')</td><td>$(if ($IsAdmin) { L 'incidentReport.html.yes' 'True' } else { L 'incidentReport.html.no' 'False' })</td></tr>"
 
 # Build the report
 # One version for the product, read from CONFIG\version.json (7.0-D2).
@@ -408,9 +486,11 @@ $machineRows += "<tr><td class='mi-label'>Admin</td><td>$IsAdmin</td></tr>"
 $ProductVersion = ''
 try { $ProductVersion = 'v' + [string](Get-Content -LiteralPath (Join-Path $ConfigPath 'version.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).product } catch { }
 if ($ProductVersion -eq 'v') { $ProductVersion = '' }
+$reportLang = 'en'
+if ($script:IrLocaleReady) { try { $reportLang = Get-CurrentLocale } catch { } }
 $Html = @"
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Incident Report $IncidentId | $Hostname</title>
+<!DOCTYPE html><html lang="$reportLang"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>$(L 'incidentReport.html.title' 'Incident Report') $IncidentId | $Hostname</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Segoe UI',Tahoma,sans-serif;background:#fff;color:#222;padding:0;line-height:1.6;font-size:11pt}
@@ -485,15 +565,15 @@ tr:hover{background:#f8f9ff}
 
 <!-- HEADER -->
 <div class="header-band">
-  <h1>FIELDOPS PRO -- INCIDENT REPORT</h1>
-  <div class="subtitle">Field Operations Diagnostic Assessment</div>
+  <h1>$(L 'incidentReport.html.heading' 'FIELDOPS PRO -- INCIDENT REPORT')</h1>
+  <div class="subtitle">$(L 'incidentReport.html.subtitle' 'Field Operations Diagnostic Assessment')</div>
   <div class="header-meta">
-    <div class="item"><span class="label">Incident ID</span><span class="value">$IncidentId</span></div>
-    <div class="item"><span class="label">Category</span><span class="value">$Category</span></div>
-    <div class="item"><span class="label">Date</span><span class="value">$DateHuman</span></div>
-    <div class="item"><span class="label">Hostname</span><span class="value">$Hostname</span></div>
-    <div class="item"><span class="label">Technician</span><span class="value">$($tech.Name)$(if($tech.EmployeeId){" ($($tech.EmployeeId))"})</span></div>
-    $(if($tech.Region){"<div class='item'><span class='label'>Region</span><span class='value'>$($tech.Region)</span></div>"})
+    <div class="item"><span class="label">$(L 'incidentReport.html.meta.incidentId' 'Incident ID')</span><span class="value">$IncidentId</span></div>
+    <div class="item"><span class="label">$(L 'incidentReport.html.meta.category' 'Category')</span><span class="value">$categoryText</span></div>
+    <div class="item"><span class="label">$(L 'incidentReport.html.meta.date' 'Date')</span><span class="value">$DateHuman</span></div>
+    <div class="item"><span class="label">$(L 'incidentReport.html.meta.hostname' 'Hostname')</span><span class="value">$Hostname</span></div>
+    <div class="item"><span class="label">$(L 'incidentReport.html.meta.technician' 'Technician')</span><span class="value">$($tech.Name)$(if($tech.EmployeeId){" ($($tech.EmployeeId))"})</span></div>
+    $(if($tech.Region){"<div class='item'><span class='label'>$(L 'incidentReport.html.meta.region' 'Region')</span><span class='value'>$($tech.Region)</span></div>"})
   </div>
 </div>
 
@@ -501,37 +581,37 @@ tr:hover{background:#f8f9ff}
 <div class="grade-section">
   <div class="grade-circle" style="background:$overallColor;border-color:$overallColor">$unifiedGrade</div>
   <div class="grade-info">
-    <h2>Unified Health Score: $unifiedLabel
-      <span class="risk-badge" style="background:$riskBadgeColor">$riskLevel RISK</span>
+    <h2>$(L 'incidentReport.html.unified' 'Unified Health Score: {label}' @{ label = $unifiedLabel })
+      <span class="risk-badge" style="background:$riskBadgeColor">$(L 'incidentReport.html.riskBadge' '{risk} RISK' @{ risk = $riskText })</span>
     </h2>
     <div class="grade-bar"><div class="grade-bar-fill" style="width:${unifiedPct}%;background:$overallColor"></div></div>
     <div class="grade-stats">
-      <span class="sp">$totalPass Passed</span>
-      <span class="sw">$totalWarn Warnings</span>
-      <span class="sf">$totalFail Failures</span>
-      <span style="color:#888">$totalChecks Total Checks</span>
-      <span style="color:#888">$($engineReports.Count) Engines</span>
+      <span class="sp">$(L 'incidentReport.html.stats.passed' '{count} Passed' @{ count = $totalPass })</span>
+      <span class="sw">$(L 'incidentReport.html.stats.warnings' '{count} Warnings' @{ count = $totalWarn })</span>
+      <span class="sf">$(L 'incidentReport.html.stats.failures' '{count} Failures' @{ count = $totalFail })</span>
+      <span style="color:#888">$(L 'incidentReport.html.stats.checks' '{count} Total Checks' @{ count = $totalChecks })</span>
+      <span style="color:#888">$(L 'incidentReport.html.stats.engines' '{count} Engines' @{ count = $engineReports.Count })</span>
     </div>
   </div>
 </div>
 
 <!-- EXECUTIVE SUMMARY -->
 <div class="section">
-  <h3>1. Executive Summary</h3>
+  <h3>$(L 'incidentReport.html.s1' '1. Executive Summary')</h3>
   <p>$Summary</p>
 </div>
 
 <!-- MACHINE IDENTITY -->
 <div class="section">
-  <h3>2. Machine Identity</h3>
+  <h3>$(L 'incidentReport.html.s2' '2. Machine Identity')</h3>
   <table>$machineRows</table>
 </div>
 
 <!-- ENGINE RESULTS -->
 <div class="section">
-  <h3>3. Diagnostic Engine Results</h3>
+  <h3>$(L 'incidentReport.html.s3' '3. Diagnostic Engine Results')</h3>
   <table>
-    <tr><th>Engine</th><th>Domain</th><th>Grade</th><th>Score</th><th>%</th><th>Pass</th><th>Warn</th><th>Fail</th><th>Checks</th><th>Scan Time</th></tr>
+    <tr><th>$(L 'incidentReport.html.col.engine' 'Engine')</th><th>$(L 'incidentReport.html.col.domain' 'Domain')</th><th>$(L 'incidentReport.html.col.grade' 'Grade')</th><th>$(L 'incidentReport.html.col.score' 'Score')</th><th>%</th><th>$(L 'incidentReport.html.col.pass' 'Pass')</th><th>$(L 'incidentReport.html.col.warn' 'Warn')</th><th>$(L 'incidentReport.html.col.fail' 'Fail')</th><th>$(L 'incidentReport.html.col.checks' 'Checks')</th><th>$(L 'incidentReport.html.col.scanTime' 'Scan Time')</th></tr>
     $engineTableRows
   </table>
 </div>
@@ -539,32 +619,32 @@ tr:hover{background:#f8f9ff}
 <!-- FINDINGS -->
 $(if($allFindings.Count -gt 0){@"
 <div class="section">
-  <h3>4. Findings ($($allFindings.Count) total)</h3>
+  <h3>$(L 'incidentReport.html.s4count' '4. Findings ({count} total)' @{ count = $allFindings.Count })</h3>
   <table>
-    <tr><th>Engine</th><th>Domain</th><th>Check</th><th>Finding</th></tr>
+    <tr><th>$(L 'incidentReport.html.col.engine' 'Engine')</th><th>$(L 'incidentReport.html.col.domain' 'Domain')</th><th>$(L 'incidentReport.html.col.check' 'Check')</th><th>$(L 'incidentReport.html.col.finding' 'Finding')</th></tr>
     $findingsTableRows
   </table>
 </div>
 "@} else {
-"<div class='section'><h3>4. Findings</h3><p>No warnings or failures detected across all engines.</p></div>"
+"<div class='section'><h3>$(L 'incidentReport.html.s4' '4. Findings')</h3><p>$(L 'incidentReport.html.s4none' 'No warnings or failures detected across all engines.')</p></div>"
 })
 
 <!-- ACTIONS TAKEN -->
 <div class="section">
-  <h3>5. Actions Taken</h3>
+  <h3>$(L 'incidentReport.html.s5' '5. Actions Taken')</h3>
   <p>$Actions</p>
 </div>
 
 <!-- RECOMMENDATIONS -->
 <div class="section">
-  <h3>6. Recommendations</h3>
+  <h3>$(L 'incidentReport.html.s6' '6. Recommendations')</h3>
   <p>$Recommendations</p>
 </div>
 
 <!-- LINKED REPORTS -->
 $(if($linkedReportsHtml){@"
 <div class="section no-print">
-  <h3>7. Linked Reports</h3>
+  <h3>$(L 'incidentReport.html.s7' '7. Linked Reports')</h3>
   <p>$linkedReportsHtml</p>
 </div>
 "@})
@@ -573,30 +653,30 @@ $(if($linkedReportsHtml){@"
 <div class="signature">
   <div class="sig-grid">
     <div class="sig-box">
-      <div class="sig-label">Technician</div>
+      <div class="sig-label">$(L 'incidentReport.html.sig.technician' 'Technician')</div>
       <div class="sig-value">$($tech.Name)</div>
       $(if($tech.EmployeeId){"<div class='sig-value' style='font-size:0.82em;color:#666'>$($tech.EmployeeId)</div>"})
       $(if($tech.Region){"<div class='sig-value' style='font-size:0.82em;color:#666'>$($tech.Region)</div>"})
       <div class="sig-line"></div>
-      <div class="sig-label" style="margin-top:4px">Signature</div>
+      <div class="sig-label" style="margin-top:4px">$(L 'incidentReport.html.sig.signature' 'Signature')</div>
     </div>
     <div class="sig-box">
-      <div class="sig-label">Date</div>
+      <div class="sig-label">$(L 'incidentReport.html.sig.date' 'Date')</div>
       <div class="sig-value">$DateShort</div>
-      <div class="sig-label" style="margin-top:16px">Incident Reference</div>
+      <div class="sig-label" style="margin-top:16px">$(L 'incidentReport.html.sig.reference' 'Incident Reference')</div>
       <div class="sig-value">$IncidentId</div>
     </div>
     <div class="sig-box">
-      <div class="sig-label">Machine</div>
+      <div class="sig-label">$(L 'incidentReport.html.sig.machine' 'Machine')</div>
       <div class="sig-value">$Hostname</div>
-      <div class="sig-label" style="margin-top:16px">Serial</div>
+      <div class="sig-label" style="margin-top:16px">$(L 'incidentReport.html.sig.serial' 'Serial')</div>
       <div class="sig-value">$($machine.Serial)</div>
     </div>
   </div>
 </div>
 
 <div class="footer">
-  FieldOps Pro $ProductVersion -- Incident Report | $DateHuman | $IncidentId | $Hostname | $($tech.Name)
+  FieldOps Pro $ProductVersion -- $(L 'incidentReport.html.footer' 'Incident Report') | $DateHuman | $IncidentId | $Hostname | $($tech.Name)
 </div>
 
 </div></body></html>

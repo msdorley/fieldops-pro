@@ -576,7 +576,7 @@ function Get-MachineRecommendations {
         $null = $recs.Add([PSCustomObject]@{
             Priority = 'HIGH'
             Category = 'Trend'
-            Action   = "Health degraded $([math]::Abs($delta))% since last visit. Investigate: recent Windows Update side effects, driver regression, hardware wear, or GPO/Intune policy drift."
+            Action   = L 'fleetReport.html.rec.machine.degraded' 'Health degraded {delta}% since last visit. Investigate: recent Windows Update side effects, driver regression, hardware wear, or GPO/Intune policy drift.' @{ delta = [math]::Abs($delta) }
         })
     }
 
@@ -585,19 +585,19 @@ function Get-MachineRecommendations {
         $null = $recs.Add([PSCustomObject]@{
             Priority = 'CRITICAL'
             Category = 'Escalation'
-            Action   = "CRITICAL machine at $score%. Schedule emergency maintenance within 24 hours. Notify team lead. Do not wait for next field cycle."
+            Action   = L 'fleetReport.html.rec.machine.critical' 'CRITICAL machine at {score}%. Schedule emergency maintenance within 24 hours. Notify team lead. Do not wait for next field cycle.' @{ score = $score }
         })
     } elseif ($risk -eq 'HIGH') {
         $null = $recs.Add([PSCustomObject]@{
             Priority = 'HIGH'
             Category = 'Escalation'
-            Action   = "HIGH risk at $score%. Schedule maintenance this week. Prioritize over routine visits."
+            Action   = L 'fleetReport.html.rec.machine.high' 'HIGH risk at {score}%. Schedule maintenance this week. Prioritize over routine visits.' @{ score = $score }
         })
     } elseif ($risk -eq 'MEDIUM') {
         $null = $recs.Add([PSCustomObject]@{
             Priority = 'MEDIUM'
             Category = 'Escalation'
-            Action   = "MEDIUM risk at $score%. Schedule maintenance within 2 weeks."
+            Action   = L 'fleetReport.html.rec.machine.medium' 'MEDIUM risk at {score}%. Schedule maintenance within 2 weeks.' @{ score = $score }
         })
     }
 
@@ -607,17 +607,17 @@ function Get-MachineRecommendations {
         if ($phS -lt 60) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'CRITICAL'; Category = 'Hardware'
-                Action   = "PCHealth $phS%: Critical hardware state. Boot Memtest86+ from USB for RAM diagnostics. Check all SMART attributes via CrystalDiskInfo. Inspect thermals -- use HWiNFO for temp logs. Review Windows Event Log for hardware errors (Kernel-PnP, disk, memory)."
+                Action   = L 'fleetReport.html.rec.machine.pcCritical' 'PCHealth {score}%: Critical hardware state. Boot Memtest86+ from USB for RAM diagnostics. Check all SMART attributes via CrystalDiskInfo. Inspect thermals -- use HWiNFO for temp logs. Review Windows Event Log for hardware errors (Kernel-PnP, disk, memory).' @{ score = $phS }
             })
         } elseif ($phS -lt 75) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'HIGH'; Category = 'Hardware'
-                Action   = "PCHealth $phS%: Hardware issues present. Review failing PCHealth checks specifically. Update chipset/firmware drivers. Run SMART short self-test. Check RAM seating if access available."
+                Action   = L 'fleetReport.html.rec.machine.pcIssues' 'PCHealth {score}%: Hardware issues present. Review failing PCHealth checks specifically. Update chipset/firmware drivers. Run SMART short self-test. Check RAM seating if access available.' @{ score = $phS }
             })
         } elseif ($phS -lt 88) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'MEDIUM'; Category = 'Hardware'
-                Action   = "PCHealth $phS%: Minor hardware anomalies. Monitor on next visit. Run extended SMART test proactively."
+                Action   = L 'fleetReport.html.rec.machine.pcMinor' 'PCHealth {score}%: Minor hardware anomalies. Monitor on next visit. Run extended SMART test proactively.' @{ score = $phS }
             })
         }
     }
@@ -628,22 +628,22 @@ function Get-MachineRecommendations {
         if ($ssS -lt 65) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'CRITICAL'; Category = 'Security'
-                Action   = "SecurityScan $ssS%: Critical security posture. Immediately verify: (1) BitLocker encryption status, (2) Windows Defender service state and definition age, (3) Windows Firewall profile states, (4) CIS Level 1 benchmark gaps. Consider isolating from corporate network until remediated."
+                Action   = L 'fleetReport.html.rec.machine.secCritical' 'SecurityScan {score}%: Critical security posture. Immediately verify: (1) BitLocker encryption status, (2) Windows Defender service state and definition age, (3) Windows Firewall profile states, (4) CIS Level 1 benchmark gaps. Consider isolating from corporate network until remediated.' @{ score = $ssS }
             })
         } elseif ($ssS -lt 75) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'HIGH'; Category = 'Security'
-                Action   = "SecurityScan $ssS%: Significant CIS baseline gaps. Address in priority order: BitLocker status, Defender definitions, account lockout policy (max 5 attempts), audit log configuration, and UAC settings."
+                Action   = L 'fleetReport.html.rec.machine.secSignificant' 'SecurityScan {score}%: Significant CIS baseline gaps. Address in priority order: BitLocker status, Defender definitions, account lockout policy (max 5 attempts), audit log configuration, and UAC settings.' @{ score = $ssS }
             })
         } elseif ($ssS -lt 85) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'MEDIUM'; Category = 'Security'
-                Action   = "SecurityScan $ssS%: Several CIS controls unmet. Review: software restriction policies, screensaver lock timeout (<=15 min), NTP configuration, and local admin account state."
+                Action   = L 'fleetReport.html.rec.machine.secSeveral' 'SecurityScan {score}%: Several CIS controls unmet. Review: software restriction policies, screensaver lock timeout (<=15 min), NTP configuration, and local admin account state.' @{ score = $ssS }
             })
         } elseif ($ssS -lt 92) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'LOW'; Category = 'Security'
-                Action   = "SecurityScan $ssS%: Minor CIS gaps remain. Fine-tune remaining controls on next scheduled visit."
+                Action   = L 'fleetReport.html.rec.machine.secMinor' 'SecurityScan {score}%: Minor CIS gaps remain. Fine-tune remaining controls on next scheduled visit.' @{ score = $ssS }
             })
         }
     }
@@ -654,12 +654,12 @@ function Get-MachineRecommendations {
         if ($aadS -lt 65) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'HIGH'; Category = 'Identity'
-                Action   = "AzureADJoin $aadS%: Significant Azure AD / Intune issues. Check: dsregcmd /status for join state, Intune enrollment in Settings > Access work, certificate chain validity, GlobalProtect VPN connectivity. Re-join if dsregcmd shows AzureAdJoined: NO."
+                Action   = L 'fleetReport.html.rec.machine.aadSignificant' 'AzureADJoin {score}%: Significant Azure AD / Intune issues. Check: dsregcmd /status for join state, Intune enrollment in Settings > Access work, certificate chain validity, GlobalProtect VPN connectivity. Re-join if dsregcmd shows AzureAdJoined: NO.' @{ score = $aadS }
             })
         } elseif ($aadS -lt 80) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'MEDIUM'; Category = 'Identity'
-                Action   = "AzureADJoin $aadS%: Identity/MDM gaps. Sync Intune policies (Settings > Accounts > Access work > Sync). Check device compliance status in Azure AD portal. Verify co-management workloads."
+                Action   = L 'fleetReport.html.rec.machine.aadGaps' 'AzureADJoin {score}%: Identity/MDM gaps. Sync Intune policies (Settings > Accounts > Access work > Sync). Check device compliance status in Azure AD portal. Verify co-management workloads.' @{ score = $aadS }
             })
         }
     }
@@ -670,12 +670,12 @@ function Get-MachineRecommendations {
         if ($netS -lt 65) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'HIGH'; Category = 'Network'
-                Action   = "NetworkRepair $netS%: Serious network issues. Run: netsh int ip reset, netsh winsock reset, ipconfig /flushdns. Check GlobalProtect VPN gateway. Update NIC drivers. Review DNS suffix search list and WINS configuration."
+                Action   = L 'fleetReport.html.rec.machine.netSerious' 'NetworkRepair {score}%: Serious network issues. Run: netsh int ip reset, netsh winsock reset, ipconfig /flushdns. Check GlobalProtect VPN gateway. Update NIC drivers. Review DNS suffix search list and WINS configuration.' @{ score = $netS }
             })
         } elseif ($netS -lt 80) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'MEDIUM'; Category = 'Network'
-                Action   = "NetworkRepair $netS%: Network instability. Review: DNS server config (must resolve internal corp domains), proxy settings, VPN split-tunnel rules, NIC adapter power management (disable 'Allow the computer to turn off this device to save power')."
+                Action   = L 'fleetReport.html.rec.machine.netUnstable' 'NetworkRepair {score}%: Network instability. Review: DNS server config (must resolve internal corp domains), proxy settings, VPN split-tunnel rules, NIC adapter power management (disable ''Allow the computer to turn off this device to save power'').' @{ score = $netS }
             })
         }
     }
@@ -686,12 +686,12 @@ function Get-MachineRecommendations {
         if ($dskS -lt 70) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'HIGH'; Category = 'Storage'
-                Action   = "DiskAnalysis $dskS%: Disk health concern. Check SMART reallocated sector count and pending sectors. Run chkdsk /scan. For SSD: check wear level percentage. Consider proactive drive replacement if wear level <20% or reallocated sectors >50."
+                Action   = L 'fleetReport.html.rec.machine.diskHealth' 'DiskAnalysis {score}%: Disk health concern. Check SMART reallocated sector count and pending sectors. Run chkdsk /scan. For SSD: check wear level percentage. Consider proactive drive replacement if wear level <20% or reallocated sectors >50.' @{ score = $dskS }
             })
         } elseif ($dskS -lt 85) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'MEDIUM'; Category = 'Storage'
-                Action   = "DiskAnalysis $dskS%: Storage suboptimal. Review free space (minimum 15% recommended), clean temp files, check fragmentation (HDD only). Verify SMART attributes for early wear indicators."
+                Action   = L 'fleetReport.html.rec.machine.diskSuboptimal' 'DiskAnalysis {score}%: Storage suboptimal. Review free space (minimum 15% recommended), clean temp files, check fragmentation (HDD only). Verify SMART attributes for early wear indicators.' @{ score = $dskS }
             })
         }
     }
@@ -702,7 +702,7 @@ function Get-MachineRecommendations {
         if ($vpnS -lt 70) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'MEDIUM'; Category = 'VPN'
-                Action   = "VPNSetup $vpnS%: GlobalProtect VPN configuration issues. Verify gateway URL, re-run VPN installer from USB, check certificate trust chain, confirm user is licensed for GlobalProtect in Prisma Access."
+                Action   = L 'fleetReport.html.rec.machine.vpn' 'VPNSetup {score}%: GlobalProtect VPN configuration issues. Verify gateway URL, re-run VPN installer from USB, check certificate trust chain, confirm user is licensed for GlobalProtect in Prisma Access.' @{ score = $vpnS }
             })
         }
     }
@@ -711,7 +711,7 @@ function Get-MachineRecommendations {
     if ($Machine.ScanCount -eq 1) {
         $null = $recs.Add([PSCustomObject]@{
             Priority = 'INFO'; Category = 'Baseline'
-            Action   = "First scan recorded. Run follow-up scan within 30 days to establish trend data. No trend analysis possible until 2+ scans exist."
+            Action   = L 'fleetReport.html.rec.machine.firstScan' 'First scan recorded. Run follow-up scan within 30 days to establish trend data. No trend analysis possible until 2+ scans exist.'
         })
     }
 
@@ -721,7 +721,7 @@ function Get-MachineRecommendations {
         $summary = ($chainArr | Select-Object -First 3) -join ' | '
         $null = $recs.Add([PSCustomObject]@{
             Priority = 'MEDIUM'; Category = 'Findings'
-            Action   = "Engine findings from last scan: $summary$(if ($chainArr.Count -gt 3) { " (+ $($chainArr.Count - 3) more)" } else { '' })"
+            Action   = (L 'fleetReport.html.rec.machine.findings' 'Engine findings from last scan: {summary}' @{ summary = $summary }) + $(if ($chainArr.Count -gt 3) { L 'fleetReport.html.rec.machine.more' ' (+ {count} more)' @{ count = ($chainArr.Count - 3) } } else { '' })
         })
     }
 
@@ -729,7 +729,7 @@ function Get-MachineRecommendations {
     if ($recs.Count -eq 0) {
         $null = $recs.Add([PSCustomObject]@{
             Priority = 'OK'; Category = 'Overall'
-            Action   = "All engines within acceptable thresholds. Machine is healthy. Maintain current scan schedule."
+            Action   = L 'fleetReport.html.rec.machine.healthy' 'All engines within acceptable thresholds. Machine is healthy. Maintain current scan schedule.'
         })
     }
 
@@ -752,7 +752,7 @@ function Get-FleetRecommendations {
                      Select-Object -First 3 -ExpandProperty Hostname)) -join ', '
         $null = $recs.Add([PSCustomObject]@{
             Priority = 'CRITICAL'
-            Action   = "$($Stats.CriticalCount) CRITICAL machine(s) require immediate field visit: $cNames. Escalate to team lead. Do not wait for next scheduled cycle."
+            Action   = L 'fleetReport.html.rec.fleet.critical' '{count} CRITICAL machine(s) require immediate field visit: {names}. Escalate to team lead. Do not wait for next scheduled cycle.' @{ count = $Stats.CriticalCount; names = $cNames }
         })
     }
 
@@ -762,7 +762,7 @@ function Get-FleetRecommendations {
                      Select-Object -First 3 -ExpandProperty Hostname)) -join ', '
         $null = $recs.Add([PSCustomObject]@{
             Priority = 'HIGH'
-            Action   = "$($Stats.HighRiskCount) HIGH-risk machine(s) need maintenance this week: $hNames. Add to priority field schedule."
+            Action   = L 'fleetReport.html.rec.fleet.high' '{count} HIGH-risk machine(s) need maintenance this week: {names}. Add to priority field schedule.' @{ count = $Stats.HighRiskCount; names = $hNames }
         })
     }
 
@@ -772,7 +772,7 @@ function Get-FleetRecommendations {
     if ($Stats.DegradingCount -ge 2 -or $degPct -ge 25) {
         $null = $recs.Add([PSCustomObject]@{
             Priority = 'HIGH'
-            Action   = "$($Stats.DegradingCount) machines ($degPct% of fleet) are degrading health-over-time. Investigate systemic cause: recent Windows Update batch, Intune policy change, or hardware aging cohort. Pull update history from WSUS or Intune."
+            Action   = L 'fleetReport.html.rec.fleet.degrading' '{count} machines ({pct}% of fleet) are degrading health-over-time. Investigate systemic cause: recent Windows Update batch, Intune policy change, or hardware aging cohort. Pull update history from WSUS or Intune.' @{ count = $Stats.DegradingCount; pct = $degPct }
         })
     }
 
@@ -780,12 +780,12 @@ function Get-FleetRecommendations {
     if ($Stats.ComplianceRate -lt 70) {
         $null = $recs.Add([PSCustomObject]@{
             Priority = 'HIGH'
-            Action   = "Only $($Stats.ComplianceRate)% of fleet meets the B-grade compliance threshold. Escalate fleet health report to management. Request emergency maintenance budget and accelerated field cycle."
+            Action   = L 'fleetReport.html.rec.fleet.complianceLow' 'Only {rate}% of fleet meets the B-grade compliance threshold. Escalate fleet health report to management. Request emergency maintenance budget and accelerated field cycle.' @{ rate = $Stats.ComplianceRate }
         })
     } elseif ($Stats.ComplianceRate -lt 85) {
         $null = $recs.Add([PSCustomObject]@{
             Priority = 'MEDIUM'
-            Action   = "$($Stats.ComplianceRate)% fleet compliance (B-grade threshold). Review and remediate at-risk machines before next audit cycle. Target: >90%."
+            Action   = L 'fleetReport.html.rec.fleet.complianceMid' '{rate}% fleet compliance (B-grade threshold). Review and remediate at-risk machines before next audit cycle. Target: >90%.' @{ rate = $Stats.ComplianceRate }
         })
     }
 
@@ -796,12 +796,12 @@ function Get-FleetRecommendations {
         if ($s -lt 75) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'HIGH'
-                Action   = "Fleet SecurityScan average $s% -- this is a policy-level problem, not per-machine. Review: Intune security baseline profile deployment, Azure AD Conditional Access enforcement, Defender for Endpoint onboarding status, and BitLocker policy scope."
+                Action   = L 'fleetReport.html.rec.fleet.secPolicy' 'Fleet SecurityScan average {score}% -- this is a policy-level problem, not per-machine. Review: Intune security baseline profile deployment, Azure AD Conditional Access enforcement, Defender for Endpoint onboarding status, and BitLocker policy scope.' @{ score = $s }
             })
         } elseif ($s -lt 85) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'MEDIUM'
-                Action   = "Fleet SecurityScan average $s%. Tighten CIS baseline via Intune configuration profiles. Focus on account lockout policies, audit settings, and screensaver lock enforcement."
+                Action   = L 'fleetReport.html.rec.fleet.secTighten' 'Fleet SecurityScan average {score}%. Tighten CIS baseline via Intune configuration profiles. Focus on account lockout policies, audit settings, and screensaver lock enforcement.' @{ score = $s }
             })
         }
     }
@@ -811,7 +811,7 @@ function Get-FleetRecommendations {
         if ($s -lt 75) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'HIGH'
-                Action   = "Fleet PCHealth average $s% -- systemic hardware concern. Audit device age and warranty status across fleet. Identify if degradation correlates with specific device model or purchase cohort. Consider hardware refresh proposal."
+                Action   = L 'fleetReport.html.rec.fleet.hw' 'Fleet PCHealth average {score}% -- systemic hardware concern. Audit device age and warranty status across fleet. Identify if degradation correlates with specific device model or purchase cohort. Consider hardware refresh proposal.' @{ score = $s }
             })
         }
     }
@@ -821,7 +821,7 @@ function Get-FleetRecommendations {
         if ($s -lt 80) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'MEDIUM'
-                Action   = "Fleet AzureADJoin average $s%. MDM enrollment health issue across multiple machines. Check Intune Device Enrollment > Enrollment failures report in Azure portal. Verify certificate authority chain is trusted on all machines."
+                Action   = L 'fleetReport.html.rec.fleet.aad' 'Fleet AzureADJoin average {score}%. MDM enrollment health issue across multiple machines. Check Intune Device Enrollment > Enrollment failures report in Azure portal. Verify certificate authority chain is trusted on all machines.' @{ score = $s }
             })
         }
     }
@@ -831,7 +831,7 @@ function Get-FleetRecommendations {
         if ($s -lt 78) {
             $null = $recs.Add([PSCustomObject]@{
                 Priority = 'MEDIUM'
-                Action   = "Fleet NetworkRepair average $s%. Network instability across multiple machines. Review GlobalProtect gateway configuration, DNS suffix search list in DHCP, and NIC driver version consistency across device models."
+                Action   = L 'fleetReport.html.rec.fleet.net' 'Fleet NetworkRepair average {score}%. Network instability across multiple machines. Review GlobalProtect gateway configuration, DNS suffix search list in DHCP, and NIC driver version consistency across device models.' @{ score = $s }
             })
         }
     }
@@ -840,7 +840,7 @@ function Get-FleetRecommendations {
     if ($Stats.AvgScansPerHost -lt 2) {
         $null = $recs.Add([PSCustomObject]@{
             Priority = 'INFO'
-            Action   = "Average scan frequency: $($Stats.AvgScansPerHost) scans/machine. Insufficient data for reliable trend analysis. Target minimum 2 scans/machine/month to detect degradation patterns early."
+            Action   = L 'fleetReport.html.rec.fleet.frequency' 'Average scan frequency: {n} scans/machine. Insufficient data for reliable trend analysis. Target minimum 2 scans/machine/month to detect degradation patterns early.' @{ n = $Stats.AvgScansPerHost }
         })
     }
 
@@ -849,14 +849,14 @@ function Get-FleetRecommendations {
     if ($daysSince -gt 30) {
         $null = $recs.Add([PSCustomObject]@{
             Priority = 'MEDIUM'
-            Action   = "Last fleet scan was $daysSince days ago. Schedule comprehensive field sweep to refresh machine baselines. Machines may have drifted from last known state."
+            Action   = L 'fleetReport.html.rec.fleet.stale' 'Last fleet scan was {days} days ago. Schedule comprehensive field sweep to refresh machine baselines. Machines may have drifted from last known state.' @{ days = $daysSince }
         })
     }
 
     if ($recs.Count -eq 0) {
         $null = $recs.Add([PSCustomObject]@{
             Priority = 'OK'
-            Action   = "Fleet is in good health across all dimensions. Maintain current field schedule and scan frequency. Run weekly fleet reports to catch early degradation trends."
+            Action   = L 'fleetReport.html.rec.fleet.good' 'Fleet is in good health across all dimensions. Maintain current field schedule and scan frequency. Run weekly fleet reports to catch early degradation trends.'
         })
     }
 
@@ -1029,6 +1029,38 @@ function New-EngineBarHtml {
 # ==============================================================
 # HTML REPORT GENERATOR
 # ==============================================================
+function Get-FrLevelText([string]$Value) {
+    # Literal keys, so the routing audit can check every one.
+    switch ($Value) {
+        'CRITICAL' { L 'fleetReport.html.level.CRITICAL' 'CRITICAL' }
+        'HIGH' { L 'fleetReport.html.level.HIGH' 'HIGH' }
+        'MEDIUM' { L 'fleetReport.html.level.MEDIUM' 'MEDIUM' }
+        'LOW' { L 'fleetReport.html.level.LOW' 'LOW' }
+        'MINIMAL' { L 'fleetReport.html.level.MINIMAL' 'MINIMAL' }
+        'INFO' { L 'fleetReport.html.level.INFO' 'INFO' }
+        'OK' { L 'fleetReport.html.level.OK' 'OK' }
+        'HEALTHY' { L 'fleetReport.html.level.HEALTHY' 'HEALTHY' }
+        'UNKNOWN' { L 'fleetReport.html.level.UNKNOWN' 'UNKNOWN' }
+        default { $Value }
+    }
+}
+function Get-FrCategoryText([string]$Value) {
+    # Literal keys, so the routing audit can check every one.
+    switch ($Value) {
+        'Baseline' { L 'fleetReport.html.category.Baseline' 'Baseline' }
+        'Escalation' { L 'fleetReport.html.category.Escalation' 'Escalation' }
+        'Findings' { L 'fleetReport.html.category.Findings' 'Findings' }
+        'Hardware' { L 'fleetReport.html.category.Hardware' 'Hardware' }
+        'Identity' { L 'fleetReport.html.category.Identity' 'Identity' }
+        'Network' { L 'fleetReport.html.category.Network' 'Network' }
+        'Overall' { L 'fleetReport.html.category.Overall' 'Overall' }
+        'Security' { L 'fleetReport.html.category.Security' 'Security' }
+        'Storage' { L 'fleetReport.html.category.Storage' 'Storage' }
+        'Trend' { L 'fleetReport.html.category.Trend' 'Trend' }
+        'VPN' { L 'fleetReport.html.category.VPN' 'VPN' }
+        default { $Value }
+    }
+}
 function New-HtmlReport {
     param($Machines, $Stats, $FleetRecs, $GradeDist)
 
@@ -1039,14 +1071,14 @@ function New-HtmlReport {
     # ---- KPI Cards ----
     $kpiHtml = ''
     $kpiDefs = @(
-        @{ V = "$($Stats.AvgGrade)"; Sub="$($Stats.AvgScore)%"; L="Fleet Avg Grade"; C=$avgColor },
-        @{ V = "$($Stats.TotalMachines)"; Sub="unique hosts"; L="Machines"; C='#38bdf8' },
-        @{ V = "$($Stats.TotalScans)"; Sub="scan records"; L="Total Scans"; C='#818cf8' },
-        @{ V = "$($Stats.CriticalCount + $Stats.HighRiskCount)"; Sub="CRIT + HIGH"; L="High Risk"; C='#ef4444' },
-        @{ V = "$($Stats.DegradingCount)"; Sub="vs prior scan"; L="Degrading"; C='#f97316' },
-        @{ V = "$($Stats.ImprovingCount)"; Sub="vs prior scan"; L="Improving"; C='#22c55e' },
-        @{ V = "$($Stats.ComplianceRate)%"; Sub="B-grade (80%+)"; L="Compliant"; C= if ($Stats.ComplianceRate -ge 85) { '#22c55e' } elseif ($Stats.ComplianceRate -ge 70) { '#eab308' } else { '#ef4444' } },
-        @{ V = "$($Stats.AvgScansPerHost)"; Sub="per machine"; L="Avg Scans"; C='#94a3b8' }
+        @{ V = "$($Stats.AvgGrade)"; Sub="$($Stats.AvgScore)%"; L=(L 'fleetReport.html.kpi.avgGrade' 'Fleet Avg Grade'); C=$avgColor },
+        @{ V = "$($Stats.TotalMachines)"; Sub=(L 'fleetReport.html.kpiSub.hosts' 'unique hosts'); L=(L 'fleetReport.html.kpi.machines' 'Machines'); C='#38bdf8' },
+        @{ V = "$($Stats.TotalScans)"; Sub=(L 'fleetReport.html.kpiSub.records' 'scan records'); L=(L 'fleetReport.html.kpi.scans' 'Total Scans'); C='#818cf8' },
+        @{ V = "$($Stats.CriticalCount + $Stats.HighRiskCount)"; Sub=(L 'fleetReport.html.kpiSub.critHigh' 'CRIT + HIGH'); L=(L 'fleetReport.html.kpi.highRisk' 'High Risk'); C='#ef4444' },
+        @{ V = "$($Stats.DegradingCount)"; Sub=(L 'fleetReport.html.kpiSub.prior' 'vs prior scan'); L=(L 'fleetReport.html.kpi.degrading' 'Degrading'); C='#f97316' },
+        @{ V = "$($Stats.ImprovingCount)"; Sub=(L 'fleetReport.html.kpiSub.prior' 'vs prior scan'); L=(L 'fleetReport.html.kpi.improving' 'Improving'); C='#22c55e' },
+        @{ V = "$($Stats.ComplianceRate)%"; Sub=(L 'fleetReport.html.kpiSub.bGrade' 'B-grade (80%+)'); L=(L 'fleetReport.html.kpi.compliant' 'Compliant'); C= if ($Stats.ComplianceRate -ge 85) { '#22c55e' } elseif ($Stats.ComplianceRate -ge 70) { '#eab308' } else { '#ef4444' } },
+        @{ V = "$($Stats.AvgScansPerHost)"; Sub=(L 'fleetReport.html.kpiSub.perMachine' 'per machine'); L=(L 'fleetReport.html.kpi.avgScans' 'Avg Scans'); C='#94a3b8' }
     )
     foreach ($k in $kpiDefs) {
         $kpiHtml += @"
@@ -1070,7 +1102,7 @@ function New-HtmlReport {
     $donutLegend = ''
     foreach ($seg in $donutSegs) {
         $pct = if ($Stats.TotalMachines -gt 0) { [math]::Round(($seg.Value / $Stats.TotalMachines) * 100) } else { 0 }
-        $donutLegend += "<div class='legend-row'><span class='legend-dot' style='background:$($seg.Color)'></span><span class='legend-lbl'>$($seg.Label)</span><span class='legend-val'>$($seg.Value) ($pct%)</span></div>"
+        $donutLegend += "<div class='legend-row'><span class='legend-dot' style='background:$($seg.Color)'></span><span class='legend-lbl'>$(Get-FrLevelText $seg.Label)</span><span class='legend-val'>$($seg.Value) ($pct%)</span></div>"
     }
 
     # ---- Engine Averages ----
@@ -1081,7 +1113,7 @@ function New-HtmlReport {
             $engHtml += New-EngineBarHtml $en $Stats.AvgEngineScores[$en]
         }
     }
-    if ($engHtml -eq '') { $engHtml = '<p style="color:#64748b">No engine score data available.</p>' }
+    if ($engHtml -eq '') { $engHtml = '<p style="color:#64748b">' + (L 'fleetReport.html.noEngineData' 'No engine score data available.') + '</p>' }
 
     # ---- Grade Distribution ----
     $maxGradeCount = 0
@@ -1102,16 +1134,16 @@ function New-HtmlReport {
 
     # ---- Compliance Baseline ----
     $compItems = @(
-        @{ Rate=$Stats.ComplianceRate;   Label="Overall (B-grade)";  Sub="Score >= 80%" },
-        @{ Rate=$Stats.HwCompliance;     Label="Hardware (PCHealth)"; Sub="Score >= 80%" },
-        @{ Rate=$Stats.SecCompliance;    Label="Security";            Sub="SecurityScan >= 80%" },
-        @{ Rate=$Stats.AadCompliance;    Label="Identity";            Sub="AzureADJoin >= 80%" }
+        @{ Rate=$Stats.ComplianceRate;   Label=(L 'fleetReport.html.comp.overall' 'Overall (B-grade)');  Sub=(L 'fleetReport.html.comp.scoreMin' 'Score >= 80%') },
+        @{ Rate=$Stats.HwCompliance;     Label=(L 'fleetReport.html.comp.hardware' 'Hardware (PCHealth)'); Sub=(L 'fleetReport.html.comp.scoreMin' 'Score >= 80%') },
+        @{ Rate=$Stats.SecCompliance;    Label=(L 'fleetReport.html.comp.security' 'Security');            Sub=(L 'fleetReport.html.comp.ssMin' 'SecurityScan >= 80%') },
+        @{ Rate=$Stats.AadCompliance;    Label=(L 'fleetReport.html.comp.identity' 'Identity');            Sub=(L 'fleetReport.html.comp.aadMin' 'AzureADJoin >= 80%') }
     )
     $compHtml = ''
     foreach ($ci in $compItems) {
         if ($null -eq $ci.Rate) {
-            $col = '#64748b'; $barW = 0; $rateTxt = 'n/a'
-            $ci.Sub = "$($ci.Sub) -- no score in the history"
+            $col = '#64748b'; $barW = 0; $rateTxt = (L 'fleetReport.html.na' 'n/a')
+            $ci.Sub = (L 'fleetReport.html.comp.noScore' '{sub} -- no score in the history' @{ sub = $ci.Sub })
         } else {
             $col = if ($ci.Rate -ge 85) { '#22c55e' } elseif ($ci.Rate -ge 70) { '#eab308' } else { '#ef4444' }
             $barW = $ci.Rate; $rateTxt = "$($ci.Rate)%"
@@ -1140,15 +1172,15 @@ function New-HtmlReport {
             default     { '<span style="color:#64748b">&#8594; 0%</span>' }
         }
         $rLink = if ($m.ReportPath -and (Test-Path $m.ReportPath)) {
-            "<a href=""file:///$($m.ReportPath.Replace('\','/'))$"" style=""color:#38bdf8;text-decoration:none"" title=""Open Master Report"">$($m.Hostname)</a>"
+            "<a href=""file:///$($m.ReportPath.Replace('\','/'))$"" style=""color:#38bdf8;text-decoration:none"" title=""$(L 'fleetReport.html.openMaster' 'Open Master Report')"">$($m.Hostname)</a>"
         } else { $m.Hostname }
 
         $topRec  = @($m.Recommendations | Where-Object { $_.Priority -ne 'OK' } | Select-Object -First 1)
         $recBadge = if ($topRec.Count -gt 0) {
             $c = Get-PriorityHex $topRec[0].Priority
-            "<span class='badge' style='background:$(${c})22;color:$c;border:1px solid $c'>$($topRec[0].Priority)</span>"
+            "<span class='badge' style='background:$(${c})22;color:$c;border:1px solid $c'>$(Get-FrLevelText $topRec[0].Priority)</span>"
         } else {
-            "<span class='badge' style='background:#22c55e22;color:#22c55e;border:1px solid #22c55e'>HEALTHY</span>"
+            "<span class='badge' style='background:#22c55e22;color:#22c55e;border:1px solid #22c55e'>$(L 'fleetReport.html.level.HEALTHY' 'HEALTHY')</span>"
         }
 
         $invHtml += @"
@@ -1161,7 +1193,7 @@ function New-HtmlReport {
   <td style="color:#64748b;font-size:11px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="$($m.OS)">$($m.OS)</td>
   <td><span class="badge" style="background:$(${gColor})22;color:$gColor;border:1px solid $gColor">$($m.Grade)</span></td>
   <td style="color:$gColor;font-weight:bold">$($m.LatestScore)%</td>
-  <td><span class="badge" style="background:$(${rColor})22;color:$rColor;border:1px solid $rColor">$($m.Risk)</span></td>
+  <td><span class="badge" style="background:$(${rColor})22;color:$rColor;border:1px solid $rColor">$(Get-FrLevelText $m.Risk)</span></td>
   <td>$tArrow</td>
   <td style="color:#94a3b8">$($m.ScanCount)</td>
   <td style="color:#64748b;font-size:11px">$($m.LastSeen.ToString('yyyy-MM-dd'))</td>
@@ -1185,8 +1217,8 @@ function New-HtmlReport {
             $pColor = Get-PriorityHex $rec.Priority
             $recItemsHtml += @"
 <div class="rec-item" style="background:$(${pColor})11;border-left-color:$pColor;color:#cbd5e1">
-  <span class="badge" style="background:$(${pColor})33;color:$pColor;margin-right:8px;font-size:10px">$($rec.Priority)</span>
-  <span style="color:#64748b;font-size:11px;margin-right:6px">[$($rec.Category)]</span>
+  <span class="badge" style="background:$(${pColor})33;color:$pColor;margin-right:8px;font-size:10px">$(Get-FrLevelText $rec.Priority)</span>
+  <span style="color:#64748b;font-size:11px;margin-right:6px">[$(Get-FrCategoryText $rec.Category)]</span>
   $($rec.Action)
 </div>
 "@
@@ -1215,23 +1247,23 @@ function New-HtmlReport {
   <summary style="padding:14px 16px;cursor:pointer;list-style:none;display:flex;align-items:center;gap:12px">
     <span style="font-weight:bold;color:#e2e8f0;min-width:140px">$($m.Hostname)</span>
     <span class="badge" style="background:$(${gColor})22;color:$gColor;border:1px solid $gColor">$($m.Grade) $($m.LatestScore)%</span>
-    <span class="badge" style="background:$(${rColor})22;color:$rColor;border:1px solid $rColor">$($m.Risk)</span>
+    <span class="badge" style="background:$(${rColor})22;color:$rColor;border:1px solid $rColor">$(Get-FrLevelText $m.Risk)</span>
     <span style="color:#64748b;font-size:12px">$($m.Manufacturer) $($m.Model)</span>
-    <span style="margin-left:auto;color:#475569;font-size:12px">$recCount action(s)</span>
+    <span style="margin-left:auto;color:#475569;font-size:12px">$(L 'fleetReport.html.actions' '{count} action(s)' @{ count = $recCount })</span>
   </summary>
   <div style="padding:0 16px 16px">
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:12px;padding:12px;background:#0f172a;border-radius:6px;font-size:12px;color:#64748b">
-      <div><strong style="color:#94a3b8">Serial:</strong> $($m.Serial)</div>
-      <div><strong style="color:#94a3b8">OS:</strong> $($m.OS)</div>
-      <div><strong style="color:#94a3b8">CPU:</strong> $($m.CPU)</div>
-      <div><strong style="color:#94a3b8">RAM:</strong> $($m.RAM)</div>
-      <div><strong style="color:#94a3b8">IP:</strong> $($m.IPAddress)</div>
-      <div><strong style="color:#94a3b8">Technician(s):</strong> $techs</div>
-      <div><strong style="color:#94a3b8">Scans:</strong> $($m.ScanCount) | Last: $($m.LastSeen.ToString('yyyy-MM-dd'))</div>
-      <div><strong style="color:#94a3b8">Trend:</strong> $(if ($m.Trend -eq 'Improving') { '<span style="color:#22c55e">&#8599; Improving</span>' } elseif ($m.Trend -eq 'Degrading') { '<span style="color:#ef4444">&#8600; Degrading</span>' } else { '<span style="color:#64748b">&#8594; Stable</span>' })</div>
+      <div><strong style="color:#94a3b8">$(L 'fleetReport.html.card.serial' 'Serial:')</strong> $($m.Serial)</div>
+      <div><strong style="color:#94a3b8">$(L 'fleetReport.html.card.os' 'OS:')</strong> $($m.OS)</div>
+      <div><strong style="color:#94a3b8">$(L 'fleetReport.html.card.cpu' 'CPU:')</strong> $($m.CPU)</div>
+      <div><strong style="color:#94a3b8">$(L 'fleetReport.html.card.ram' 'RAM:')</strong> $($m.RAM)</div>
+      <div><strong style="color:#94a3b8">$(L 'fleetReport.html.card.ip' 'IP:')</strong> $($m.IPAddress)</div>
+      <div><strong style="color:#94a3b8">$(L 'fleetReport.html.card.techs' 'Technician(s):')</strong> $techs</div>
+      <div><strong style="color:#94a3b8">$(L 'fleetReport.html.card.scans' 'Scans:')</strong> $(L 'fleetReport.html.card.last' '{count} | Last: {date}' @{ count = $m.ScanCount; date = $m.LastSeen.ToString('yyyy-MM-dd') })</div>
+      <div><strong style="color:#94a3b8">$(L 'fleetReport.html.card.trend' 'Trend:')</strong> $(if ($m.Trend -eq 'Improving') { '<span style="color:#22c55e">&#8599; ' + (L 'fleetReport.html.trend.improving' 'Improving') + '</span>' } elseif ($m.Trend -eq 'Degrading') { '<span style="color:#ef4444">&#8600; ' + (L 'fleetReport.html.trend.degrading' 'Degrading') + '</span>' } else { '<span style="color:#64748b">&#8594; ' + (L 'fleetReport.html.trend.stable' 'Stable') + '</span>' })</div>
     </div>
-    $(if ($engBarsHtml) { "<div style='margin-bottom:12px;padding:12px;background:#0f172a;border-radius:6px'><div style='font-size:11px;color:#475569;margin-bottom:8px;text-transform:uppercase;letter-spacing:1px'>Engine Scores</div>$engBarsHtml</div>" })
-    <div style="font-size:11px;color:#475569;margin-bottom:8px;text-transform:uppercase;letter-spacing:1px">Recommended Actions</div>
+    $(if ($engBarsHtml) { "<div style='margin-bottom:12px;padding:12px;background:#0f172a;border-radius:6px'><div style='font-size:11px;color:#475569;margin-bottom:8px;text-transform:uppercase;letter-spacing:1px'>$(L 'fleetReport.html.card.engines' 'Engine Scores')</div>$engBarsHtml</div>" })
+    <div style="font-size:11px;color:#475569;margin-bottom:8px;text-transform:uppercase;letter-spacing:1px">$(L 'fleetReport.html.card.actions' 'Recommended Actions')</div>
     $recItemsHtml
   </div>
 </details>
@@ -1244,7 +1276,7 @@ function New-HtmlReport {
         $fc = Get-PriorityHex $fr.Priority
         $fleetRecHtml += @"
 <div class="fleet-rec" style="background:$(${fc})11;border-left-color:$fc;color:#cbd5e1">
-  <span class="badge" style="background:$(${fc})33;color:$fc;margin-right:10px">$($fr.Priority)</span>
+  <span class="badge" style="background:$(${fc})33;color:$fc;margin-right:10px">$(Get-FrLevelText $fr.Priority)</span>
   $($fr.Action)
 </div>
 "@
@@ -1266,13 +1298,15 @@ function New-HtmlReport {
     }
 
     # ---- Full HTML Assembly ----
+    $reportLang = 'en'
+    if ($script:FrLocaleReady) { try { $reportLang = Get-CurrentLocale } catch { } }
     $html = @"
 <!DOCTYPE html>
-<html lang="en">
+<html lang="$reportLang">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FieldOps Pro Fleet Report -- $($NOW.ToString('yyyy-MM-dd'))</title>
+<title>$(L 'fleetReport.html.title' 'FieldOps Pro Fleet Report -- {date}' @{ date = $NOW.ToString('yyyy-MM-dd') })</title>
 <style>
 :root {
   --bg:#0f172a; --card:#1e293b; --border:#334155;
@@ -1334,11 +1368,11 @@ details summary::-webkit-details-marker { display:none; }
 
 <div class="header">
   <div class="org">$orgName</div>
-  <h1>FLEET INTELLIGENCE DASHBOARD</h1>
+  <h1>$(L 'fleetReport.html.heading' 'FLEET INTELLIGENCE DASHBOARD')</h1>
   <div class="meta">
-    <span>Technician: $techName</span>
-    <span>Period: $($Since.ToString('yyyy-MM-dd')) - $($NOW.ToString('yyyy-MM-dd'))</span>
-    <span>Generated: $genTime</span>
+    <span>$(L 'fleetReport.html.meta.technician' 'Technician: {v}' @{ v = $techName })</span>
+    <span>$(L 'fleetReport.html.meta.period' 'Period: {from} - {to}' @{ from = $Since.ToString('yyyy-MM-dd'); to = $NOW.ToString('yyyy-MM-dd') })</span>
+    <span>$(L 'fleetReport.html.meta.generated' 'Generated: {v}' @{ v = $genTime })</span>
     <span>v$VERSION</span>
   </div>
 </div>
@@ -1347,11 +1381,11 @@ details summary::-webkit-details-marker { display:none; }
 <div class="kpi-grid">$kpiHtml</div>
 
 <!-- FLEET OVERVIEW -->
-<div class="section-title">Fleet Overview</div>
+<div class="section-title">$(L 'fleetReport.html.s.overview' 'Fleet Overview')</div>
 <div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:24px;margin-bottom:24px;flex-wrap:wrap">
 
   <div class="card">
-    <div class="card-title">Risk Distribution</div>
+    <div class="card-title">$(L 'fleetReport.html.s.risk' 'Risk Distribution')</div>
     <div class="donut-wrap">
       $donutSvg
       <div>$donutLegend</div>
@@ -1359,44 +1393,44 @@ details summary::-webkit-details-marker { display:none; }
   </div>
 
   <div class="card">
-    <div class="card-title">Engine Performance (Fleet Avg)</div>
+    <div class="card-title">$(L 'fleetReport.html.s.engines' 'Engine Performance (Fleet Avg)')</div>
     $engHtml
   </div>
 
   <div class="card">
-    <div class="card-title">Grade Distribution</div>
+    <div class="card-title">$(L 'fleetReport.html.s.grades' 'Grade Distribution')</div>
     <div class="grade-dist-wrap">$gradeHtml</div>
   </div>
 
 </div>
 
 <!-- COMPLIANCE BASELINE -->
-<div class="section-title">Compliance Baseline</div>
+<div class="section-title">$(L 'fleetReport.html.s.baseline' 'Compliance Baseline')</div>
 <div class="comp-grid" style="margin-bottom:32px">$compHtml</div>
 
 <!-- FLEET-WIDE ACTION PLAN -->
-<div class="section-title">Fleet-Wide Action Plan</div>
+<div class="section-title">$(L 'fleetReport.html.s.plan' 'Fleet-Wide Action Plan')</div>
 <div style="margin-bottom:32px">$fleetRecHtml</div>
 
 <!-- MACHINE INVENTORY -->
-<div class="section-title">Machine Inventory</div>
+<div class="section-title">$(L 'fleetReport.html.s.inventory' 'Machine Inventory')</div>
 <div class="table-wrap">
 <table id="inv-table">
 <thead>
 <tr>
   <th onclick="sortTable('inv-table',0)">#</th>
-  <th onclick="sortTable('inv-table',1)">Hostname</th>
-  <th onclick="sortTable('inv-table',2)">Manufacturer</th>
-  <th onclick="sortTable('inv-table',3)">Model</th>
-  <th onclick="sortTable('inv-table',4)">Serial</th>
-  <th onclick="sortTable('inv-table',5)">OS</th>
-  <th onclick="sortTable('inv-table',6)">Grade</th>
-  <th onclick="sortTable('inv-table',7)">Score</th>
-  <th onclick="sortTable('inv-table',8)">Risk</th>
-  <th onclick="sortTable('inv-table',9)">Trend</th>
-  <th onclick="sortTable('inv-table',10)">Scans</th>
-  <th onclick="sortTable('inv-table',11)">Last Seen</th>
-  <th>Action</th>
+  <th onclick="sortTable('inv-table',1)">$(L 'fleetReport.html.col.hostname' 'Hostname')</th>
+  <th onclick="sortTable('inv-table',2)">$(L 'fleetReport.html.col.manufacturer' 'Manufacturer')</th>
+  <th onclick="sortTable('inv-table',3)">$(L 'fleetReport.html.col.model' 'Model')</th>
+  <th onclick="sortTable('inv-table',4)">$(L 'fleetReport.html.col.serial' 'Serial')</th>
+  <th onclick="sortTable('inv-table',5)">$(L 'fleetReport.html.col.os' 'OS')</th>
+  <th onclick="sortTable('inv-table',6)">$(L 'fleetReport.html.col.grade' 'Grade')</th>
+  <th onclick="sortTable('inv-table',7)">$(L 'fleetReport.html.col.score' 'Score')</th>
+  <th onclick="sortTable('inv-table',8)">$(L 'fleetReport.html.col.risk' 'Risk')</th>
+  <th onclick="sortTable('inv-table',9)">$(L 'fleetReport.html.col.trend' 'Trend')</th>
+  <th onclick="sortTable('inv-table',10)">$(L 'fleetReport.html.col.scans' 'Scans')</th>
+  <th onclick="sortTable('inv-table',11)">$(L 'fleetReport.html.col.lastSeen' 'Last Seen')</th>
+  <th>$(L 'fleetReport.html.col.action' 'Action')</th>
 </tr>
 </thead>
 <tbody>$invHtml</tbody>
@@ -1404,30 +1438,30 @@ details summary::-webkit-details-marker { display:none; }
 </div>
 
 <!-- PER-MACHINE RECOMMENDATIONS -->
-<div class="section-title">Per-Machine Recommendations</div>
+<div class="section-title">$(L 'fleetReport.html.s.perMachine' 'Per-Machine Recommendations')</div>
 <div style="margin-bottom:32px">
-  <p style="font-size:11px;color:#475569;margin-bottom:12px">CRITICAL and HIGH machines are expanded by default. Click any machine to see full details and action items.</p>
+  <p style="font-size:11px;color:#475569;margin-bottom:12px">$(L 'fleetReport.html.perMachineHint' 'CRITICAL and HIGH machines are expanded by default. Click any machine to see full details and action items.')</p>
   $recCardsHtml
 </div>
 
 <!-- TECHNICIAN ACTIVITY -->
-<div class="section-title">Technician Activity</div>
+<div class="section-title">$(L 'fleetReport.html.s.techs' 'Technician Activity')</div>
 <div class="table-wrap" style="margin-bottom:32px">
 <table>
 <thead><tr>
-  <th>Technician</th>
-  <th>Machines Visited</th>
-  <th>Total Scans</th>
-  <th>Avg Scans/Machine</th>
+  <th>$(L 'fleetReport.html.col.technician' 'Technician')</th>
+  <th>$(L 'fleetReport.html.col.machinesVisited' 'Machines Visited')</th>
+  <th>$(L 'fleetReport.html.col.totalScans' 'Total Scans')</th>
+  <th>$(L 'fleetReport.html.col.avgScans' 'Avg Scans/Machine')</th>
 </tr></thead>
 <tbody>$techHtml</tbody>
 </table>
 </div>
 
 <div class="footer">
-  FieldOps Pro Fleet Intelligence Dashboard v$VERSION &nbsp;|&nbsp;
-  Generated $genTime by $techName &nbsp;|&nbsp;
-  $($Stats.TotalMachines) machines / $($Stats.TotalScans) scans analyzed
+  $(L 'fleetReport.html.footer.engine' 'FieldOps Pro Fleet Intelligence Dashboard v{version}' @{ version = $VERSION }) &nbsp;|&nbsp;
+  $(L 'fleetReport.html.footer.generated' 'Generated {date} by {tech}' @{ date = $genTime; tech = $techName }) &nbsp;|&nbsp;
+  $(L 'fleetReport.html.footer.analyzed' '{machines} machines / {scans} scans analyzed' @{ machines = $Stats.TotalMachines; scans = $Stats.TotalScans })
 </div>
 
 <script>

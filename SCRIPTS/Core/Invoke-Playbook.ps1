@@ -744,6 +744,17 @@ function Select-Playbook {
 # ==============================================================
 # HTML REPORT GENERATOR
 # ==============================================================
+function Get-PbResultText([string]$Value) {
+    # Literal keys, so the routing audit can check every one.
+    switch ($Value) {
+        'PASS' { L 'playbook.html.result.PASS' 'PASS' }
+        'WARN' { L 'playbook.html.result.WARN' 'WARN' }
+        'FAIL' { L 'playbook.html.result.FAIL' 'FAIL' }
+        'SKIP' { L 'playbook.html.result.SKIP' 'SKIP' }
+        'HALT' { L 'playbook.html.result.HALT' 'HALT' }
+        default { $Value }
+    }
+}
 function New-PlaybookReport {
     param($Playbook, $StepResults, $RunMeta)
 
@@ -756,8 +767,10 @@ function New-PlaybookReport {
 
     $overallColor = if ($failed -gt 0 -or $skipped -gt 0) { '#ef4444' } `
                     elseif ($warned -gt 0) { '#eab308' } else { '#22c55e' }
-    $overallText  = if ($failed -gt 0 -or $skipped -gt 0) { 'INCOMPLETE' } `
-                    elseif ($warned -gt 0) { 'COMPLETED WITH WARNINGS' } else { 'COMPLETED' }
+    $overallText  = if ($failed -gt 0 -or $skipped -gt 0) { L 'playbook.html.overall.incomplete' 'INCOMPLETE' } `
+                    elseif ($warned -gt 0) { L 'playbook.html.overall.warnings' 'COMPLETED WITH WARNINGS' } else { L 'playbook.html.overall.completed' 'COMPLETED' }
+    $reportLang = 'en'
+    if ($script:PbLocaleReady) { try { $reportLang = Get-CurrentLocale } catch { } }
 
     $rowsHtml = ''
     $rowNum   = 0
@@ -768,15 +781,17 @@ function New-PlaybookReport {
             $SR_FAIL { '#ef4444' } $SR_SKIP { '#64748b' }
             $SR_HALT { '#ef4444' } default  { '#94a3b8' }
         }
-        $scoreText = if ($null -ne $sr.Score) { "$($sr.Score)%" } else { 'N/A' }
-        $elapsed   = if ($sr.ElapsedSec -gt 0) { "$([math]::Round($sr.ElapsedSec / 60, 1)) min" } else { '-' }
+        $scoreText = if ($null -ne $sr.Score) { "$($sr.Score)%" } else { L 'playbook.html.na' 'N/A' }
+        $elapsed   = if ($sr.ElapsedSec -gt 0) { L 'playbook.html.minutes' '{n} min' @{ n = [math]::Round($sr.ElapsedSec / 60, 1) } } else { '-' }
+        # Result names are identifiers in the run state; this is how the report shows them.
+        $resultText = Get-PbResultText ([string]$sr.Result)
 
         $rowsHtml += @"
 <tr>
   <td style="color:#475569;width:28px">$rowNum</td>
   <td><strong style="color:#e2e8f0">$($sr.StepName)</strong></td>
   <td style="color:#94a3b8">$($sr.Engine)</td>
-  <td><span style="background:$($rc)22;color:$rc;border:1px solid $rc;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:bold">$($sr.Result)</span></td>
+  <td><span style="background:$($rc)22;color:$rc;border:1px solid $rc;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:bold">$resultText</span></td>
   <td style="color:#94a3b8">$scoreText</td>
   <td style="color:#64748b;font-size:11px">$elapsed</td>
   <td style="color:#64748b;font-size:12px">$($sr.Note)</td>
@@ -784,20 +799,20 @@ function New-PlaybookReport {
 "@
     }
 
-    $dryNote = if ($DryRun) { "<div style='background:#eab30833;border:1px solid #eab308;color:#eab308;padding:12px 16px;border-radius:6px;margin-bottom:24px;font-size:13px'>DRY RUN -- No engines were executed. This is a preview of the playbook execution plan.</div>" } else { '' }
+    $dryNote = if ($DryRun) { "<div style='background:#eab30833;border:1px solid #eab308;color:#eab308;padding:12px 16px;border-radius:6px;margin-bottom:24px;font-size:13px'>" + (L 'playbook.html.dryRun' 'DRY RUN -- No engines were executed. This is a preview of the playbook execution plan.') + "</div>" } else { '' }
 
-    $pbName     = if ($Playbook.name) { $Playbook.name } else { 'Unknown Playbook' }
+    $pbName     = if ($Playbook.name) { $Playbook.name } else { L 'playbook.html.unknownPlaybook' 'Unknown Playbook' }
     $pbDesc     = if ($Playbook.description) { $Playbook.description } else { '' }
     $pbCategory = if ($Playbook.category) { $Playbook.category } else { '-' }
-    $incText    = if ($IncidentId) { $IncidentId } else { 'N/A' }
+    $incText    = if ($IncidentId) { $IncidentId } else { L 'playbook.html.na' 'N/A' }
     $elapsed    = [math]::Round(($RunMeta.EndTime - $RunMeta.StartTime).TotalMinutes, 1)
 
     return @"
 <!DOCTYPE html>
-<html lang="en">
+<html lang="$reportLang">
 <head>
 <meta charset="UTF-8">
-<title>Playbook Run -- $pbName -- $($NOW.ToString('yyyy-MM-dd'))</title>
+<title>$(L 'playbook.html.title' 'Playbook Run -- {name} -- {date}' @{ name = $pbName; date = $NOW.ToString('yyyy-MM-dd') })</title>
 <style>
 * { box-sizing:border-box; margin:0; padding:0; }
 body { background:#0f172a; color:#e2e8f0; font-family:'Consolas','Courier New',monospace; padding:24px; }
@@ -822,16 +837,16 @@ tr:hover td { background:rgba(56,189,248,0.04); }
 <body>
 
 <div class="header">
-  <div style="font-size:12px;color:#64748b;letter-spacing:2px">FIELDOPS PRO -- PLAYBOOK RUN REPORT</div>
+  <div style="font-size:12px;color:#64748b;letter-spacing:2px">$(L 'playbook.html.heading' 'FIELDOPS PRO -- PLAYBOOK RUN REPORT')</div>
   <h1>$pbName</h1>
   <h2>$pbDesc</h2>
   <div class="meta">
-    <span>Technician: $techName</span>
-    <span>Host: $HOSTNAME</span>
-    <span>Category: $pbCategory</span>
-    <span>Ticket: $incText</span>
-    <span>Duration: $elapsed min</span>
-    <span>Generated: $genTime</span>
+    <span>$(L 'playbook.html.meta.technician' 'Technician: {v}' @{ v = $techName })</span>
+    <span>$(L 'playbook.html.meta.host' 'Host: {v}' @{ v = $HOSTNAME })</span>
+    <span>$(L 'playbook.html.meta.category' 'Category: {v}' @{ v = $pbCategory })</span>
+    <span>$(L 'playbook.html.meta.ticket' 'Ticket: {v}' @{ v = $incText })</span>
+    <span>$(L 'playbook.html.meta.duration' 'Duration: {v} min' @{ v = $elapsed })</span>
+    <span>$(L 'playbook.html.meta.generated' 'Generated: {v}' @{ v = $genTime })</span>
   </div>
 </div>
 
@@ -842,32 +857,32 @@ $dryNote
 </div>
 
 <div class="kpi-grid">
-  <div class="kpi"><div class="v" style="color:#38bdf8">$totalSteps</div><div class="l">Total Steps</div></div>
-  <div class="kpi"><div class="v" style="color:#22c55e">$passed</div><div class="l">Passed</div></div>
-  <div class="kpi"><div class="v" style="color:#eab308">$warned</div><div class="l">Warnings</div></div>
-  <div class="kpi"><div class="v" style="color:#ef4444">$failed</div><div class="l">Failed</div></div>
-  <div class="kpi"><div class="v" style="color:#64748b">$skipped</div><div class="l">Skipped</div></div>
-  <div class="kpi"><div class="v" style="color:#94a3b8">$elapsed min</div><div class="l">Duration</div></div>
+  <div class="kpi"><div class="v" style="color:#38bdf8">$totalSteps</div><div class="l">$(L 'playbook.html.kpi.total' 'Total Steps')</div></div>
+  <div class="kpi"><div class="v" style="color:#22c55e">$passed</div><div class="l">$(L 'playbook.html.kpi.passed' 'Passed')</div></div>
+  <div class="kpi"><div class="v" style="color:#eab308">$warned</div><div class="l">$(L 'playbook.html.kpi.warnings' 'Warnings')</div></div>
+  <div class="kpi"><div class="v" style="color:#ef4444">$failed</div><div class="l">$(L 'playbook.html.kpi.failed' 'Failed')</div></div>
+  <div class="kpi"><div class="v" style="color:#64748b">$skipped</div><div class="l">$(L 'playbook.html.kpi.skipped' 'Skipped')</div></div>
+  <div class="kpi"><div class="v" style="color:#94a3b8">$(L 'playbook.html.minutes' '{n} min' @{ n = $elapsed })</div><div class="l">$(L 'playbook.html.kpi.duration' 'Duration')</div></div>
 </div>
 
-<div class="section-title">Step Results</div>
+<div class="section-title">$(L 'playbook.html.steps' 'Step Results')</div>
 <div style="overflow-x:auto">
 <table>
 <thead><tr>
   <th>#</th>
-  <th>Step</th>
-  <th>Engine</th>
-  <th>Result</th>
-  <th>Score</th>
-  <th>Duration</th>
-  <th>Notes</th>
+  <th>$(L 'playbook.html.col.step' 'Step')</th>
+  <th>$(L 'playbook.html.col.engine' 'Engine')</th>
+  <th>$(L 'playbook.html.col.result' 'Result')</th>
+  <th>$(L 'playbook.html.col.score' 'Score')</th>
+  <th>$(L 'playbook.html.col.duration' 'Duration')</th>
+  <th>$(L 'playbook.html.col.notes' 'Notes')</th>
 </tr></thead>
 <tbody>$rowsHtml</tbody>
 </table>
 </div>
 
 <div class="footer">
-  FieldOps Pro Playbook Run v$VERSION | $genTime | $techName | $HOSTNAME
+  $(L 'playbook.html.footer' 'FieldOps Pro Playbook Run {version}' @{ version = $(if ($VERSION) { "v$VERSION" } else { "" }) }) | $genTime | $techName | $HOSTNAME
 </div>
 </body>
 </html>

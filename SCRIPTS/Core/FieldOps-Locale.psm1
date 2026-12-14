@@ -360,5 +360,38 @@ function Get-AvailableLocales {
     return @($files | ForEach-Object { $_.BaseName })
 }
 
+function Enter-ReportLocale {
+    <#
+    .SYNOPSIS
+        Switches to the report language before an engine writes its HTML.
+    .DESCRIPTION
+        Invoke-FieldOps runs each engine with FIELDOPS_CONSOLE_LANGUAGE=en so
+        it can read the engine's console text ('Grade:', 'Pass: | Warn:'). The
+        report is for the customer, so the master also passes the operator's
+        language in FIELDOPS_REPORT_LANGUAGE. When that differs from the
+        current locale, this switches to it and returns the language to go
+        back to; otherwise it returns '' and changes nothing.
+        Call Exit-ReportLocale with the result once the HTML is built.
+    #>
+    $want = "$env:FIELDOPS_REPORT_LANGUAGE".Trim().ToLower()
+    if ($want -eq '') { return '' }
+    $current = ''
+    try { $current = Get-CurrentLocale } catch { return '' }
+    if ($want -eq $current) { return '' }
+    if (@(Get-AvailableLocales) -notcontains $want) { return '' }
+    try { $null = Initialize-Locale -Language $want } catch { return '' }
+    return $current
+}
+
+function Exit-ReportLocale {
+    <#
+    .SYNOPSIS
+        Returns to the console language after Enter-ReportLocale.
+    #>
+    param([string]$Previous = '')
+    if ($Previous -eq '') { return }
+    try { $null = Initialize-Locale -Language $Previous } catch { }
+}
+
 # Export module members
-Export-ModuleMember -Function Initialize-Locale, Get-LocaleString, Get-CurrentLocale, Get-AvailableLocales, Get-TechnicianSetting, Get-TechnicianValue
+Export-ModuleMember -Function Initialize-Locale, Get-LocaleString, Get-CurrentLocale, Get-AvailableLocales, Get-TechnicianSetting, Get-TechnicianValue, Enter-ReportLocale, Exit-ReportLocale

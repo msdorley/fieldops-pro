@@ -1020,7 +1020,7 @@ Write-Host '============================================================' -Foreg
 
 # Executive Summary
 $ExecSummary = "Security posture grade $grade ($scorePct%). Risk level: $riskLevel. " +
-    "$($script:CheckCount) checks performed across 15 security domains. " +
+    "$($script:CheckCount) checks performed across $($script:SectionScores.Count) security domains. " +
     "$passCount passed, $warnCount warnings, $failCount failures, $critCount critical finding(s). " +
     "$(if ($script:Findings.Count -eq 0){'No remediation needed.'}else{"$($script:Findings.Count) finding(s) with hardening commands."})"
 
@@ -1095,6 +1095,39 @@ $ProductVersion = ''
 try { $ProductVersion = 'v' + [string](Get-Content -LiteralPath (Join-Path (Join-Path $ProjectRoot 'CONFIG') 'version.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).product } catch { }
 if ($ProductVersion -eq 'v') { $ProductVersion = '' }
 
+# The report follows the operator's language, even when Invoke-FieldOps
+# pinned this run's console to English (FIELDOPS_REPORT_LANGUAGE).
+$reportLocalePrev = ''
+if ($script:SsLocaleReady) { try { $reportLocalePrev = Enter-ReportLocale } catch { } }
+# Machine-readable summary for New-IncidentReport (v0.10.1). The visible
+# report text follows the console language, so readers must not scrape it.
+$reportDataBlock = ''
+try {
+    $rdFindings = @(@($script:Results) | Where-Object { $_.Status -eq 'Warning' -or $_.Status -eq 'Fail' } | Select-Object -First 20 | ForEach-Object { [ordered]@{ check = [string]$_.Check; value = [string]$_.Value } })
+    $rdJson = [ordered]@{ schema = 1; engine = 'SecurityScan'; grade = [string]$grade; pct = [int]$scorePct; pass = [int]$passCount; warn = [int]$warnCount; fail = [int]$failCount; checks = [int]($passCount + $warnCount + $failCount); findings = $rdFindings } | ConvertTo-Json -Depth 4 -Compress
+    $reportDataBlock = '<script type="application/json" id="fieldops-report-data">' + ($rdJson -replace '</', '<\/') + '</script>'
+} catch { }
+$reportLang = 'en'
+if ($script:SsLocaleReady) { try { $reportLang = Get-CurrentLocale } catch { } }
+$statusText = @{
+    'Pass'         = (L 'securityScan.html.status.pass' 'Pass')
+    'Warning'      = (L 'securityScan.html.status.warning' 'Warning')
+    'Fail'         = (L 'securityScan.html.status.fail' 'Fail')
+    'Info'         = (L 'securityScan.html.status.info' 'Info')
+    'Undetermined' = (L 'securityScan.html.status.undetermined' 'Undetermined')
+}
+$riskText = switch ($riskLevel) {
+    'CRITICAL' { L 'securityScan.html.risk.critical' 'CRITICAL RISK' }
+    'HIGH'     { L 'securityScan.html.risk.high' 'HIGH RISK' }
+    'MEDIUM'   { L 'securityScan.html.risk.medium' 'MEDIUM RISK' }
+    'LOW'      { L 'securityScan.html.risk.low' 'LOW RISK' }
+    default    { L 'securityScan.html.risk.minimal' 'MINIMAL RISK' }
+}
+$execSummaryHtml = (L 'securityScan.html.exec.body' 'Security posture grade {grade} ({pct}%), {risk}. {checks} checks performed across {domains} security domains. {pass} passed, {warn} warnings, {fail} failures, {crit} critical finding(s).' @{
+    grade = $grade; pct = $scorePct; risk = $riskText; checks = $script:CheckCount; domains = $script:SectionScores.Count
+    pass = $passCount; warn = $warnCount; fail = $failCount; crit = $critCount }) + ' ' +
+    $(if ($script:Findings.Count -eq 0) { L 'securityScan.html.exec.noFix' 'No remediation needed.' } else { L 'securityScan.html.exec.fixes' '{count} finding(s) with hardening commands.' @{ count = $script:Findings.Count } })
+
 # Section score bars
 $catBarsHtml = ''
 foreach ($cs in $script:SectionScores) {
@@ -1112,23 +1145,23 @@ if ($script:Findings.Count -gt 0) {
         $fxB=''; if($f.FixCommands -and $f.FixCommands.Count -gt 0){
             $ci2='';$cx=0; foreach($fc in $f.FixCommands){$cx++;$cid="fix-${fi2}-${cx}"
                 $esc=$fc.Cmd -replace '&','&amp;' -replace '<','&lt;' -replace '>','&gt;' -replace '"','&quot;'
-                $ci2+="<div class='fix-item'><div class='fix-desc'>$($fc.Desc)</div><div class='fix-cmd-wrap'><pre class='fix-cmd' id='$cid'>$esc</pre><button class='copy-btn' onclick=`"copyCmd('$cid')`">Copy</button></div></div>"}
-            $fxB="<div class='fix-block'><div class='fix-header' onclick='toggleFix(this)'><span class='fix-arrow'>&#9654;</span> $($f.FixCommands.Count) Hardening Command(s)$(if($f.FixMinutes -le 2){" <span style='color:#4caf50'>[QUICK]</span>"})</div><div class='fix-body' style='display:none'>$ci2</div></div>"
+                $ci2+="<div class='fix-item'><div class='fix-desc'>$($fc.Desc)</div><div class='fix-cmd-wrap'><pre class='fix-cmd' id='$cid'>$esc</pre><button class='copy-btn' onclick=`"copyCmd('$cid')`">$(L 'securityScan.html.copy' 'Copy')</button></div></div>"}
+            $fxB="<div class='fix-block'><div class='fix-header' onclick='toggleFix(this)'><span class='fix-arrow'>&#9654;</span> $(L 'securityScan.html.fixCommands' '{count} hardening command(s)' @{ count = $f.FixCommands.Count })$(if($f.FixMinutes -le 2){" <span style='color:#4caf50'>[" + (L 'securityScan.menu.quick' 'QUICK') + "]</span>"})</div><div class='fix-body' style='display:none'>$ci2</div></div>"
         }
-        $fHtml+="<div class='finding-card $svc'><div class='finding-title'>$svi $($f.Severity.ToUpper()): $($f.Title) $cisTag</div><div class='finding-detail'>$($f.Detail)</div><div class='finding-action'><strong>Action:</strong> $($f.Action)</div>$fxB</div>"
+        $fHtml+="<div class='finding-card $svc'><div class='finding-title'>$svi $(Get-SeverityLabel $f.Severity): $($f.Title) $cisTag</div><div class='finding-detail'>$($f.Detail)</div><div class='finding-action'><strong>$(L 'securityScan.html.action' 'Action:')</strong> $($f.Action)</div>$fxB</div>"
     }
-} else { $fHtml='<div class="finding-card finding-info"><div class="finding-title">&#10003; No findings - system is hardened</div></div>' }
+} else { $fHtml='<div class="finding-card finding-info"><div class="finding-title">&#10003; ' + (L 'securityScan.html.noFindings' 'No findings - system is hardened') + '</div></div>' }
 
 # Check rows
 $crHtml = foreach($r in $script:Results){
     $sc=switch($r.Status){'Pass'{'status-pass'}'Warning'{'status-warn'}'Fail'{'status-fail'}'Undetermined'{'status-undet'}default{'status-info'}}
     $si=switch($r.Status){'Pass'{'&#10003;'}'Warning'{'&#9888;'}'Fail'{'&#10007;'}'Undetermined'{'&#8212;'}default{'&#8505;'}}
-    "<tr><td>$($r.Number)</td><td>$($r.Category)</td><td>$($r.Check)</td><td class='$sc'>$si $($r.Status)</td><td>$($r.Value)</td><td class='detail-cell'>$($r.Detail)</td></tr>"
+    "<tr><td>$($r.Number)</td><td>$($r.Category)</td><td>$($r.Check)</td><td class='$sc'>$si $(if ($statusText.ContainsKey([string]$r.Status)) { $statusText[[string]$r.Status] } else { $r.Status })</td><td>$($r.Value)</td><td class='detail-cell'>$($r.Detail)</td></tr>"
 }
 
 $HtmlContent = @"
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>FieldOps Pro - Security | $Hostname</title>
+<!DOCTYPE html><html lang="$reportLang"><head><meta charset="UTF-8">$reportDataBlock<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>$(L 'securityScan.html.htmlTitle' 'FieldOps Pro - Security | {host}' @{ host = $Hostname })</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}body{font-family:'Segoe UI',Tahoma,sans-serif;background:#08081a;color:#d8dce6;padding:24px;line-height:1.5}.rc{max-width:1200px;margin:0 auto}
 .hdr{background:linear-gradient(135deg,#1a0820,#2a1040);border-radius:14px;padding:28px 32px;margin-bottom:24px;border:1px solid #3a1860}.hdr-title{font-size:1.6em;font-weight:800;color:#ce93d8}.hdr-sub{font-size:0.88em;color:#9070a0;margin-top:2px}.hdr-bar{display:flex;flex-wrap:wrap;gap:20px;margin-top:16px;padding-top:14px;border-top:1px solid #3a1860}.hdr-item{font-size:0.8em}.hdr-lbl{color:#7050a0}.hdr-val{color:#c8a8e0;font-weight:600}
@@ -1146,20 +1179,21 @@ details{background:#0c0820;border:1px solid #1a1840;border-radius:10px;margin-bo
 .ftr{text-align:center;padding:18px;color:#2a2a4a;font-size:0.75em;border-top:1px solid #151528;margin-top:24px}
 @media print{body{background:#fff!important;color:#222!important;padding:8px}.hdr,.grade,.exec,details,.finding-card{background:#f8f8fc!important;border-color:#ddd!important;color:#222!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.fix-cmd{background:#f0f0f0!important;color:#1a3a1a!important}.copy-btn{display:none!important}th{background:#f0e8f8!important;color:#4a2868!important}td{border-color:#ddd!important;color:#333!important}.status-pass{color:#1b7a1b!important}.status-warn{color:#b36b00!important}.status-fail{color:#c62828!important}.status-info{color:#1565c0!important}.status-undet{color:#6b6355!important}}
 </style></head><body><div class="rc">
-<div class="hdr"><div class="hdr-title">FieldOps Pro -- Security Posture Report</div><div class="hdr-sub">$($script:SectionScores.Count)-section security analysis with CIS benchmark mapping and interactive hardening</div><div class="hdr-bar"><div class="hdr-item"><span class="hdr-lbl">Host</span> <span class="hdr-val">$Hostname</span></div><div class="hdr-item"><span class="hdr-lbl">Date</span> <span class="hdr-val">$DateHuman</span></div><div class="hdr-item"><span class="hdr-lbl">Checks</span> <span class="hdr-val">$($script:CheckCount)</span></div><div class="hdr-item"><span class="hdr-lbl">Duration</span> <span class="hdr-val">${ElapsedSec}s</span></div><div class="hdr-item"><span class="hdr-lbl">Engine</span> <span class="hdr-val">SecurityScan $ProductVersion</span></div><div class="hdr-item"><span class="hdr-lbl">Elevation</span> <span class="hdr-val">$(if($script:IsAdmin){'Administrator'}else{'Standard user'})</span></div></div></div>
-<div class="grade"><div class="grade-circle" style="background:${gradeColor}18;border-color:$gradeColor;color:$gradeColor">$grade</div><div class="grade-det"><div class="grade-score">Security Score: $scorePct% <span class="risk-badge" style="background:${riskColor}22;color:$riskColor;border:1px solid $riskColor">$riskLevel RISK</span></div><div class="grade-track"><div class="grade-fill" style="width:${scorePct}%;background:linear-gradient(90deg,$gradeColor,${gradeColor}66)"></div></div><div class="grade-stats"><span class="st-p">$passCount Pass</span><span class="st-w">$warnCount Warn</span><span class="st-f">$failCount Fail</span><span class="st-i">$infoCount Info</span><span style="color:#f44336;font-weight:700">$critCount Critical</span></div></div></div>
-<div class="exec"><div class="exec-title">Executive Summary</div>$ExecSummary</div>
-<div class="stitle">Security Domain Scores</div>$catBarsHtml
-<div class="stitle">Findings &amp; Hardening <span class="badge">$($script:Findings.Count)</span></div>$fHtml
-<details open><summary>All Checks ($($script:CheckCount))</summary><div class="sect-body"><table><tr><th>#</th><th>Domain</th><th>Check</th><th>Status</th><th>Value</th><th>Detail</th></tr>$($crHtml -join '')</table></div></details>
-<div class="ftr">FieldOps Pro $ProductVersion -- Security Posture Engine | $DateHuman | $($script:CheckCount) checks across $($script:SectionScores.Count) domains in ${ElapsedSec}s | $Hostname</div>
+<div class="hdr"><div class="hdr-title">$(L 'securityScan.html.title' 'FieldOps Pro -- Security Posture Report')</div><div class="hdr-sub">$(L 'securityScan.html.subtitle' '{count}-section security analysis with CIS benchmark mapping and interactive hardening' @{ count = $script:SectionScores.Count })</div><div class="hdr-bar"><div class="hdr-item"><span class="hdr-lbl">$(L 'securityScan.html.meta.host' 'Host')</span> <span class="hdr-val">$Hostname</span></div><div class="hdr-item"><span class="hdr-lbl">$(L 'securityScan.html.meta.date' 'Date')</span> <span class="hdr-val">$DateHuman</span></div><div class="hdr-item"><span class="hdr-lbl">$(L 'securityScan.html.meta.checks' 'Checks')</span> <span class="hdr-val">$($script:CheckCount)</span></div><div class="hdr-item"><span class="hdr-lbl">$(L 'securityScan.html.meta.duration' 'Duration')</span> <span class="hdr-val">${ElapsedSec}s</span></div><div class="hdr-item"><span class="hdr-lbl">$(L 'securityScan.html.meta.engine' 'Engine')</span> <span class="hdr-val">SecurityScan $ProductVersion</span></div><div class="hdr-item"><span class="hdr-lbl">$(L 'securityScan.html.meta.elevation' 'Elevation')</span> <span class="hdr-val">$(if($script:IsAdmin){L 'securityScan.html.meta.admin' 'Administrator'}else{L 'securityScan.html.meta.standardUser' 'Standard user'})</span></div></div></div>
+<div class="grade"><div class="grade-circle" style="background:${gradeColor}18;border-color:$gradeColor;color:$gradeColor">$grade</div><div class="grade-det"><div class="grade-score">$(L 'securityScan.html.score' 'Security Score: {pct}%' @{ pct = $scorePct }) <span class="risk-badge" style="background:${riskColor}22;color:$riskColor;border:1px solid $riskColor">$riskText</span></div><div class="grade-track"><div class="grade-fill" style="width:${scorePct}%;background:linear-gradient(90deg,$gradeColor,${gradeColor}66)"></div></div><div class="grade-stats"><span class="st-p">$passCount $(L 'securityScan.html.stat.pass' 'Pass')</span><span class="st-w">$warnCount $(L 'securityScan.html.stat.warn' 'Warn')</span><span class="st-f">$failCount $(L 'securityScan.html.stat.fail' 'Fail')</span><span class="st-i">$infoCount $(L 'securityScan.html.stat.info' 'Info')</span><span style="color:#f44336;font-weight:700">$critCount $(L 'securityScan.html.stat.critical' 'Critical')</span></div></div></div>
+<div class="exec"><div class="exec-title">$(L 'securityScan.html.exec.title' 'Executive Summary')</div>$execSummaryHtml</div>
+<div class="stitle">$(L 'securityScan.html.domainScores' 'Security Domain Scores')</div>$catBarsHtml
+<div class="stitle">$(L 'securityScan.html.findings' 'Findings &amp; Hardening') <span class="badge">$($script:Findings.Count)</span></div>$fHtml
+<details open><summary>$(L 'securityScan.html.allChecks' 'All Checks ({count})' @{ count = $script:CheckCount })</summary><div class="sect-body"><table><tr><th>#</th><th>$(L 'securityScan.html.col.domain' 'Domain')</th><th>$(L 'securityScan.html.col.check' 'Check')</th><th>$(L 'securityScan.html.col.status' 'Status')</th><th>$(L 'securityScan.html.col.value' 'Value')</th><th>$(L 'securityScan.html.col.detail' 'Detail')</th></tr>$($crHtml -join '')</table></div></details>
+<div class="ftr">$(L 'securityScan.html.footer' 'FieldOps Pro {version} -- Security Posture Engine | {date} | {checks} checks across {domains} domains in {sec}s | {host}' @{ version = $ProductVersion; date = $DateHuman; checks = $script:CheckCount; domains = $script:SectionScores.Count; sec = $ElapsedSec; host = $Hostname })</div>
 </div><script>
-function copyCmd(id){var el=document.getElementById(id);if(navigator.clipboard)navigator.clipboard.writeText(el.textContent).then(function(){var b=event.target;b.textContent='Copied!';setTimeout(function(){b.textContent='Copy'},2000)})}
+function copyCmd(id){var el=document.getElementById(id);if(navigator.clipboard)navigator.clipboard.writeText(el.textContent).then(function(){var b=event.target;b.textContent='$(L 'securityScan.html.copied' 'Copied!')';setTimeout(function(){b.textContent='$(L 'securityScan.html.copy' 'Copy')'},2000)})}
 function toggleFix(h){var b=h.nextElementSibling,a=h.querySelector('.fix-arrow');if(b.style.display==='none'){b.style.display='block';a.classList.add('open')}else{b.style.display='none';a.classList.remove('open')}}
 </script></body></html>
 "@
 
 $HtmlContent | Out-File -FilePath $ReportFile -Encoding UTF8 -Force
+if ($script:SsLocaleReady) { try { Exit-ReportLocale -Previous $reportLocalePrev } catch { } }
 
 # FieldOps-ANSSI-JSON-Sidecar-Marker - DO NOT REMOVE (idempotency check anchor)
 try {

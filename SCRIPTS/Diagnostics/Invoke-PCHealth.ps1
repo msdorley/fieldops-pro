@@ -708,6 +708,22 @@ function Invoke-PCHealth {
     # One version for the product, read from CONFIG\version.json (7.0-D2).
     $productVersion = ''
     try { $productVersion = 'v' + (Get-Content (Join-Path $_configRoot 'version.json') -Raw -Encoding UTF8 | ConvertFrom-Json).product } catch { }
+    # Machine-readable summary for New-IncidentReport (v0.10.1). The visible
+    # report text follows the console language, so readers must not scrape it.
+    $reportDataBlock = ''
+    # PCHealth has no letter grade; the master and this block use the same scale.
+    $rdTotal = [int]$passCount + [int]$warnCount + [int]$critCount
+    $rdPct = if ($rdTotal -gt 0) { [math]::Round((([int]$passCount + ([int]$warnCount * 0.5)) / $rdTotal) * 100, 0) } else { 0 }
+    $rdGrade = if ($rdPct -ge 95) {'A+'} elseif ($rdPct -ge 90) {'A'} elseif ($rdPct -ge 85) {'A-'} elseif ($rdPct -ge 80) {'B+'} elseif ($rdPct -ge 75) {'B'} elseif ($rdPct -ge 70) {'C+'} elseif ($rdPct -ge 65) {'C'} elseif ($rdPct -ge 60) {'D'} else {'F'}
+    try {
+        $rdFindings = @(@($script:checks) | Where-Object { $_.Status -eq 'Warning' -or $_.Status -eq 'Critical' } | Select-Object -First 20 | ForEach-Object { [ordered]@{ check = [string]$_.Item; value = [string]$_.Detail } })
+        $rdJson = [ordered]@{ schema = 1; engine = 'PCHealth'; grade = [string]$rdGrade; pct = [int]$rdPct; pass = [int]$passCount; warn = [int]$warnCount; fail = [int]$critCount; checks = [int]($passCount + $warnCount + $critCount); findings = $rdFindings } | ConvertTo-Json -Depth 4 -Compress
+        $reportDataBlock = '<script type="application/json" id="fieldops-report-data">' + ($rdJson -replace '</', '<\/') + '</script>'
+    } catch { }
+    # Run from the master, the console is pinned to English; the report follows
+    # the operator's language (FIELDOPS_REPORT_LANGUAGE).
+    $reportLocalePrev = ''
+    if ($script:PhLocaleReady) { try { $reportLocalePrev = Enter-ReportLocale } catch { } }
     $reportLang = 'en'
     if ($script:PhLocaleReady) { try { $reportLang = Get-CurrentLocale } catch { } }
     # Status names are identifiers in the JSON; this is how the report shows them.
@@ -746,7 +762,7 @@ function Invoke-PCHealth {
 <!DOCTYPE html>
 <html lang="$reportLang">
 <head>
-<meta charset="UTF-8">
+<meta charset="UTF-8">$reportDataBlock
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>$(L 'pcHealth.report.htmlTitle' 'PCHealth Report - {host}' @{ host = $hostname })</title>
 <style>
@@ -844,6 +860,7 @@ $(if ($script:findings.Count -gt 0) {
 "@
 
     $html | Set-Content $htmlFile -Encoding UTF8 -Force
+    if ($script:PhLocaleReady) { try { Exit-ReportLocale -Previous $reportLocalePrev } catch { } }
     cn ('  [OK] ' + (L 'pcHealth.htmlReport' 'HTML report: {htmlFile}' @{ htmlFile = $htmlFile })) Green
     cn ('  [OK] ' + (L 'pcHealth.jsonData' 'JSON data:   {jsonFile}' @{ jsonFile = $jsonFile })) Green
 

@@ -908,6 +908,18 @@ $ReportFile = Join-Path $ReportsPath "NetRepair_${Hostname}_${Timestamp}.html"
 # engine's own '2.0' stays in the JSON sidecar, where it versions the schema.
 $ProductVersion = ''
 try { $ProductVersion = 'v' + (Get-Content (Join-Path $ProjectRoot 'CONFIG\version.json') -Raw -Encoding UTF8 | ConvertFrom-Json).product } catch { }
+# Machine-readable summary for New-IncidentReport (v0.10.1). The visible
+# report text follows the console language, so readers must not scrape it.
+$reportDataBlock = ''
+try {
+    $rdFindings = @(@($script:Results) | Where-Object { $_.Status -eq 'Warning' -or $_.Status -eq 'Fail' } | Select-Object -First 20 | ForEach-Object { [ordered]@{ check = [string]$_.Check; value = [string]$_.Value } })
+    $rdJson = [ordered]@{ schema = 1; engine = 'NetRepair'; grade = [string]$grade; pct = [int]$scorePct; pass = [int]$passCount; warn = [int]$warnCount; fail = [int]$failCount; checks = [int]($passCount + $warnCount + $failCount); findings = $rdFindings } | ConvertTo-Json -Depth 4 -Compress
+    $reportDataBlock = '<script type="application/json" id="fieldops-report-data">' + ($rdJson -replace '</', '<\/') + '</script>'
+} catch { }
+# Run from the master, the console is pinned to English; the report follows
+# the operator's language (FIELDOPS_REPORT_LANGUAGE).
+$reportLocalePrev = ''
+if ($script:NrLocaleReady) { try { $reportLocalePrev = Enter-ReportLocale } catch { } }
 $ReportLang = 'en'
 if ($script:NrLocaleReady) { try { $ReportLang = Get-CurrentLocale } catch { } }
 function Get-StatusLabel {
@@ -1020,7 +1032,7 @@ $crHtml = foreach($r in $script:Results){
 }
 
 $HtmlContent = @"
-<!DOCTYPE html><html lang="$ReportLang"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<!DOCTYPE html><html lang="$ReportLang"><head><meta charset="UTF-8">$reportDataBlock<meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>$(L 'netRepair.report.htmlTitle' 'FieldOps Pro - Network | {host}' @{ host = $Hostname })</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}body{font-family:'Segoe UI',Tahoma,sans-serif;background:#08081a;color:#d8dce6;padding:24px;line-height:1.5}.rc{max-width:1200px;margin:0 auto}
@@ -1061,6 +1073,7 @@ function toggleFix(h){var b=h.nextElementSibling,a=h.querySelector('.fix-arrow')
 "@
 
 $HtmlContent | Out-File -FilePath $ReportFile -Encoding UTF8 -Force
+if ($script:NrLocaleReady) { try { Exit-ReportLocale -Previous $reportLocalePrev } catch { } }
 
 # FieldOps-ANSSI-JSON-Sidecar-Marker - DO NOT REMOVE (idempotency check anchor)
 try {

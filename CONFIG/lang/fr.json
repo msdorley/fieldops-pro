@@ -375,7 +375,84 @@
     "openingLatest": "Ouverture du dernier rapport : {name}",
     "generatedAt": "Généré le : {date}",
     "sizeKB": "Taille : {size} Ko",
-    "recentReports": "Rapports récents :"
+    "recentReports": "Rapports récents :",
+    "html": {
+      "overall": {
+        "IMPROVED": "AMÉLIORÉ",
+        "NEUTRAL": "NEUTRE",
+        "DEGRADED": "DÉGRADÉ",
+        "SUSPICIOUS": "SUSPECT"
+      },
+      "class": {
+        "Improvement": "Amélioration",
+        "Regression": "Régression",
+        "Suspicious": "Suspect",
+        "Neutral": "Neutre"
+      },
+      "severity": {
+        "Critical": "Critique",
+        "High": "Élevée",
+        "Medium": "Moyenne",
+        "Low": "Faible",
+        "Info": "Info"
+      },
+      "type": {
+        "ADDED": "AJOUTÉ",
+        "REMOVED": "SUPPRIMÉ",
+        "MODIFIED": "MODIFIÉ"
+      },
+      "unknown": "Inconnu",
+      "na": "N/D",
+      "localRules": "Règles locales",
+      "ai": {
+        "section": "ANALYSE IA -- {model}",
+        "exec": "Synthèse",
+        "suspicious": "Constats suspects",
+        "recs": "Recommandations par priorité"
+      },
+      "title": "Écart de conformité -- {host} -- {date}",
+      "engine": "FIELDOPS PRO -- MOTEUR D’ÉCART DE CONFORMITÉ (IA) v{version}",
+      "heading": "RAPPORT D’ÉCART DE CONFORMITÉ",
+      "meta": {
+        "technician": "Technicien : {v}",
+        "ticket": "Ticket : {v}",
+        "before": "Avant : {v}",
+        "after": "Après : {v}",
+        "total": "Modifications : {v}",
+        "ai": "IA : {v}"
+      },
+      "kpi": {
+        "total": "Modifications",
+        "improvements": "Améliorations",
+        "regressions": "Régressions",
+        "suspicious": "Suspectes",
+        "neutral": "Neutres",
+        "delta": "Écart de sécurité"
+      },
+      "log": "Journal complet des modifications ({count})",
+      "col": {
+        "type": "Type",
+        "category": "Catégorie",
+        "item": "Élément",
+        "class": "Classement",
+        "severity": "Gravité",
+        "risk": "Risque",
+        "mitre": "MITRE ATT&amp;CK",
+        "before": "Avant",
+        "after": "Après",
+        "expl": "Explication",
+        "cis": "CIS/NIST"
+      },
+      "rb": {
+        "section": "Script de retour arrière",
+        "label": "Commandes de retour arrière générées automatiquement",
+        "saved": "Script de retour arrière enregistré dans :",
+        "run": "Exécutez ce script dans une session PowerShell élevée pour annuler les modifications appliquées.",
+        "important": "IMPORTANT :",
+        "review": "Relisez chaque commande avant de l’exécuter. Testez d’abord dans un environnement isolé."
+      },
+      "footer": "FieldOps Pro - Moteur d’écart de conformité (IA) v{version}"
+    }
   },
   "tools": {
     "autoFix": "Moteur d'auto-correction : corrige plus de 40 problèmes automatiquement",
@@ -494,6 +571,65 @@
       "generating": "Génération du rapport HTML...",
       "jsonFailed": "Échec du fichier JSON annexe : {message}",
       "path": "Rapport : {path}"
+    },
+    "html": {
+      "status": {
+        "pass": "Conforme",
+        "warning": "Avertissement",
+        "fail": "Échec",
+        "info": "Info",
+        "undetermined": "Non déterminé"
+      },
+      "risk": {
+        "critical": "RISQUE CRITIQUE",
+        "high": "RISQUE ÉLEVÉ",
+        "medium": "RISQUE MOYEN",
+        "low": "RISQUE FAIBLE",
+        "minimal": "RISQUE MINIMAL"
+      },
+      "exec": {
+        "title": "Synthèse",
+        "body": "Note de posture de sécurité : {grade} ({pct} %), {risk}. {checks} vérifications sur {domains} domaines de sécurité. {pass} conformes, {warn} avertissements, {fail} échecs, {crit} constat(s) critique(s).",
+        "noFix": "Aucune correction nécessaire.",
+        "fixes": "{count} constat(s) avec commandes de durcissement."
+      },
+      "copy": "Copier",
+      "copied": "Copié !",
+      "fixCommands": "{count} commande(s) de durcissement",
+      "action": "Action :",
+      "noFindings": "Aucun constat : le système est durci",
+      "htmlTitle": "FieldOps Pro - Sécurité | {host}",
+      "title": "FieldOps Pro -- Rapport de posture de sécurité",
+      "subtitle": "Analyse de sécurité en {count} sections, avec correspondance CIS et durcissement interactif",
+      "meta": {
+        "host": "Machine",
+        "date": "Date",
+        "checks": "Vérifications",
+        "duration": "Durée",
+        "engine": "Moteur",
+        "elevation": "Élévation",
+        "admin": "Administrateur",
+        "standardUser": "Utilisateur standard"
+      },
+      "score": "Score de sécurité : {pct} %",
+      "stat": {
+        "pass": "conformes",
+        "warn": "avert.",
+        "fail": "échecs",
+        "info": "info",
+        "critical": "critiques"
+      },
+      "domainScores": "Scores par domaine de sécurité",
+      "findings": "Constats et durcissement",
+      "allChecks": "Toutes les vérifications ({count})",
+      "col": {
+        "domain": "Domaine",
+        "check": "Vérification",
+        "status": "Statut",
+        "value": "Valeur",
+        "detail": "Détail"
+      },
+      "footer": "FieldOps Pro {version} -- Moteur de posture de sécurité | {date} | {checks} vérifications sur {domains} domaines en {sec} s | {host}"
     }
   },
   "netRepair": {
@@ -755,7 +891,99 @@
     "toOpenTheReport": "Pour ouvrir le rapport :",
     "typeAFixNumber": "Saisissez un numéro de correctif (ex. 1.2) pour exécuter cette commande",
     "typeAllToGenerate": "Saisissez TOUT pour générer un script de correction combiné",
-    "typeSkipToSkip": "Saisissez PASSER pour ignorer et consulter le rapport HTML"
+    "typeSkipToSkip": "Saisissez PASSER pour ignorer et consulter le rapport HTML",
+    "html": {
+      "status": {
+        "pass": "Conforme",
+        "warning": "Avertissement",
+        "fail": "Échec",
+        "info": "Info"
+      },
+      "severity": {
+        "critical": "CRITIQUE",
+        "warning": "AVERTISSEMENT",
+        "info": "INFO"
+      },
+      "exec": {
+        "body": "Cette machine compte {disks} disque(s) ({nvme} NVMe), avec {space}. {enc} volume(s) chiffré(s) sur {vols}. Fichiers temporaires : {temp}. {dups} groupe(s) de doublons ({waste} perdus).",
+        "space": "{free} Go libres sur {total} Go",
+        "noIssues": "Aucun problème détecté.",
+        "findings": "{count} constat(s), avec les commandes de correction ci-dessous.",
+        "title": "Synthèse"
+      },
+      "donut": {
+        "used": "utilisé",
+        "free": "{free} Go libres / {total} Go"
+      },
+      "disk": "Disque {n}",
+      "diskHeader": "Disque {n} : {model} ({size})",
+      "gauge": {
+        "sub": "{bus} | Alerte {warn} °C | Max {max} °C"
+      },
+      "files": "{count} fichiers",
+      "copyTitle": "Copier dans le presse-papiers",
+      "copy": "Copier",
+      "copyAllTitle": "Copier toutes les commandes",
+      "copyAll": "Tout copier",
+      "copied": "Copié !",
+      "copiedClipboard": "Copié dans le presse-papiers !",
+      "fixCommands": "{count} commande(s) de correction disponible(s)",
+      "recommended": "Recommandé :",
+      "noIssues": "Aucun problème détecté",
+      "htmlTitle": "FieldOps Pro - Analyse des disques | {host}",
+      "title": "FieldOps Pro -- Rapport d'analyse des disques",
+      "subtitle": "Santé du stockage, chiffrement, analyse de l'espace et remédiation",
+      "meta": {
+        "host": "Machine",
+        "date": "Date",
+        "checks": "Vérifications",
+        "duration": "Durée",
+        "version": "Version"
+      },
+      "score": "Score de santé des disques : {pct} %",
+      "stat": {
+        "pass": "conformes",
+        "warn": "avertissements",
+        "fail": "échecs",
+        "info": "info"
+      },
+      "findings": "Constats et remédiation",
+      "findingsBadge": "{count} constat(s)",
+      "genScript": "Générer le script de remédiation complet",
+      "volumes": "Espace des volumes",
+      "volumesBadge": "{count} volume(s)",
+      "partitions": "Partitions",
+      "partitionsBadge": "{count} partition(s)",
+      "temps": "Températures des disques",
+      "tempBloat": "Fichiers temporaires",
+      "bitlocker": "BitLocker ({count} volumes)",
+      "col": {
+        "mount": "Montage",
+        "type": "Type",
+        "protection": "Protection",
+        "method": "Méthode",
+        "keyProtectors": "Protecteurs de clé",
+        "filename": "Nom",
+        "size": "Taille",
+        "modified": "Modifié",
+        "path": "Chemin",
+        "hash": "Empreinte",
+        "copies": "Copies",
+        "wasted": "Perdu",
+        "paths": "Chemins",
+        "category": "Catégorie",
+        "check": "Vérification",
+        "status": "Statut",
+        "value": "Valeur",
+        "detail": "Détail"
+      },
+      "notAvailable": "Non disponible.",
+      "noneFound": "Aucun résultat.",
+      "largeFiles": "Les {top} plus gros fichiers ({count} trouvés)",
+      "duplicates": "Doublons ({count} groupes, {size} récupérables)",
+      "allChecks": "Toutes les vérifications ({count})",
+      "footer": "FieldOps Pro {version} -- Moteur d'analyse des disques | {date} | {checks} vérifications en {sec} s | {host}"
+    }
   },
   "azureADJoin": {
     "actionSPrioritySorted": "{count} action(s) | Triées par priorité",
@@ -818,7 +1046,86 @@
     "useAllOrSkip": "Saisir : 1.1, TOUT ou PASSER",
     "waitingForMdmEnrollment": "[{ts}] En attente de l'inscription MDM...",
     "warningNotAdminEnrollment": "AVERTISSEMENT : sans droits admin. Actions d'inscription limitées.",
-    "wifiProfileImported": "Profil Wi-Fi importé : {importWiFi}"
+    "wifiProfileImported": "Profil Wi-Fi importé : {importWiFi}",
+    "html": {
+      "status": {
+        "pass": "Conforme",
+        "warning": "Avertissement",
+        "fail": "Échec",
+        "info": "Info"
+      },
+      "severity": {
+        "critical": "CRITIQUE",
+        "warning": "AVERTISSEMENT",
+        "info": "INFO"
+      },
+      "pipe": {
+        "hybridJoined": "Jonction hybride",
+        "aadJoined": "Joint à Azure AD",
+        "domainJoined": "Joint au domaine",
+        "hybridSync": "Synchro hybride",
+        "aadRegistered": "Inscrit à Azure AD",
+        "removeWpj": "Retirer WPJ",
+        "aadJoin": "Jonction Azure AD",
+        "mdmEnroll": "Inscription MDM",
+        "notJoined": "Non joint",
+        "compliance": "Conformité"
+      },
+      "readiness": {
+        "ready": "PRÊT",
+        "readyWarnings": "PRÊT AVEC RÉSERVES",
+        "partial": "PARTIELLEMENT PRÊT",
+        "notReady": "NON PRÊT"
+      },
+      "state": {
+        "aadJoined": "joint à Azure AD",
+        "workplaceJoined": "inscrit en Workplace Join",
+        "notJoined": "non joint"
+      },
+      "exec": {
+        "body": "Préparation : {pct} % ({readiness}). État : {state}. Points de terminaison : {ep}/{epTotal} ({critFail} critiques bloqués). Facteurs d'accès conditionnel : {ca}/{caTotal}. {checks} vérifications en {sec} s. Parcours : {path}",
+        "title": "Synthèse"
+      },
+      "copy": "Copier",
+      "copied": "Copié !",
+      "fixActions": "{count} action(s)",
+      "quick": "RAPIDE",
+      "action": "Action :",
+      "noIssues": "Aucun problème",
+      "htmlTitle": "FieldOps Pro - Azure AD | {host}",
+      "title": "FieldOps Pro -- Rapport d'inscription Azure AD",
+      "subtitle": "Préparation à l'inscription : pré-contrôle de l'accès conditionnel, Autopilot, gestion Wi-Fi et suivi en temps réel",
+      "meta": {
+        "host": "Machine",
+        "user": "Utilisateur",
+        "date": "Date",
+        "checks": "Vérifications",
+        "duration": "Durée",
+        "version": "Version",
+        "tenant": "Locataire"
+      },
+      "score": "Inscription : {pct} %",
+      "stat": {
+        "pass": "conformes",
+        "warn": "avert.",
+        "fail": "échecs",
+        "info": "info",
+        "endpoints": "PT : {ok}/{total}"
+      },
+      "pipeline": "Parcours d'inscription",
+      "sections": "Préparation par section",
+      "findings": "Constats et actions",
+      "endpoints": "Points de terminaison",
+      "allChecks": "Toutes les vérifications ({count})",
+      "col": {
+        "section": "Section",
+        "check": "Vérification",
+        "status": "Statut",
+        "value": "Valeur",
+        "detail": "Détail"
+      },
+      "footer": "FieldOps Pro {version} -- Moteur d'inscription Azure AD | {date} | {checks} vérifications en {sec} s | {host}"
+    }
   },
   "autoFix": {
     "aboutToApplyFix": "{count} correction(s) vont être appliquées. Continuer ? (O/N)",
@@ -882,7 +1189,64 @@
     "selectDomain": "Choisissez un domaine :",
     "sessionComplete": "SESSION TERMINÉE",
     "warningNotRunningAs": "AVERTISSEMENT : exécution sans droits Administrateur. La plupart des corrections échoueront.",
-    "wouldHaveAppliedFix": "Aurait appliqué : {dryCount} correction(s) | Impact estimé : +{impactDry} points"
+    "wouldHaveAppliedFix": "Aurait appliqué : {dryCount} correction(s) | Impact estimé : +{impactDry} points",
+    "html": {
+      "domain": {
+        "hardware": "Matériel",
+        "identity": "Identité",
+        "network": "Réseau",
+        "security": "Sécurité"
+      },
+      "level": {
+        "safe": "Sûr",
+        "moderate": "Modéré"
+      },
+      "status": {
+        "verified": "Vérifié",
+        "dryRun": "Simulation",
+        "failed": "Échec",
+        "unverified": "Non vérifié"
+      },
+      "yes": "Oui",
+      "no": "Non",
+      "htmlTitle": "Auto-correction | {host}",
+      "title": "FIELDOPS PRO -- RAPPORT DES CORRECTIONS AUTOMATIQUES",
+      "subtitle": "Remédiation automatique interactive, avec vérification et retour arrière",
+      "meta": {
+        "host": "Machine",
+        "technician": "Technicien",
+        "date": "Date",
+        "mode": "Mode",
+        "duration": "Durée"
+      },
+      "mode": {
+        "dryRun": "Simulation",
+        "live": "Réel"
+      },
+      "sum": {
+        "rules": "Règles",
+        "detected": "Détectés",
+        "wouldFix": "À corriger",
+        "applied": "Appliqués",
+        "verified": "Vérifiés",
+        "failed": "Échecs",
+        "impact": "Effet sur la note"
+      },
+      "reboot": "REDÉMARRAGE NÉCESSAIRE pour que certaines corrections prennent effet.",
+      "fixResults": "Résultats des corrections",
+      "col": {
+        "fix": "Correction",
+        "domain": "Domaine",
+        "level": "Niveau",
+        "status": "Statut",
+        "impact": "Impact",
+        "reboot": "Redémarrage",
+        "time": "Heure",
+        "result": "Résultat"
+      },
+      "changeLog": "Journal des modifications",
+      "footer": "FieldOps Pro {version} -- Moteur de correction automatique | {date} | {host} | {tech}"
+    }
   },
   "playbook": {
     "aNewPowershellWindow": "Une nouvelle fenêtre PowerShell va s'ouvrir. Terminez l'étape, puis fermez-la.",
@@ -945,7 +1309,53 @@
     "unknownEngine": "Moteur inconnu : '{engineKey}'",
     "warnings": "Avert.    : {warned}",
     "writeFailed": "Impossible d'écrire le playbook {name} : {error}",
-    "yesNo": "[O/N]"
+    "yesNo": "[O/N]",
+    "html": {
+      "overall": {
+        "incomplete": "INCOMPLET",
+        "warnings": "TERMINÉ AVEC AVERTISSEMENTS",
+        "completed": "TERMINÉ"
+      },
+      "result": {
+        "PASS": "CONFORME",
+        "WARN": "AVERT.",
+        "FAIL": "ÉCHEC",
+        "SKIP": "IGNORÉ",
+        "HALT": "ARRÊT"
+      },
+      "minutes": "{n} min",
+      "na": "N/D",
+      "dryRun": "SIMULATION -- Aucun moteur n’a été exécuté. Ceci est un aperçu du plan d’exécution du playbook.",
+      "unknownPlaybook": "Playbook inconnu",
+      "title": "Exécution du playbook -- {name} -- {date}",
+      "heading": "FIELDOPS PRO -- RAPPORT D’EXÉCUTION DU PLAYBOOK",
+      "meta": {
+        "technician": "Technicien : {v}",
+        "host": "Hôte : {v}",
+        "category": "Catégorie : {v}",
+        "ticket": "Ticket : {v}",
+        "duration": "Durée : {v} min",
+        "generated": "Généré le : {v}"
+      },
+      "kpi": {
+        "total": "Étapes",
+        "passed": "Conformes",
+        "warnings": "Avertissements",
+        "failed": "Échecs",
+        "skipped": "Ignorées",
+        "duration": "Durée"
+      },
+      "steps": "Résultats des étapes",
+      "col": {
+        "step": "Étape",
+        "engine": "Moteur",
+        "result": "Résultat",
+        "score": "Score",
+        "duration": "Durée",
+        "notes": "Remarques"
+      },
+      "footer": "FieldOps Pro - Exécution du playbook {version}"
+    }
   },
   "pcHealth": {
     "accounts": "{adminCount} comptes",
@@ -1165,7 +1575,32 @@
     "uninstall": "DÉSINSTALLATION :",
     "uninstallAPackage": "Désinstaller un paquet",
     "uninstalling": "Désinstallation de {name}...",
-    "usbFree": "Libre USB :"
+    "usbFree": "Libre USB :",
+    "html": {
+      "title": "FieldOps Pro - Rapport de déploiement",
+      "heading": "FIELDOPS PRO {version} -- RAPPORT DE DÉPLOIEMENT",
+      "meta": {
+        "host": "Hôte :",
+        "date": "Date :",
+        "os": "Système :",
+        "aad": "Azure AD :",
+        "free": "Espace libre (C:) :"
+      },
+      "col": {
+        "app": "Application",
+        "status": "Statut",
+        "message": "Message",
+        "verified": "Vérifié",
+        "time": "Durée"
+      },
+      "status": {
+        "Success": "Réussi",
+        "SuccessRebootNeeded": "Réussi, redémarrage requis",
+        "AlreadyInstalled": "Déjà installé",
+        "NoFile": "Fichier d'installation absent",
+        "Failed": "Échec"
+      }
+    }
   },
   "vpnSetup": {
     "aRebootIsRequired": "Un redémarrage est requis pour terminer l'installation.",
@@ -1291,7 +1726,166 @@
     "securityRateNoData": "Taux de sécurité   : n/a (aucun score SecurityScan dans l'historique)",
     "since": "Depuis     : {dd}",
     "technician": "Technicien : {techName}",
-    "trendsImprovingStableDegrading": "Tendances      : En progrès={improvingCount} Stables={stableCount} En recul={degradingCount}"
+    "trendsImprovingStableDegrading": "Tendances      : En progrès={improvingCount} Stables={stableCount} En recul={degradingCount}",
+    "html": {
+      "rec": {
+        "machine": {
+          "degraded": "Santé en baisse de {delta} % depuis la dernière visite. Rechercher : effets d'une mise à jour Windows récente, régression de pilote, usure matérielle ou dérive des stratégies GPO/Intune.",
+          "critical": "Machine CRITIQUE à {score} %. Planifier une maintenance d'urgence sous 24 heures. Prévenir le chef d'équipe. Ne pas attendre le prochain cycle terrain.",
+          "high": "Risque ÉLEVÉ à {score} %. Planifier la maintenance cette semaine, en priorité sur les visites de routine.",
+          "medium": "Risque MOYEN à {score} %. Planifier la maintenance sous 2 semaines.",
+          "pcCritical": "PCHealth {score} % : état matériel critique. Démarrer Memtest86+ depuis la clé USB pour tester la RAM. Vérifier tous les attributs SMART avec CrystalDiskInfo. Contrôler les températures avec HWiNFO. Examiner le journal d'événements Windows (Kernel-PnP, disque, mémoire).",
+          "pcIssues": "PCHealth {score} % : problèmes matériels. Examiner les vérifications PCHealth en échec. Mettre à jour les pilotes chipset et le firmware. Lancer un test SMART court. Vérifier l'insertion de la RAM si l'accès le permet.",
+          "pcMinor": "PCHealth {score} % : anomalies matérielles mineures. Surveiller à la prochaine visite. Lancer un test SMART étendu par précaution.",
+          "secCritical": "SecurityScan {score} % : posture de sécurité critique. Vérifier immédiatement : (1) le chiffrement BitLocker, (2) l'état du service Windows Defender et l'âge des définitions, (3) les profils du pare-feu Windows, (4) les écarts au niveau 1 du référentiel CIS. Envisager d'isoler la machine du réseau de l'entreprise jusqu'à correction.",
+          "secSignificant": "SecurityScan {score} % : écarts importants au référentiel CIS. Traiter dans cet ordre : BitLocker, définitions Defender, stratégie de verrouillage de compte (5 tentatives max.), configuration des journaux d'audit et paramètres UAC.",
+          "secSeveral": "SecurityScan {score} % : plusieurs contrôles CIS non satisfaits. Examiner : stratégies de restriction logicielle, délai de verrouillage de l'écran (15 min max.), configuration NTP et état du compte administrateur local.",
+          "secMinor": "SecurityScan {score} % : quelques écarts CIS mineurs. Ajuster les contrôles restants lors de la prochaine visite planifiée.",
+          "aadSignificant": "AzureADJoin {score} % : problèmes Azure AD / Intune importants. Vérifier : dsregcmd /status (état de jonction), inscription Intune dans Paramètres > Accès professionnel, validité de la chaîne de certificats, connectivité VPN GlobalProtect. Rejoindre à nouveau si dsregcmd indique AzureAdJoined: NO.",
+          "aadGaps": "AzureADJoin {score} % : lacunes identité/MDM. Synchroniser les stratégies Intune (Paramètres > Comptes > Accès professionnel > Synchroniser). Vérifier la conformité de l'appareil dans le portail Azure AD. Contrôler les charges de travail en cogestion.",
+          "netSerious": "NetworkRepair {score} % : problèmes réseau sérieux. Exécuter : netsh int ip reset, netsh winsock reset, ipconfig /flushdns. Vérifier la passerelle VPN GlobalProtect. Mettre à jour les pilotes réseau. Examiner la liste de suffixes DNS et la configuration WINS.",
+          "netUnstable": "NetworkRepair {score} % : réseau instable. Examiner : serveurs DNS (doivent résoudre les domaines internes), paramètres proxy, règles de split tunneling du VPN, gestion d'alimentation de la carte réseau (décocher « Autoriser l'ordinateur à éteindre ce périphérique pour économiser l'énergie »).",
+          "diskHealth": "DiskAnalysis {score} % : santé du disque préoccupante. Vérifier les secteurs réalloués et en attente (SMART). Lancer chkdsk /scan. Pour un SSD, vérifier le niveau d'usure. Envisager un remplacement préventif si l'usure restante est < 20 % ou si les secteurs réalloués sont > 50.",
+          "diskSuboptimal": "DiskAnalysis {score} % : stockage sous-optimal. Vérifier l'espace libre (15 % minimum recommandé), nettoyer les fichiers temporaires, contrôler la fragmentation (HDD uniquement). Vérifier les attributs SMART pour détecter une usure précoce.",
+          "vpn": "VPNSetup {score} % : problèmes de configuration du VPN GlobalProtect. Vérifier l'URL de la passerelle, relancer l'installateur VPN depuis la clé USB, contrôler la chaîne de confiance des certificats, confirmer que l'utilisateur dispose d'une licence GlobalProtect dans Prisma Access.",
+          "firstScan": "Premier scan enregistré. Lancer un scan de suivi sous 30 jours pour établir une tendance. Aucune analyse de tendance possible avant 2 scans.",
+          "findings": "Constats des moteurs au dernier scan : {summary}",
+          "more": " (+ {count} autres)",
+          "healthy": "Tous les moteurs sont dans les seuils acceptables. La machine est saine. Conserver le rythme de scan actuel."
+        },
+        "fleet": {
+          "critical": "{count} machine(s) CRITIQUE(S) nécessitent une visite immédiate : {names}. Remonter au chef d'équipe. Ne pas attendre le prochain cycle planifié.",
+          "high": "{count} machine(s) à risque ÉLEVÉ à maintenir cette semaine : {names}. Les ajouter au planning terrain prioritaire.",
+          "degrading": "{count} machines ({pct} % du parc) voient leur santé baisser dans le temps. Rechercher une cause commune : vague récente de mises à jour Windows, changement de stratégie Intune ou vieillissement d'un lot de matériel. Extraire l'historique des mises à jour depuis WSUS ou Intune.",
+          "complianceLow": "Seulement {rate} % du parc atteint le seuil de conformité (note B). Remonter le rapport de santé du parc à la direction. Demander un budget de maintenance d'urgence et un cycle terrain accéléré.",
+          "complianceMid": "Conformité du parc : {rate} % (seuil note B). Examiner et corriger les machines à risque avant le prochain audit. Objectif : > 90 %.",
+          "secPolicy": "Moyenne SecurityScan du parc : {score} %. Le problème relève de la politique, pas de chaque machine. Examiner : déploiement du profil de sécurité de référence Intune, application de l'accès conditionnel Azure AD, intégration à Defender for Endpoint et périmètre de la stratégie BitLocker.",
+          "secTighten": "Moyenne SecurityScan du parc : {score} %. Renforcer la référence CIS via des profils de configuration Intune, en priorité le verrouillage de compte, les paramètres d'audit et le verrouillage de l'écran.",
+          "hw": "Moyenne PCHealth du parc : {score} %. Problème matériel systémique. Auditer l'âge et la garantie des appareils. Vérifier si la dégradation touche un modèle ou un lot d'achat précis. Envisager une proposition de renouvellement.",
+          "aad": "Moyenne AzureADJoin du parc : {score} %. Problème d'inscription MDM sur plusieurs machines. Consulter le rapport des échecs d'inscription Intune dans le portail Azure. Vérifier que la chaîne de l'autorité de certification est approuvée sur toutes les machines.",
+          "net": "Moyenne NetworkRepair du parc : {score} %. Réseau instable sur plusieurs machines. Examiner la configuration de la passerelle GlobalProtect, la liste de suffixes DNS du DHCP et l'homogénéité des versions de pilotes réseau entre modèles.",
+          "frequency": "Fréquence moyenne : {n} scans par machine. Données insuffisantes pour une tendance fiable. Viser au moins 2 scans par machine et par mois pour détecter tôt les dégradations.",
+          "stale": "Le dernier scan du parc date de {days} jours. Planifier une tournée complète pour actualiser les références. Les machines ont pu dériver de leur dernier état connu.",
+          "good": "Le parc est en bonne santé sur tous les plans. Conserver le planning terrain et la fréquence de scan actuels. Générer un rapport de parc chaque semaine pour repérer tôt les dégradations."
+        }
+      },
+      "kpi": {
+        "avgGrade": "Note moyenne du parc",
+        "machines": "Machines",
+        "scans": "Scans",
+        "highRisk": "Risque élevé",
+        "degrading": "En baisse",
+        "improving": "En hausse",
+        "compliant": "Conformes",
+        "avgScans": "Scans moyens"
+      },
+      "kpiSub": {
+        "hosts": "machines distinctes",
+        "records": "enregistrements",
+        "critHigh": "CRIT. + ÉLEVÉ",
+        "prior": "vs scan précédent",
+        "bGrade": "note B (80 %+)",
+        "perMachine": "par machine"
+      },
+      "level": {
+        "CRITICAL": "CRITIQUE",
+        "HIGH": "ÉLEVÉ",
+        "MEDIUM": "MOYEN",
+        "LOW": "FAIBLE",
+        "MINIMAL": "MINIMAL",
+        "INFO": "INFO",
+        "OK": "OK",
+        "HEALTHY": "SAIN",
+        "UNKNOWN": "INCONNU"
+      },
+      "noEngineData": "Aucun score de moteur disponible.",
+      "comp": {
+        "overall": "Global (note B)",
+        "hardware": "Matériel (PCHealth)",
+        "security": "Sécurité",
+        "identity": "Identité",
+        "scoreMin": "Score >= 80 %",
+        "ssMin": "SecurityScan >= 80 %",
+        "aadMin": "AzureADJoin >= 80 %",
+        "noScore": "{sub} -- aucun score dans l’historique"
+      },
+      "na": "n/d",
+      "openMaster": "Ouvrir le rapport principal",
+      "actions": "{count} action(s)",
+      "card": {
+        "serial": "N° de série :",
+        "os": "Système :",
+        "cpu": "Processeur :",
+        "ram": "RAM :",
+        "ip": "IP :",
+        "techs": "Technicien(s) :",
+        "scans": "Scans :",
+        "trend": "Tendance :",
+        "last": "{count} | Dernier : {date}",
+        "engines": "Scores des moteurs",
+        "actions": "Actions recommandées"
+      },
+      "trend": {
+        "improving": "En hausse",
+        "degrading": "En baisse",
+        "stable": "Stable"
+      },
+      "category": {
+        "Baseline": "Référence",
+        "Escalation": "Escalade",
+        "Findings": "Constats",
+        "Hardware": "Matériel",
+        "Identity": "Identité",
+        "Network": "Réseau",
+        "Overall": "Global",
+        "Security": "Sécurité",
+        "Storage": "Stockage",
+        "Trend": "Tendance",
+        "VPN": "VPN"
+      },
+      "title": "FieldOps Pro - Rapport de parc -- {date}",
+      "heading": "TABLEAU DE BORD DU PARC",
+      "meta": {
+        "technician": "Technicien : {v}",
+        "period": "Période : {from} - {to}",
+        "generated": "Généré le : {v}"
+      },
+      "s": {
+        "overview": "Vue d’ensemble du parc",
+        "risk": "Répartition des risques",
+        "engines": "Performance des moteurs (moyenne du parc)",
+        "grades": "Répartition des notes",
+        "baseline": "Référence de conformité",
+        "plan": "Plan d’action pour le parc",
+        "inventory": "Inventaire des machines",
+        "perMachine": "Recommandations par machine",
+        "techs": "Activité des techniciens"
+      },
+      "perMachineHint": "Les machines CRITIQUE et ÉLEVÉ sont dépliées par défaut. Cliquez sur une machine pour voir le détail et les actions.",
+      "col": {
+        "hostname": "Nom d’hôte",
+        "manufacturer": "Fabricant",
+        "model": "Modèle",
+        "serial": "N° de série",
+        "os": "Système",
+        "grade": "Note",
+        "score": "Score",
+        "risk": "Risque",
+        "trend": "Tendance",
+        "scans": "Scans",
+        "lastSeen": "Dernier scan",
+        "action": "Action",
+        "technician": "Technicien",
+        "machinesVisited": "Machines visitées",
+        "totalScans": "Scans",
+        "avgScans": "Scans moyens/machine"
+      },
+      "footer": {
+        "engine": "FieldOps Pro - Tableau de bord du parc v{version}",
+        "generated": "Généré le {date} par {tech}",
+        "analyzed": "{machines} machines / {scans} scans analysés"
+      }
+    }
   },
   "incidentReport": {
     "category": "Catégorie  : {category}",
@@ -1319,7 +1913,115 @@
     "report": "Rapport : {reportFile}",
     "report2": "Rapport   : {reportFile}",
     "technician": "Technicien : {name}",
-    "zipExportFailed": "Échec de l'export ZIP : {message}"
+    "zipExportFailed": "Échec de l'export ZIP : {message}",
+    "html": {
+      "summary": {
+        "auto": "Évaluation de routine ({category}) de {host} ({make} {model}). {engines} moteur(s) de diagnostic exécuté(s), {checks} vérifications au total. Note unifiée : {grade} ({pct} %). Niveau de risque : {risk}."
+      },
+      "actions": {
+        "ran": "Diagnostic {name} exécuté ({grade} {pct} %)",
+        "none": "Aucun rapport de moteur de diagnostic trouvé sur la période choisie."
+      },
+      "recs": {
+        "fail": "Traiter immédiatement {count} échec(s) critique(s).",
+        "warn": "Examiner {count} avertissement(s) et corriger sous 1 semaine.",
+        "security": "La posture de sécurité doit être renforcée : lancer SecurityScan puis AutoFix.",
+        "identity": "Terminer l'inscription Azure AD pour la gestion centralisée.",
+        "followUp": "Planifier une évaluation de suivi dans 2 semaines.",
+        "nothing": "Aucun avertissement ni échec à traiter. Planifier la prochaine évaluation de routine.",
+        "noEngines": "Lancer les moteurs de diagnostic, puis générer à nouveau ce rapport."
+      },
+      "category": {
+        "maintenance": "Maintenance",
+        "incident": "Incident",
+        "deployment": "Déploiement",
+        "audit": "Audit",
+        "repair": "Réparation"
+      },
+      "domain": {
+        "Hardware": "Matériel",
+        "Storage": "Stockage",
+        "Network": "Réseau",
+        "Security": "Sécurité",
+        "Identity": "Identité",
+        "Master": "Synthèse"
+      },
+      "risk": {
+        "CRITICAL": "CRITIQUE",
+        "HIGH": "ÉLEVÉ",
+        "MEDIUM": "MOYEN",
+        "LOW": "FAIBLE",
+        "MINIMAL": "MINIMAL",
+        "Unknown": "INCONNU"
+      },
+      "riskBadge": "RISQUE {risk}",
+      "machine": {
+        "Manufacturer": "Fabricant",
+        "Model": "Modèle",
+        "Serial": "N° de série",
+        "OS": "Système",
+        "Build": "Build",
+        "RAM": "RAM",
+        "CPU": "Processeur",
+        "Domain": "Domaine",
+        "Hostname": "Nom d'hôte",
+        "User": "Utilisateur",
+        "Admin": "Administrateur"
+      },
+      "yes": "Oui",
+      "no": "Non",
+      "moreFindings": "... et {count} autres constats",
+      "title": "Rapport d'intervention",
+      "heading": "FIELDOPS PRO -- RAPPORT D'INTERVENTION",
+      "subtitle": "Évaluation diagnostique sur le terrain",
+      "meta": {
+        "incidentId": "N° d'incident",
+        "category": "Catégorie",
+        "date": "Date",
+        "hostname": "Nom d'hôte",
+        "technician": "Technicien",
+        "region": "Région"
+      },
+      "unified": "Score de santé unifié : {label}",
+      "stats": {
+        "passed": "{count} conformes",
+        "warnings": "{count} avertissements",
+        "failures": "{count} échecs",
+        "checks": "{count} vérifications au total",
+        "engines": "{count} moteurs"
+      },
+      "s1": "1. Synthèse",
+      "s2": "2. Identité de la machine",
+      "s3": "3. Résultats des moteurs de diagnostic",
+      "col": {
+        "engine": "Moteur",
+        "domain": "Domaine",
+        "grade": "Note",
+        "score": "Score",
+        "pass": "Conf.",
+        "warn": "Avert.",
+        "fail": "Échec",
+        "checks": "Vérif.",
+        "scanTime": "Durée",
+        "check": "Vérification",
+        "finding": "Constat"
+      },
+      "s4count": "4. Constats ({count} au total)",
+      "s4": "4. Constats",
+      "s4none": "Aucun avertissement ni échec détecté sur l'ensemble des moteurs.",
+      "s5": "5. Actions réalisées",
+      "s6": "6. Recommandations",
+      "s7": "7. Rapports liés",
+      "sig": {
+        "technician": "Technicien",
+        "signature": "Signature",
+        "date": "Date",
+        "reference": "Référence de l'incident",
+        "machine": "Machine",
+        "serial": "N° de série"
+      },
+      "footer": "Rapport d'intervention"
+    }
   },
   "fieldOps": {
     "aiAnalysisEngineCross": "MOTEUR D'ANALYSE IA - Intelligence transversale",
@@ -1348,7 +2050,169 @@
     "target": "Cible      : {hostname} ({manufacturer} {model})",
     "technician": "Technicien : {name}",
     "totalChecksEnginesS": "TOTAL         : {totalChecks} vérifications | {engines} moteurs | {totalElapsed} s",
-    "unifiedGrade": "NOTE GLOBALE  : {grade} ({pct} %)"
+    "unifiedGrade": "NOTE GLOBALE  : {grade} ({pct} %)",
+    "html": {
+      "chains": {
+        "ransomware": {
+          "name": "Exposition aux rançongiciels",
+          "root": "Protection du poste incomplète",
+          "impact": "Perte totale des données, fichiers chiffrés, propagation latérale",
+          "fix": "1) Activer la protection en temps réel de Defender. 2) Activer la règle ASR anti-rançongiciel. 3) Activer BitLocker."
+        },
+        "lateral": {
+          "name": "Mouvement latéral",
+          "root": "Protocole obsolète, identifiants non protégés et correctifs manquants",
+          "impact": "Compromission de tout le réseau par la voie EternalBlue/WannaCry",
+          "fix": "Désactiver SMBv1 immédiatement. Activer LSA PPL. Installer toutes les mises à jour Windows."
+        },
+        "theft": {
+          "name": "Exposition au vol physique",
+          "root": "Données au repos non protégées et authentification contournable",
+          "impact": "Fuite de toutes les données, non-conformité RGPD, usurpation d'identité",
+          "fix": "Activer BitLocker. Désactiver l'ouverture de session automatique. Désactiver le compte Invité."
+        },
+        "interception": {
+          "name": "Interception réseau",
+          "root": "Réseau non fiable, sans tunnel, avec des identifiants mal protégés",
+          "impact": "Vol d'identifiants, détournement de session",
+          "fix": "Se connecter au VPN sur les réseaux non fiables. Activer LSA PPL."
+        },
+        "compliance": {
+          "name": "Non-conformité",
+          "root": "Poste non géré",
+          "impact": "Accès aux ressources de l'entreprise bloqué par l'accès conditionnel",
+          "fix": "Joindre à Azure AD. Activer BitLocker. Installer les mises à jour. Activer le pare-feu."
+        },
+        "persistence": {
+          "name": "Persistance furtive",
+          "root": "Contrôles de détection et de prévention absents",
+          "impact": "Logiciel malveillant persistant et indétectable, sans trace exploitable",
+          "fix": "Activer la journalisation des blocs de script. Supprimer PowerShell v2. Activer ASR. Corriger l'UAC."
+        },
+        "performance": {
+          "name": "Dégradation des performances",
+          "root": "Maintenance en retard",
+          "impact": "Applications lentes, démarrage long, panne matérielle possible",
+          "fix": "Nettoyer les fichiers temporaires. Libérer de l'espace disque. Mettre à jour les pilotes. Vérifier le refroidissement."
+        },
+        "connectivity": {
+          "name": "Connectivité fragile",
+          "root": "Signal Wi-Fi de mauvaise qualité",
+          "impact": "Délais dépassés, coupures VPN, appels Teams dégradés",
+          "fix": "Se rapprocher du point d'accès. Passer en 5 GHz. Envisager l'Ethernet."
+        }
+      },
+      "domain": {
+        "hardware": "Matériel",
+        "storage": "Stockage",
+        "network": "Réseau",
+        "security": "Sécurité",
+        "identity": "Identité",
+        "encryption": "Chiffrement",
+        "patching": "Correctifs"
+      },
+      "level": {
+        "critical": "CRITIQUE",
+        "high": "ÉLEVÉ",
+        "medium": "MOYEN",
+        "low": "FAIBLE",
+        "minimal": "MINIMAL"
+      },
+      "trend": {
+        "stable": "STABLE",
+        "degrading": "EN DÉGRADATION",
+        "atRisk": "À RISQUE",
+        "title": "Tendance de santé",
+        "value": "{trend} ({count} indicateurs de risque actifs)"
+      },
+      "openReport": "Ouvrir le rapport",
+      "checksCount": "{count} vérifications",
+      "passShort": "{count} C",
+      "warnShort": "{count} A",
+      "failShort": "{count} É",
+      "chain": {
+        "root": "Cause :",
+        "impact": "Impact :",
+        "fix": "Correction :",
+        "meta": "Domaines : {domains} | Facteurs : {factors} ({matched}/{total}) | ~{min} min"
+      },
+      "noChains": "Aucune chaîne de risque : système bien défendu",
+      "quickWin": "GAIN RAPIDE",
+      "roadmapMeta": "Priorité : {priority} | ~{min} min | {domains}",
+      "sys": {
+        "manufacturer": "Fabricant",
+        "model": "Modèle",
+        "serial": "N° de série",
+        "os": "Système",
+        "build": "Build",
+        "ram": "Mémoire",
+        "cpu": "Processeur",
+        "cores": "Cœurs",
+        "domain": "Domaine",
+        "userName": "Utilisateur"
+      },
+      "htmlTitle": "FieldOps Principal | {host}",
+      "title": "FIELDOPS PRO -- RAPPORT PRINCIPAL",
+      "subtitle": "Analyse multi-moteurs et multi-domaines, avec chaînes de risque",
+      "meta": {
+        "host": "Machine",
+        "machine": "Modèle",
+        "tech": "Technicien",
+        "date": "Date",
+        "duration": "Durée",
+        "checks": "Vérifications",
+        "engines": "Moteurs",
+        "incident": "Incident"
+      },
+      "unified": "Global : {pct} %",
+      "rawPenalty": "brut {raw} % - {pts} pt",
+      "chainsCount": "{count} chaînes",
+      "indCount": "{count} ind.",
+      "exec": {
+        "title": "Synthèse",
+        "body": "{host} ({machine}) évalué par {tech} le {date}. {engines} moteurs ont réalisé {checks} vérifications en {sec} s. Note : {grade} ({pct} %). Risque : {risk}. {chains} chaîne(s) de risque. {inds} indicateurs.",
+        "quickWins": "{count} gain(s) rapide(s).",
+        "incident": "Incident : {id}.",
+        "notes": "Notes : {notes}"
+      },
+      "engineResults": "Résultats par moteur",
+      "insights": "Observations par moteur",
+      "riskChains": "Chaînes de risque",
+      "roadmap": "Feuille de route de remédiation",
+      "indicators": "Indicateurs de risque ({active}/{total} actifs)",
+      "systemInfo": "Informations système",
+      "sessionLog": "Journal de session ({count})",
+      "col": {
+        "time": "Heure",
+        "action": "Action",
+        "detail": "Détail",
+        "result": "Résultat"
+      },
+      "footer": "FIELDOPS PRO {version} | {date} | {checks} vérifications | {engines} moteurs | {sec} s | {host} | {tech}",
+      "history": {
+        "vs": "par rapport au {date}",
+        "was": "précédemment {grade} {pct} %"
+      }
+    },
+    "insight": {
+      "hwGood": "Matériel excellent.",
+      "hwOk": "Matériel correct, {count} avertissement(s).",
+      "hwPoor": "Matériel en mauvais état. {count} échec(s).",
+      "diskGood": "Stockage sain.",
+      "diskOk": "Stockage : problèmes mineurs.",
+      "diskCleanup": "Nettoyage recommandé.",
+      "diskPoor": "Stockage à risque.",
+      "netGood": "Réseau solide.",
+      "netOk": "Réseau correct.",
+      "netNoVpn": "VPN déconnecté.",
+      "netPoor": "Le réseau présente des problèmes.",
+      "secGood": "Sécurité solide.",
+      "secOk": "Sécurité à renforcer. {count} écarts.",
+      "secPoor": "Sécurité faible. Durcir en urgence.",
+      "idGood": "Prêt pour l'inscription.",
+      "idOk": "Inscription possible après préparation.",
+      "idPoor": "Inscription bloquée."
+    }
   },
   "testInstall": {
     "caveats": "UTILISABLE, AVEC RÉSERVES",
