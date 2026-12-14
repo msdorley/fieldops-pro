@@ -14,6 +14,45 @@ only lists additions is a marketing document.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-14
+
+PATCH release: fixes from a review of every engine, report and dashboard
+before the MSP pilot. No new parameter; the reports read differently because
+their text now follows the operator's language.
+
+### Fixed
+
+- **Collector language (PR 77).** Build-ANSSIData's locale switch never worked
+  (wrong parameter names and path), so the ANSSI report's text followed the
+  Windows language instead of the operator's choice.
+- **Engine reports in French (PR 80).** The SecurityScan, master,
+  AzureADJoin, DiskAnalysis, AutoFix, incident, deployment, playbook,
+  compliance diff and fleet reports were English whatever the console
+  language. Their text now comes from the bundles (`<ns>.html.*`); check
+  names, values and JSON data stay English. Run from the master, engine
+  reports follow the operator's language too (`FIELDOPS_REPORT_LANGUAGE`).
+- **Incident report numbers (PR 80).** It scraped English words out of the
+  engine reports, so a French report gave 0 checks. Engines now embed a
+  language-free data block that it reads.
+- **Master counts (PR 80).** SecurityScan pass/warn/fail were read as 0 and
+  PC health had no grade.
+- **AzureADJoin (PR 80).** Crashed for a standard user before writing its
+  report; the current-WiFi check never ran.
+- **DiskAnalysis (PR 80).** Large-file and duplicate scans failed when only one
+  of the scanned folders existed (for example OneDrive-redirected Documents).
+- **Fleet and incident reports (PR 76).** FleetReport and IncidentReport had
+  no engine data to read (master history now stores engines and risk chains);
+  the dashboard crashed on a snapshot.
+- **technician.json schema 2.0 (PR 74)** is read everywhere, through
+  `Get-TechnicianValue` / `Get-TechnicianSetting`.
+- **Versions (PR 75).** Every report shows the product version from
+  `CONFIG/version.json`; the master report no longer calls itself AI-powered.
+- **French accents (PR 78)** restored in `fr.json` and the demo data; new
+  `Audit-FrenchAccents`.
+- **JSON encoding (PR 79).** Windows PowerShell 5.1 reads BOM-less UTF-8 as
+  ANSI: every `Get-Content | ConvertFrom-Json` now passes `-Encoding UTF8`;
+  new `Audit-JsonEncoding`.
+
 ## [0.10.0] - 2026-12-13
 
 MINOR release: a new script, a new launcher option and

@@ -220,7 +220,7 @@ product.
 
 ## Status
 
-**v0.10.0**, pre-1.0. The schemas, status vocabulary, script parameters and
+**v0.10.1**, pre-1.0. The schemas, status vocabulary, script parameters and
 directory layout are treated as a public contract and versioned accordingly,
 even though `0.x` under SemVer would permit otherwise -- see
 [VERSIONING.md](VERSIONING.md).
