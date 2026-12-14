@@ -17,6 +17,11 @@
 BeforeAll {
     $script:RepoRoot = Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent
     $script:LocaleMod = Join-Path $script:RepoRoot 'SCRIPTS\Core\FieldOps-Locale.psm1'
+    # Initialize-Locale is module state shared with every later test file:
+    # the French evaluator tests read it. Note the caller's locale and put
+    # it back afterwards, as FleetDashboard.Fleet.Tests.ps1 does.
+    $script:HadLocale  = [bool](Get-Module -Name 'FieldOps-Locale')
+    $script:PrevLocale = if ($script:HadLocale) { "$(Get-CurrentLocale)" } else { '' }
     Import-Module $script:LocaleMod -Force -DisableNameChecking
 
     function New-TechConfigDir {
@@ -32,8 +37,11 @@ BeforeAll {
 }
 
 AfterAll {
-    # Leave the module in the language the rest of the run expects.
-    $null = Initialize-Locale -Language 'en'
+    if ($script:HadLocale) {
+        $null = Initialize-Locale -Language $script:PrevLocale -ConfigDir (Join-Path $script:RepoRoot 'CONFIG')
+    } else {
+        Remove-Module -Name 'FieldOps-Locale' -Force -ErrorAction SilentlyContinue
+    }
 }
 
 Describe 'Get-TechnicianValue reads both technician.json shapes' -Tag 'Fast' {
