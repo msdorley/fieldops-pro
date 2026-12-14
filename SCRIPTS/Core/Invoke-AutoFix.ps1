@@ -82,7 +82,12 @@ $IsAdmin   = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsId
 $script:TechName = "$env:USERDOMAIN\$env:USERNAME"
 try {
     $tj = Join-Path $ConfigPath 'technician.json'
-    if (Test-Path $tj) { $td = Get-Content $tj -Raw | ConvertFrom-Json; if ($td.Name) { $script:TechName = $td.Name } }
+    if (Test-Path $tj) {
+        $td = Get-Content $tj -Raw | ConvertFrom-Json
+        # Schema 2.0 nests the name in operator.name; read both shapes.
+        $v = if (Get-Command Get-TechnicianValue -ErrorAction SilentlyContinue) { Get-TechnicianValue -Object $td -Paths @('operator.name', 'Name') } else { "$($td.Name)" }
+        if ($v) { $script:TechName = $v }
+    }
 } catch {}
 
 # ============================================================

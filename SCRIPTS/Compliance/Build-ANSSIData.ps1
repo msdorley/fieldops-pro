@@ -731,7 +731,16 @@ if (-not $Technician) {
     if (Test-Path $techFile) {
         try {
             $t = Get-Content -LiteralPath $techFile -Raw -Encoding UTF8 | ConvertFrom-Json
-            $Technician = Get-DictValue $t 'Name' $env:USERNAME
+            # Schema 2.0 keeps the name in operator.name; only the flat
+            # 'Name' was read, so every report built from the shipped
+            # template was signed with the Windows account name instead.
+            $Technician = ''
+            if (Get-Command Get-TechnicianValue -ErrorAction SilentlyContinue) {
+                $Technician = Get-TechnicianValue -Object $t -Paths @('operator.name', 'Name')
+            } else {
+                $Technician = Get-DictValue $t 'Name' ''
+            }
+            if (-not $Technician) { $Technician = $env:USERNAME }
         } catch { $Technician = $env:USERNAME }
     } else { $Technician = $env:USERNAME }
 }

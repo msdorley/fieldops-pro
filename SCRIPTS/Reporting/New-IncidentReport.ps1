@@ -117,11 +117,19 @@ try {
     $techJson = Join-Path $ConfigPath 'technician.json'
     if (Test-Path $techJson) {
         $td = Get-Content $techJson -Raw | ConvertFrom-Json
-        if ($td.Name)       { $tech.Name       = $td.Name }
-        if ($td.Email)      { $tech.Email      = $td.Email }
-        if ($td.EmployeeId) { $tech.EmployeeId = $td.EmployeeId }
-        if ($td.Region)     { $tech.Region     = $td.Region }
-        if ($td.Role)       { $tech.Role       = $td.Role }
+        # Schema 2.0 (the shipped template) nests these fields; the flat names
+        # alone left the incident report signed by the Windows account.
+        $techPaths = [ordered]@{
+            Name       = @('operator.name', 'Name')
+            Email      = @('operator.email', 'Email')
+            EmployeeId = @('operator.employeeId', 'EmployeeId')
+            Region     = @('deployment.region', 'Region')
+            Role       = @('deployment.role', 'Role')
+        }
+        foreach ($k in $techPaths.Keys) {
+            $v = if (Get-Command Get-TechnicianValue -ErrorAction SilentlyContinue) { Get-TechnicianValue -Object $td -Paths $techPaths[$k] } else { "$($td.$k)" }
+            if ($v) { $tech[$k] = $v }
+        }
     }
 } catch {}
 

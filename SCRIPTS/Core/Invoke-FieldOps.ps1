@@ -100,8 +100,14 @@ try {
     $techJson = Join-Path $ConfigPath 'technician.json'
     if (Test-Path $techJson) {
         $td = Get-Content $techJson -Raw | ConvertFrom-Json
-        if ($td.Name) { $script:TechName = $td.Name }
-        if ($td.EmployeeId) { $script:TechId = $td.EmployeeId }
+        # Schema 2.0 nests operator.name / operator.employeeId; read both shapes.
+        if (Get-Command Get-TechnicianValue -ErrorAction SilentlyContinue) {
+            $v = Get-TechnicianValue -Object $td -Paths @('operator.name', 'Name');             if ($v) { $script:TechName = $v }
+            $v = Get-TechnicianValue -Object $td -Paths @('operator.employeeId', 'EmployeeId'); if ($v) { $script:TechId = $v }
+        } else {
+            if ($td.Name) { $script:TechName = $td.Name }
+            if ($td.EmployeeId) { $script:TechId = $td.EmployeeId }
+        }
     }
 } catch {}
 

@@ -262,14 +262,26 @@ $state.Config = Invoke-SafeGather 'Config Load' {
     $cfgFile = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
     if ($cfgFile) {
         $cfg = Get-Content $cfgFile -Raw | ConvertFrom-Json
-        foreach ($f in @('TechnicianName','Technician','TechName','Name','FullName')) {
-            $v = Get-SafeProp $cfg $f ''; if ("$v" -ne '') { $techName = "$v".Trim(); break }
-        }
-        foreach ($f in @('OrgName','Organisation','Organization','Company')) {
-            $v = Get-SafeProp $cfg $f ''; if ("$v" -ne '') { $orgName = "$v".Trim(); break }
-        }
-        foreach ($f in @('BrandColor','Color')) {
-            $v = Get-SafeProp $cfg $f ''; if ("$v" -ne '') { $brand = "$v".Trim(); break }
+        # Schema 2.0 nests operator.name, operator.company and ui.brandColor;
+        # the flat names are older files. Placeholders from the template count
+        # as empty.
+        $techPaths  = @('operator.name','TechnicianName','Technician','TechName','Name','FullName')
+        $orgPaths   = @('operator.company','OrgName','Organisation','Organization','Company')
+        $brandPaths = @('ui.brandColor','BrandColor','Color')
+        if (Get-Command Get-TechnicianValue -ErrorAction SilentlyContinue) {
+            $v = Get-TechnicianValue -Object $cfg -Paths $techPaths;  if ($v) { $techName = $v }
+            $v = Get-TechnicianValue -Object $cfg -Paths $orgPaths;   if ($v) { $orgName  = $v }
+            $v = Get-TechnicianValue -Object $cfg -Paths $brandPaths; if ($v) { $brand    = $v }
+        } else {
+            foreach ($f in $techPaths) {
+                $v = Get-SafeProp $cfg $f ''; if ("$v" -ne '' -and $v -is [string]) { $techName = "$v".Trim(); break }
+            }
+            foreach ($f in $orgPaths) {
+                $v = Get-SafeProp $cfg $f ''; if ("$v" -ne '' -and $v -is [string]) { $orgName = "$v".Trim(); break }
+            }
+            foreach ($f in $brandPaths) {
+                $v = Get-SafeProp $cfg $f ''; if ("$v" -ne '' -and $v -is [string]) { $brand = "$v".Trim(); break }
+            }
         }
     }
     return [PSCustomObject]@{ TechName = $techName; OrgName = $orgName; Brand = $brand }

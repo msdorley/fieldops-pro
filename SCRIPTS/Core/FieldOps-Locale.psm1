@@ -9,7 +9,7 @@
 
     LANGUAGE DETECTION CASCADE (highest wins):
         1. Explicit -Language parameter passed to Initialize-Locale
-        2. "Locale" field in technician.json
+        2. ui.locale in technician.json (schema 2.0; flat "Locale" also read)
         3. Windows UI culture (Get-Culture)
         4. Fallback: English ("en")
 
@@ -29,7 +29,7 @@
     ADDING A NEW LANGUAGE:
         1. Copy E:\CONFIG\lang\en.json to E:\CONFIG\lang\XX.json
         2. Translate all values (keep keys identical)
-        3. Set "Locale": "XX" in technician.json (or pass -Language XX)
+        3. Set "ui": { "locale": "XX" } in technician.json (or pass -Language XX)
 
 .NOTES
     File: FieldOps-Locale.psm1
@@ -83,13 +83,12 @@ function Initialize-Locale {
             if (Test-Path $cfgPath) {
                 try {
                     $cfg = Get-Content $cfgPath -Raw -ErrorAction Stop | ConvertFrom-Json
-                    foreach ($field in @('Locale','Language','Lang','Culture')) {
-                        $v = $cfg.$field
-                        if ($v -and "$v".Trim() -ne '') {
-                            $detected = "$v".Trim().ToLower()
-                            break
-                        }
-                    }
+                    # technician.json schema 2.0 (the shipped template and
+                    # DOCS/INSTALL.md) keeps the language in ui.locale. Only the
+                    # old flat names were read, so a 2.0 file never set the
+                    # language and Windows' culture decided instead.
+                    $v = Get-TechnicianValue -Object $cfg -Paths @('ui.locale','Locale','Language','Lang','Culture')
+                    if ($v) { $detected = $v.ToLower() }
                 } catch { }
                 if ($detected -ne '') { break }
             }
@@ -100,7 +99,9 @@ function Initialize-Locale {
     if ($detected -eq '') {
         try {
             $culture = (Get-Culture).TwoLetterISOLanguageName
-            if ($culture) { $detected = $culture.ToLower() }
+            # 'iv' is the invariant culture (a stripped-down host): not a
+            # language, and there is no iv.json to load.
+            if ($culture -and $culture -ne 'iv') { $detected = $culture.ToLower() }
         } catch { }
     }
 
@@ -287,6 +288,57 @@ function Get-LocaleString {
     return $str
 }
 
+function Get-TechnicianValue {
+    <#
+    .SYNOPSIS
+        First non-empty value found at one of the given paths of a parsed
+        technician.json object ('' when none).
+    .DESCRIPTION
+        technician.json schema 2.0 nests its fields (operator.name,
+        operator.employeeId, deployment.region, ui.locale ...); files written
+        before 2.0 used flat names (Name, EmployeeId, Region, Locale). Callers
+        pass the 2.0 path first and the flat name after it, so both shapes
+        work. A value still holding a template placeholder ('<Your Full
+        Name>') counts as empty: it is not a name to print in a report.
+    #>
+    param($Object, [string[]]$Paths)
+    if ($null -eq $Object) { return '' }
+    foreach ($path in $Paths) {
+        $v = $Object
+        foreach ($part in $path.Split('.')) {
+            if ($null -eq $v -or $null -eq $v.PSObject) { $v = $null; break }
+            $prop = $v.PSObject.Properties[$part]
+            $v = if ($prop) { $prop.Value } else { $null }
+        }
+        if ($null -eq $v -or -not ($v -is [string] -or $v -is [ValueType])) { continue }
+        $t = ([string]$v).Trim()
+        if ($t -and -not $t.StartsWith('<')) { return $t }
+    }
+    return ''
+}
+
+function Get-TechnicianSetting {
+    <#
+    .SYNOPSIS
+        Reads one setting from CONFIG\technician.json, either schema shape.
+    .EXAMPLE
+        Get-TechnicianSetting -Paths 'operator.name','Name'
+    #>
+    param(
+        [Parameter(Mandatory)] [string[]]$Paths,
+        [string]$ConfigDir = ''
+    )
+    if ($ConfigDir -eq '') {
+        $ConfigDir = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'CONFIG'
+    }
+    $file = Join-Path $ConfigDir 'technician.json'
+    if (-not (Test-Path -LiteralPath $file)) { return '' }
+    try {
+        $cfg = Get-Content -LiteralPath $file -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    } catch { return '' }
+    return (Get-TechnicianValue -Object $cfg -Paths $Paths)
+}
+
 function Get-CurrentLocale {
     <#
     .SYNOPSIS
@@ -309,4 +361,4 @@ function Get-AvailableLocales {
 }
 
 # Export module members
-Export-ModuleMember -Function Initialize-Locale, Get-LocaleString, Get-CurrentLocale, Get-AvailableLocales
+Export-ModuleMember -Function Initialize-Locale, Get-LocaleString, Get-CurrentLocale, Get-AvailableLocales, Get-TechnicianSetting, Get-TechnicianValue
