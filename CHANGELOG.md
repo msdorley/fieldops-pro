@@ -20,6 +20,8 @@ PATCH release: fixes from a review of every engine, report and dashboard
 before the MSP pilot. No new parameter; the reports read differently because
 their text now follows the operator's language.
 
+1185 tests: 1184 pass and 1 is skipped on purpose (A8, with its reason recorded).
+
 ### Fixed
 
 - **Collector language (PR 77).** Build-ANSSIData's locale switch never worked
