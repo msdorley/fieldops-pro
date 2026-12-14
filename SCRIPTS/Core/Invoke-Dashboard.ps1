@@ -261,7 +261,7 @@ $state.Config = Invoke-SafeGather 'Config Load' {
     )
     $cfgFile = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
     if ($cfgFile) {
-        $cfg = Get-Content $cfgFile -Raw | ConvertFrom-Json
+        $cfg = Get-Content $cfgFile -Raw -Encoding UTF8 | ConvertFrom-Json
         # Schema 2.0 nests operator.name, operator.company and ui.brandColor;
         # the flat names are older files. Placeholders from the template count
         # as empty.

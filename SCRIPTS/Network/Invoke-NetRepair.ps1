@@ -907,7 +907,7 @@ $ReportFile = Join-Path $ReportsPath "NetRepair_${Hostname}_${Timestamp}.html"
 # One version for the product, read from CONFIG\version.json (7.0-D2). The
 # engine's own '2.0' stays in the JSON sidecar, where it versions the schema.
 $ProductVersion = ''
-try { $ProductVersion = 'v' + (Get-Content (Join-Path $ProjectRoot 'CONFIG\version.json') -Raw | ConvertFrom-Json).product } catch { }
+try { $ProductVersion = 'v' + (Get-Content (Join-Path $ProjectRoot 'CONFIG\version.json') -Raw -Encoding UTF8 | ConvertFrom-Json).product } catch { }
 $ReportLang = 'en'
 if ($script:NrLocaleReady) { try { $ReportLang = Get-CurrentLocale } catch { } }
 function Get-StatusLabel {

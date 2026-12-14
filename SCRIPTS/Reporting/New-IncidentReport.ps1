@@ -116,7 +116,7 @@ $tech = @{Name="$env:USERDOMAIN\$env:USERNAME"; Email=''; EmployeeId=''; Region=
 try {
     $techJson = Join-Path $ConfigPath 'technician.json'
     if (Test-Path $techJson) {
-        $td = Get-Content $techJson -Raw | ConvertFrom-Json
+        $td = Get-Content $techJson -Raw -Encoding UTF8 | ConvertFrom-Json
         # Schema 2.0 (the shipped template) nests these fields; the flat names
         # alone left the incident report signed by the Windows account.
         $techPaths = [ordered]@{
@@ -266,7 +266,7 @@ $historyFiles = @(Get-ChildItem $HistoryDir -Filter "${Hostname}_*.json" -EA Sil
 # Load latest history for unified grade
 $latestHistory = $null
 if ($historyFiles.Count -gt 0) {
-    try { $latestHistory = Get-Content $historyFiles[0].FullName -Raw | ConvertFrom-Json } catch {}
+    try { $latestHistory = Get-Content $historyFiles[0].FullName -Raw -Encoding UTF8 | ConvertFrom-Json } catch {}
 }
 
 $unifiedGrade = if ($latestHistory -and $latestHistory.Grade) { $latestHistory.Grade } else { 'N/A' }

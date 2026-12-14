@@ -104,7 +104,7 @@ $techName = 'Unknown Technician'
 $cfgFile  = Join-Path $configDir 'FieldOps.config.json'
 if (Test-Path $cfgFile) {
     try {
-        $cfg = Get-Content $cfgFile -Raw | ConvertFrom-Json
+        $cfg = Get-Content $cfgFile -Raw -Encoding UTF8 | ConvertFrom-Json
         foreach ($f in @('TechnicianName','Technician','TechName','Tech','Name')) {
             $v = $cfg.$f
             if ($v -and $v.ToString().Trim() -ne '') { $techName = $v.ToString().Trim(); break }
@@ -225,7 +225,7 @@ function Get-EngineScore {
                    Select-Object -First 1)
     if ($histFiles.Count -gt 0) {
         try {
-            $d = Get-Content $histFiles[0].FullName -Raw | ConvertFrom-Json
+            $d = Get-Content $histFiles[0].FullName -Raw -Encoding UTF8 | ConvertFrom-Json
             foreach ($f in @('OverallScore','Score','TotalScore','HealthScore','Percentage')) {
                 $v = $d.$f
                 if ($null -ne $v) {
@@ -646,7 +646,7 @@ function Write-DefaultPlaybooks {
 function Import-Playbook {
     param([string]$FilePath)
     try {
-        $raw = Get-Content $FilePath -Raw | ConvertFrom-Json
+        $raw = Get-Content $FilePath -Raw -Encoding UTF8 | ConvertFrom-Json
         return $raw
     } catch {
         Write-Host ('  [ERROR] ' + (L 'playbook.couldNotParsePlaybook' 'Could not parse playbook: {filePath}' @{ filePath = $FilePath })) -ForegroundColor Red
@@ -694,7 +694,7 @@ function Select-Playbook {
     $entries = [System.Collections.Generic.List[PSCustomObject]]::new()
     foreach ($f in $files) {
         try {
-            $d = Get-Content $f.FullName -Raw | ConvertFrom-Json
+            $d = Get-Content $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
             $null = $entries.Add([PSCustomObject]@{
                 File        = $f.FullName
                 Name        = if ($d.name)        { $d.name }        else { $f.BaseName }

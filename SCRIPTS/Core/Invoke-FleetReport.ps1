@@ -90,7 +90,7 @@ $orgName  = 'FieldOps Pro'
 $cfgFile  = Join-Path $configDir 'FieldOps.config.json'
 if (Test-Path $cfgFile) {
     try {
-        $cfg = Get-Content $cfgFile -Raw | ConvertFrom-Json
+        $cfg = Get-Content $cfgFile -Raw -Encoding UTF8 | ConvertFrom-Json
         foreach ($f in @('TechnicianName','Technician','TechName','Tech','Name','Engineer','User')) {
             $v = $cfg.$f
             if ($v -and $v.ToString().Trim() -ne '') { $techName = $v.ToString().Trim(); break }
@@ -107,7 +107,7 @@ if ($techName -eq 'Unknown Technician' -and (Test-Path $historyDir)) {
                   Sort-Object LastWriteTime -Descending | Select-Object -First 1)
     if ($latestJ.Count -gt 0) {
         try {
-            $peek = Get-Content $latestJ[0].FullName -Raw | ConvertFrom-Json
+            $peek = Get-Content $latestJ[0].FullName -Raw -Encoding UTF8 | ConvertFrom-Json
             foreach ($f in @('Technician','TechnicianName','TechName','Tech','Engineer','RunBy','User')) {
                 $v = $peek.$f
                 if ($v -and $v.ToString().Trim() -ne '' -and $v.ToString() -ne 'Unknown') {
@@ -1439,7 +1439,7 @@ $allScans = [System.Collections.Generic.List[PSCustomObject]]::new()
 $skipped  = 0
 foreach ($f in $jsonFiles) {
     try {
-        $raw = Get-Content $f.FullName -Raw -ErrorAction Stop | ConvertFrom-Json
+        $raw = Get-Content $f.FullName -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
         $rec = ConvertTo-ScanRecord $raw $f.FullName
         if ($rec) {
             if ($rec.ScanDate -ge $Since) {

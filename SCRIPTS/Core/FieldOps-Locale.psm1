@@ -82,7 +82,7 @@ function Initialize-Locale {
         foreach ($cfgPath in $cfgCandidates) {
             if (Test-Path $cfgPath) {
                 try {
-                    $cfg = Get-Content $cfgPath -Raw -ErrorAction Stop | ConvertFrom-Json
+                    $cfg = Get-Content $cfgPath -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
                     # technician.json schema 2.0 (the shipped template and
                     # DOCS/INSTALL.md) keeps the language in ui.locale. Only the
                     # old flat names were read, so a 2.0 file never set the
@@ -334,7 +334,7 @@ function Get-TechnicianSetting {
     $file = Join-Path $ConfigDir 'technician.json'
     if (-not (Test-Path -LiteralPath $file)) { return '' }
     try {
-        $cfg = Get-Content -LiteralPath $file -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        $cfg = Get-Content -LiteralPath $file -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
     } catch { return '' }
     return (Get-TechnicianValue -Object $cfg -Paths $Paths)
 }

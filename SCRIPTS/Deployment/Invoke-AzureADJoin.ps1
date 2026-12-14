@@ -117,7 +117,7 @@ $script:TenantConfig = $null
 try {
     $techJson = Join-Path $ConfigPath 'technician.json'
     if (Test-Path $techJson) {
-        $techData = Get-Content $techJson -Raw | ConvertFrom-Json
+        $techData = Get-Content $techJson -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($techData.Tenants) { $script:TenantConfig = $techData.Tenants }
         if (-not $TenantHint -and $techData.DefaultTenant) { $TenantHint = $techData.DefaultTenant }
     }
@@ -920,8 +920,8 @@ if ($Snapshot) {
     $beforeFiles = @(Get-ChildItem $SnapshotDir -Filter "Before_${Hostname}_*.json" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
     if ($beforeFiles.Count -ge 2) {
         Write-Host ('  ' + (L 'azureADJoin.multipleSnapshotsFoundComparing' 'Multiple snapshots found. Comparing latest two...')) -ForegroundColor Cyan
-        $snap1 = Get-Content $beforeFiles[1].FullName -Raw | ConvertFrom-Json
-        $snap2 = Get-Content $beforeFiles[0].FullName -Raw | ConvertFrom-Json
+        $snap1 = Get-Content $beforeFiles[1].FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+        $snap2 = Get-Content $beforeFiles[0].FullName -Raw -Encoding UTF8 | ConvertFrom-Json
         $changes = @()
         if ($snap1.AzureAdJoined -ne $snap2.AzureAdJoined) { $changes += "AAD Joined: $($snap1.AzureAdJoined) -> $($snap2.AzureAdJoined)" }
         if ($snap1.MdmEnrolled -ne $snap2.MdmEnrolled) { $changes += "MDM: $($snap1.MdmEnrolled) -> $($snap2.MdmEnrolled)" }

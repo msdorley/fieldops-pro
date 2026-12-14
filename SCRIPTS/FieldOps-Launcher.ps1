@@ -70,7 +70,7 @@ $productVersion = ''
 try {
     $verFile = Join-Path $configDir 'version.json'
     if (Test-Path -LiteralPath $verFile) {
-        $v = (Get-Content -LiteralPath $verFile -Raw -ErrorAction Stop | ConvertFrom-Json).product
+        $v = (Get-Content -LiteralPath $verFile -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).product
         if ($v -and "$v".Trim() -ne '') { $productVersion = 'v' + "$v".Trim() }
     }
 } catch { $productVersion = '' }

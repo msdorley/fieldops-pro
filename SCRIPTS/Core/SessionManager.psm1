@@ -180,7 +180,7 @@ function Get-PreviousSessions {
     Select-Object -First 5 |
     ForEach-Object {
         try {
-            $data = Get-Content $_.FullName -Raw -EA SilentlyContinue | ConvertFrom-Json
+            $data = Get-Content $_.FullName -Raw -Encoding UTF8 -EA SilentlyContinue | ConvertFrom-Json
             $sessions += [PSCustomObject]@{
                 File        = $_.FullName
                 Date        = $data.StartTime

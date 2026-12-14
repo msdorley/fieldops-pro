@@ -119,7 +119,7 @@ function Get-FieldOpsVersion {
         for ($i = 0; $i -lt 6 -and $dir; $i++) {
             $candidate = Join-Path $dir 'CONFIG\version.json'
             if (Test-Path -LiteralPath $candidate) {
-                $v = (Get-Content -LiteralPath $candidate -Raw -ErrorAction Stop | ConvertFrom-Json).product
+                $v = (Get-Content -LiteralPath $candidate -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).product
                 if ($v -and "$v".Trim() -ne '') { return "$v".Trim() }
                 return ''
             }

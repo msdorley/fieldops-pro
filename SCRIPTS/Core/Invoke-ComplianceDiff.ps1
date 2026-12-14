@@ -216,7 +216,7 @@ $cfgFile = $cfgCandidates | Where-Object { $_ -and (Test-Path $_) } | Select-Obj
 
 if ($cfgFile) {
     try {
-        $cfg = Get-Content $cfgFile -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        $cfg = Get-Content $cfgFile -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
         $cfgSource = [IO.Path]::GetFileName($cfgFile)
 
         $techAliases = @(
@@ -2238,7 +2238,7 @@ function Read-Snapshot {
         $fileStream.Close()
         return ($json | ConvertFrom-Json)
     } else {
-        return (Get-Content $Path -Raw | ConvertFrom-Json)
+        return (Get-Content $Path -Raw -Encoding UTF8 | ConvertFrom-Json)
     }
 }
 
@@ -2648,7 +2648,7 @@ switch ($effectiveMode) {
         $sidecar = "$saved.sha256"
         if (Test-Path $sidecar) {
             try {
-                $sc = Get-Content $sidecar -Raw | ConvertFrom-Json
+                $sc = Get-Content $sidecar -Raw -Encoding UTF8 | ConvertFrom-Json
                 if ($sc.Hash) { $hashDisplay = $sc.Hash.Substring(0,16) + '...' }
             } catch { }
         }

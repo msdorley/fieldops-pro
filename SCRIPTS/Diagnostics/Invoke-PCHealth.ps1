@@ -99,7 +99,7 @@ if (Test-Path $_loggerMod)  { Import-Module $_loggerMod  -Force -DisableNameChec
 $_tech = $null
 $_techFile = Join-Path $_configRoot 'technician.json'
 if (Test-Path $_techFile) {
-    try { $_tech = Get-Content $_techFile -Raw | ConvertFrom-Json } catch {}
+    try { $_tech = Get-Content $_techFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch {}
 }
 
 # technician.json schema 2.0 nests the fields (operator.name,
@@ -707,7 +707,7 @@ function Invoke-PCHealth {
     $brandColor = if ($_techBrand) { $_techBrand } else { '#6C3FC5' }
     # One version for the product, read from CONFIG\version.json (7.0-D2).
     $productVersion = ''
-    try { $productVersion = 'v' + (Get-Content (Join-Path $_configRoot 'version.json') -Raw | ConvertFrom-Json).product } catch { }
+    try { $productVersion = 'v' + (Get-Content (Join-Path $_configRoot 'version.json') -Raw -Encoding UTF8 | ConvertFrom-Json).product } catch { }
     $reportLang = 'en'
     if ($script:PhLocaleReady) { try { $reportLang = Get-CurrentLocale } catch { } }
     # Status names are identifiers in the JSON; this is how the report shows them.

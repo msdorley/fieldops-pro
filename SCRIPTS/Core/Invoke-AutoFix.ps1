@@ -83,7 +83,7 @@ $script:TechName = "$env:USERDOMAIN\$env:USERNAME"
 try {
     $tj = Join-Path $ConfigPath 'technician.json'
     if (Test-Path $tj) {
-        $td = Get-Content $tj -Raw | ConvertFrom-Json
+        $td = Get-Content $tj -Raw -Encoding UTF8 | ConvertFrom-Json
         # Schema 2.0 nests the name in operator.name; read both shapes.
         $v = if (Get-Command Get-TechnicianValue -ErrorAction SilentlyContinue) { Get-TechnicianValue -Object $td -Paths @('operator.name', 'Name') } else { "$($td.Name)" }
         if ($v) { $script:TechName = $v }

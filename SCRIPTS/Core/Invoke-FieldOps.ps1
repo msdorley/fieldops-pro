@@ -99,7 +99,7 @@ $script:TechId   = ''
 try {
     $techJson = Join-Path $ConfigPath 'technician.json'
     if (Test-Path $techJson) {
-        $td = Get-Content $techJson -Raw | ConvertFrom-Json
+        $td = Get-Content $techJson -Raw -Encoding UTF8 | ConvertFrom-Json
         # Schema 2.0 nests operator.name / operator.employeeId; read both shapes.
         if (Get-Command Get-TechnicianValue -ErrorAction SilentlyContinue) {
             $v = Get-TechnicianValue -Object $td -Paths @('operator.name', 'Name');             if ($v) { $script:TechName = $v }
@@ -498,7 +498,7 @@ $histDeltaHtml = ''
 $prevFiles = @(Get-ChildItem $HistoryDir -Filter "${Hostname}_*.json" -EA SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -Skip 1 -First 1)
 if ($prevFiles.Count -gt 0) {
     try {
-        $prev = Get-Content $prevFiles[0].FullName -Raw | ConvertFrom-Json
+        $prev = Get-Content $prevFiles[0].FullName -Raw -Encoding UTF8 | ConvertFrom-Json
         $delta = $adjustedPct - $prev.Pct
         $deltaStr = if($delta -gt 0){"+$delta%"}elseif($delta -lt 0){"$delta%"}else{'='}
         $dc = if($delta -gt 0){'#4caf50'}elseif($delta -lt 0){'#f44336'}else{'#888'}

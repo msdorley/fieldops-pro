@@ -234,7 +234,7 @@ Write-Host ('-' * $W) -ForegroundColor DarkGray
 $agg = New-FleetAggregation -Machines $machines -WindowStart $windowStart -WindowEnd $windowEnd -SilentDays $SilentDays
 
 $productVersion = ''
-try { $productVersion = 'v' + (Get-Content (Join-Path $configDir 'version.json') -Raw | ConvertFrom-Json).product } catch { }
+try { $productVersion = 'v' + (Get-Content (Join-Path $configDir 'version.json') -Raw -Encoding UTF8 | ConvertFrom-Json).product } catch { }
 $generated = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
 $built = New-FleetDriftModel -Aggregation $agg -Set $set -Anonymize:$Anonymize -GeneratedAtUtc $generated -ProductVersion $productVersion
 $model = $built.Model
