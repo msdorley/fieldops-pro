@@ -63,7 +63,7 @@ country or framework.
 
 ```powershell
 # 1. Extract the release to a USB stick
-Expand-Archive .\fieldops-pro-v0.10.0.zip -DestinationPath E:\ -Force
+Expand-Archive .\fieldops-pro-v0.10.1.zip -DestinationPath E:\ -Force
 
 # 2. Verify the deployment before trusting it in the field
 E:\SCRIPTS\Core\Test-Installation.ps1
