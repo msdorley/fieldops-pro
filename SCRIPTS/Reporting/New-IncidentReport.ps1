@@ -389,7 +389,7 @@ $machineRows += "<tr><td class='mi-label'>Admin</td><td>$IsAdmin</td></tr>"
 # Engine-specific numbers (v1.0, v2.0, ...) printed here disagreed with
 # the product and with each other.
 $ProductVersion = ''
-try { $ProductVersion = 'v' + [string](Get-Content -LiteralPath (Join-Path $ConfigPath 'version.json') -Raw -ErrorAction Stop | ConvertFrom-Json).product } catch { }
+try { $ProductVersion = 'v' + [string](Get-Content -LiteralPath (Join-Path $ConfigPath 'version.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).product } catch { }
 if ($ProductVersion -eq 'v') { $ProductVersion = '' }
 $Html = @"
 <!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">

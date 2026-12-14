@@ -118,7 +118,7 @@ if (Test-Path $cfgFile) {
 # The product version, from CONFIG\version.json (7.0-D2), not a number of
 # this script's own that disagreed with every other report.
 $VERSION = ''
-try { $VERSION = [string](Get-Content -LiteralPath (Join-Path $configDir 'version.json') -Raw -ErrorAction Stop | ConvertFrom-Json).product } catch { }
+try { $VERSION = [string](Get-Content -LiteralPath (Join-Path $configDir 'version.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).product } catch { }
 $NOW       = Get-Date
 $HOSTNAME  = $env:COMPUTERNAME
 $W         = 72

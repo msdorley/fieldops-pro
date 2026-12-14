@@ -1092,7 +1092,7 @@ $ReportFile = Join-Path $ReportsPath "SecurityScan_${Hostname}_${Timestamp}.html
 # Engine-specific numbers (v1.0, v2.0, ...) printed here disagreed with
 # the product and with each other.
 $ProductVersion = ''
-try { $ProductVersion = 'v' + [string](Get-Content -LiteralPath (Join-Path (Join-Path $ProjectRoot 'CONFIG') 'version.json') -Raw -ErrorAction Stop | ConvertFrom-Json).product } catch { }
+try { $ProductVersion = 'v' + [string](Get-Content -LiteralPath (Join-Path (Join-Path $ProjectRoot 'CONFIG') 'version.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).product } catch { }
 if ($ProductVersion -eq 'v') { $ProductVersion = '' }
 
 # Section score bars

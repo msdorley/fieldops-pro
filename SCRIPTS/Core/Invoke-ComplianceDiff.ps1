@@ -261,7 +261,7 @@ if ($apiKey -eq '' -and $env:ANTHROPIC_API_KEY) {
 $ToolVersion = '1.2.1'   # snapshot format (ToolVersion); not shown to readers
 # What readers see is the product version, from CONFIG\version.json (7.0-D2).
 $ProductVersion = ''
-try { $ProductVersion = [string](Get-Content -LiteralPath (Join-Path $configDir 'version.json') -Raw -ErrorAction Stop | ConvertFrom-Json).product } catch { }
+try { $ProductVersion = [string](Get-Content -LiteralPath (Join-Path $configDir 'version.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).product } catch { }
 $NOW        = Get-Date
 $HOSTNAME   = $env:COMPUTERNAME
 $W          = 72
