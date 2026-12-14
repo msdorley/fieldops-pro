@@ -143,7 +143,7 @@ Describe 'No real identity reaches a demo artifact (6.4-D16)' {
     It 'no artifact names a real technician' {
         foreach ($file in $script:Artifacts) {
             $data = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
-            $data.Report.Technician | Should -Match 'demonstration|Demo'
+            $data.Report.Technician | Should -Match 'd.monstration|Demo'
         }
     }
 }
@@ -161,7 +161,7 @@ Describe 'The shipped sample carries no real identity either (6.4-D16)' {
 
     It 'does not name a real technician' {
         $data = Get-Content -LiteralPath $script:Sample -Raw | ConvertFrom-Json
-        $data.Report.Technician | Should -Match 'demonstration|Demo'
+        $data.Report.Technician | Should -Match 'd.monstration|Demo'
     }
 
     It 'does not contain this machine''s identity' {
@@ -310,7 +310,7 @@ Describe 'Verdict and evidence do not contradict each other (6.4-D15)' {
                     if ($was.Meta  -isnot [string]) { $metaWas = "$($was.Meta.fr)||$($was.Meta.en)" }
 
                     if ($rule.Status -ne $was.Status) {
-                        $metaNow | Should -Match 'de demonstration|demonstration machine' -Because `
+                        $metaNow | Should -Match 'de d.monstration|demonstration machine' -Because `
                             ("{0} rule {1} moved {2}->{3} but kept the skeleton's evidence" -f `
                                 $file.Name, $rule.Id, $was.Status, $rule.Status)
                     }
@@ -344,8 +344,8 @@ Describe 'Verdict and evidence do not contradict each other (6.4-D15)' {
         $data  = Get-Content -LiteralPath $script:Artifacts[0].FullName -Raw | ConvertFrom-Json
         $rules = $data.ModuleDetails | ForEach-Object { $_.Rules }
 
-        $boilerplate = @($rules | Where-Object { $_.Meta -match 'de demonstration' })
-        $original    = @($rules | Where-Object { $_.Meta -notmatch 'de demonstration' })
+        $boilerplate = @($rules | Where-Object { $_.Meta -match 'de d.monstration' })
+        $original    = @($rules | Where-Object { $_.Meta -notmatch 'de d.monstration' })
 
         $original.Count | Should -BeGreaterThan 0
         $boilerplate.Count | Should -BeGreaterThan 0

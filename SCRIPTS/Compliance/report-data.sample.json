@@ -3,7 +3,7 @@
     "Id": "FOPS-20260513-SAMPLE-WS01-001",
     "GeneratedAt": "2026-05-13T23:45:00+02:00",
     "GeneratedAtHuman": "13 mai 2026, 23:45 (heure de Paris)",
-    "Technician": "Technicien de demonstration",
+    "Technician": "Demo Technician",
     "CustomerContact": "",
     "Sources": [
       {
@@ -32,7 +32,7 @@
       }
     ],
     "VerdictDigest": "4191ed923ecc439a77f1390365781d58c85148a92e4271ac478b2ab29e9088ea",
-    "Client": "Direction des systemes d information - client de demonstration",
+    "Client": "Demo Client",
     "Classification": ""
   },
   "Machine": {
@@ -50,20 +50,20 @@
   },
   "TopFindings": [
     {
-      "Title": "Trois mises a jour Windows en echec",
-      "RuleNote": "Regle 34 - Windows Update operationnel mais 3 echecs detectes en mai 2026 (XboxGamingOverlay, VCLibs.140, definitions Defender). Retenter via Windows Update.",
+      "Title": "Trois mises à jour Windows en échec",
+      "RuleNote": "Règle 34 - Windows Update opérationnel mais 3 échecs détectés en mai 2026 (XboxGamingOverlay, VCLibs.140, définitions Defender). Retenter via Windows Update.",
       "RuleId": "R34",
       "Status": "cv"
     },
     {
-      "Title": "Cinq pilotes obsoletes (> 19 ans)",
-      "RuleNote": "Regle 35 - 5 pilotes Bluetooth LE / Device Information dates de 2006. Anterieurs aux versions supportees ; remplacement recommande.",
+      "Title": "Cinq pilotes obsolètes (> 19 ans)",
+      "RuleNote": "Règle 35 - 5 pilotes Bluetooth LE / Device Information datés de 2006. Antérieurs aux versions supportées ; remplacement recommandé.",
       "RuleId": "R35",
       "Status": "cv"
     },
     {
       "Title": "Politique d'audit des journaux minimale",
-      "RuleNote": "Regle 36 - Journalisation active mais politique d'audit des connexions au niveau minimal. Renforcement recommande pour la tracabilite.",
+      "RuleNote": "Règle 36 - Journalisation active mais politique d'audit des connexions au niveau minimal. Renforcement recommandé pour la traçabilité.",
       "RuleId": "R36",
       "Status": "pv"
     }
@@ -403,7 +403,7 @@
             "en": "SMB share inventory captured as a snapshot. Access rights adequacy is not assessable without business context."
           },
           "Detail": "",
-          "Evidence": "ComplianceDiff - instantane SmbShares",
+          "Evidence": "ComplianceDiff - snapshot SmbShares",
           "FindingClass": "gap"
         },
         {
@@ -947,7 +947,7 @@
             "fr": "Windows Update opérationnel. 3 échec(s) de mise à jour détecté(s) sur les 30 derniers jours, à relancer.",
             "en": "Windows Update operational. 3 update failure(s) detected in the last 30 days, to be retried."
           },
-          "Detail": "Echecs : Microsoft.XboxGamingOverlay (05/05), Microsoft.VCLibs.140 (05/05), definitions Defender (03/05).",
+          "Detail": "Échecs : Microsoft.XboxGamingOverlay (05/05), Microsoft.VCLibs.140 (05/05), définitions Defender (03/05).",
           "Evidence": "PCHealth - Drivers & Windows Update + SecurityScan Patching",
           "FindingClass": "defect"
         },
@@ -1037,7 +1037,7 @@
             "en": "Execution of FieldOps Pro itself constitutes a regular technical audit control, directly responding to this measure."
           },
           "Detail": "",
-          "Evidence": "FieldOps Pro - execution courante",
+          "Evidence": "FieldOps Pro - current run",
           "FindingClass": "ok"
         },
         {
@@ -1126,7 +1126,7 @@
             "en": "Software inventory captured as a snapshot. Automatic cross-referencing with the ANSSI catalogue of qualified products is not yet implemented (G7 extension)."
           },
           "Detail": "",
-          "Evidence": "ComplianceDiff - instantane Software",
+          "Evidence": "ComplianceDiff - snapshot Software",
           "FindingClass": "partial"
         }
       ]
