@@ -177,6 +177,19 @@ function Get-BundleValue {
     return "$node"
 }
 
+function Get-MachineFieldText {
+    # The collector records a machine field it could not read as the literal
+    # 'Non determine' (kept as data: the serial feeds the fleet machine id).
+    # Shown as is, an English report printed unaccented French on its cover.
+    param($Value)
+    $v = "$Value".Trim()
+    if ($v -eq '' -or $v -eq 'Non determine') {
+        $t = TX 'machineFields.undetermined'
+        if ($t) { return $t }
+    }
+    return $v
+}
+
 function TX {
     param([string]$Path, $Vars)
     $s = Get-BundleValue -Root $script:Bundle -Path $Path
@@ -1898,10 +1911,10 @@ $replacements = @{
     '{{TECHNICIAN}}'        = (ConvertTo-HtmlSafe $data.Report.Technician)
     '{{CUSTOMER_CONTACT}}'  = (ConvertTo-HtmlSafe $data.Report.CustomerContact)
     '{{HOSTNAME}}'          = (ConvertTo-HtmlSafe $data.Machine.Hostname)
-    '{{MAKE_MODEL}}'        = (ConvertTo-HtmlSafe $data.Machine.MakeModel)
-    '{{SERIAL}}'            = (ConvertTo-HtmlSafe $data.Machine.Serial)
-    '{{OS}}'                = (ConvertTo-HtmlSafe $data.Machine.Os)
-    '{{DIRECTORY}}'         = (ConvertTo-HtmlSafe $data.Machine.Directory)
+    '{{MAKE_MODEL}}'        = (ConvertTo-HtmlSafe (Get-MachineFieldText $data.Machine.MakeModel))
+    '{{SERIAL}}'            = (ConvertTo-HtmlSafe (Get-MachineFieldText $data.Machine.Serial))
+    '{{OS}}'                = (ConvertTo-HtmlSafe (Get-MachineFieldText $data.Machine.Os))
+    '{{DIRECTORY}}'         = (ConvertTo-HtmlSafe (Get-MachineFieldText $data.Machine.Directory))
     '{{COUNT_CV}}'          = [string]$data.Summary.CountCV
     '{{COUNT_PV}}'          = [string]$data.Summary.CountPV
     '{{COUNT_HP}}'          = [string]$data.Summary.CountHP

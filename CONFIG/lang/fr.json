@@ -1632,7 +1632,8 @@
         "directory": "Annuaire",
         "date": "Date du diagnostic",
         "technician": "Technicien",
-        "dateSuffix": "(heure locale)"
+        "dateSuffix": "(heure locale)",
+        "undetermined": "Non déterminé"
       },
       "directoryStates": {
         "azureAD": "Azure AD Joined",
