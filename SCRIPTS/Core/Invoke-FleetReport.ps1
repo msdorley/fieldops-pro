@@ -93,7 +93,7 @@ $orgName  = 'FieldOps Pro'
 $techFile = Join-Path $configDir 'technician.json'
 if (Test-Path $techFile) {
     try {
-        $tcfg = Get-Content $techFile -Raw | ConvertFrom-Json
+        $tcfg = Get-Content $techFile -Raw -Encoding UTF8 | ConvertFrom-Json
         $v = ''
         if (Get-Command Get-TechnicianValue -ErrorAction SilentlyContinue) {
             $v = Get-TechnicianValue -Object $tcfg -Paths @('operator.name', 'Name')
