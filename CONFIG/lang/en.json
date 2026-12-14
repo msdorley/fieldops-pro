@@ -1633,7 +1633,8 @@
         "directory": "Directory",
         "date": "Audit date",
         "technician": "Technician",
-        "dateSuffix": "(local time)"
+        "dateSuffix": "(local time)",
+        "undetermined": "Undetermined"
       },
       "directoryStates": {
         "azureAD": "Azure AD Joined",

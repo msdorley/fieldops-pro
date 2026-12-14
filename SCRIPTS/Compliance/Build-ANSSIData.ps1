@@ -97,13 +97,25 @@ function T {
     return $Default
 }
 
+# The collector writes BOTH languages: the French pass first (the severity
+# model reads it), then an English pass. Until v0.10.1 neither switch ran:
+# the path below pointed at SCRIPTS\CONFIG\lang (one level short) and the
+# call used parameter names Initialize-Locale does not have (-Lang, -LangDir).
+# The bundle language was whatever Windows detected, so on a French Windows
+# the "English" text of every rule was French, on an English Windows the
+# French text was English, and the finding classes followed the OS language.
+$script:CollectorConfigDir = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'CONFIG'
+$script:CollectorLocaleOk  = $false
 if (Get-Command Initialize-Locale -ErrorAction SilentlyContinue) {
     try {
-        $configLangDir = Join-Path (Split-Path $PSScriptRoot -Parent) 'CONFIG\lang'
-        if (Test-Path $configLangDir) {
-            Initialize-Locale -Lang 'fr' -LangDir $configLangDir -ErrorAction SilentlyContinue
+        if (Test-Path (Join-Path $script:CollectorConfigDir 'lang')) {
+            $null = Initialize-Locale -Language 'fr' -ConfigDir $script:CollectorConfigDir
+            $script:CollectorLocaleOk = ((Get-CurrentLocale) -eq 'fr')
         }
     } catch { }
+}
+if (-not $script:CollectorLocaleOk) {
+    Write-Warning 'Locale bundles not loaded: rule texts fall back to the built-in French defaults.'
 }
 
 # ===========================================================================
@@ -864,10 +876,9 @@ $enLabels = @{}
 # reference to a never-assigned variable as an error, so a failed English pass
 # would take the whole collection down rather than degrading.
 $enRuleNotePrefix = 'Rule {num} -'
-$langDir  = Join-Path (Split-Path $PSScriptRoot -Parent) 'CONFIG\lang'
-if ((Get-Command Initialize-Locale -ErrorAction SilentlyContinue) -and (Test-Path $langDir)) {
+if ($script:CollectorLocaleOk) {
     try {
-        Initialize-Locale -Lang 'en' -LangDir $langDir -ErrorAction SilentlyContinue
+        $null = Initialize-Locale -Language 'en' -ConfigDir $script:CollectorConfigDir
         foreach ($mm in $ModuleMeta) {
             $enTitles[$mm.Number] = (T "report.anssi.modules.$($mm.Number).title" @{} $mm.Title)
         }
@@ -899,7 +910,7 @@ if ((Get-Command Initialize-Locale -ErrorAction SilentlyContinue) -and (Test-Pat
         # -- reads the French text, so that a French and an English report of
         # the same machine rank their findings identically. Two reports of one
         # machine disagreeing about what matters most would be indefensible.
-        try { Initialize-Locale -Lang 'fr' -LangDir $langDir -ErrorAction SilentlyContinue } catch { }
+        try { $null = Initialize-Locale -Language 'fr' -ConfigDir $script:CollectorConfigDir } catch { }
     }
 }
 
