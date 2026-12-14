@@ -393,6 +393,12 @@ $machineRows += "<tr><td class='mi-label'>User</td><td>$env:USERNAME</td></tr>"
 $machineRows += "<tr><td class='mi-label'>Admin</td><td>$IsAdmin</td></tr>"
 
 # Build the report
+# One version for the product, read from CONFIG\version.json (7.0-D2).
+# Engine-specific numbers (v1.0, v2.0, ...) printed here disagreed with
+# the product and with each other.
+$ProductVersion = ''
+try { $ProductVersion = 'v' + [string](Get-Content -LiteralPath (Join-Path $ConfigPath 'version.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).product } catch { }
+if ($ProductVersion -eq 'v') { $ProductVersion = '' }
 $Html = @"
 <!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>Incident Report $IncidentId | $Hostname</title>
@@ -581,7 +587,7 @@ $(if($linkedReportsHtml){@"
 </div>
 
 <div class="footer">
-  FieldOps Pro -- Incident Report Generator v1.0 | $DateHuman | $IncidentId | $Hostname | $($tech.Name)
+  FieldOps Pro $ProductVersion -- Incident Report | $DateHuman | $IncidentId | $Hostname | $($tech.Name)
 </div>
 
 </div></body></html>

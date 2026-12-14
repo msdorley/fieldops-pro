@@ -2,7 +2,7 @@
 # Copyright 2026 Ousman Dorley. See LICENSE at the repository root.
 <#
 .SYNOPSIS
-    FieldOps Pro - AI-Powered Master Command Center v2.0
+    FieldOps Pro - Master Command Center
 .DESCRIPTION
     Runs all diagnostic engines, performs cross-domain AI analysis
     (risk chain mapping, degradation prediction, root cause identification),
@@ -128,7 +128,13 @@ function Log-Action {
     $null = $script:ActionLog.Add([PSCustomObject]@{Time=(Get-Date -Format 'HH:mm:ss');Action=$Action;Detail=$Detail;Result=$Result})
 }
 
-Log-Action 'SESSION_START' "Master v2.0 | $Hostname | $script:TechName"
+# One version for the product, read from CONFIG\version.json (7.0-D2).
+# Engine-specific numbers (v1.0, v2.0, ...) printed here disagreed with
+# the product and with each other.
+$ProductVersion = ''
+try { $ProductVersion = 'v' + [string](Get-Content -LiteralPath (Join-Path $ConfigPath 'version.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).product } catch { }
+if ($ProductVersion -eq 'v') { $ProductVersion = '' }
+Log-Action 'SESSION_START' "Master $ProductVersion | $Hostname | $script:TechName"
 
 # ============================================================
 # SYSTEM SNAPSHOT
@@ -171,7 +177,7 @@ $selectedEngines = @($engineDefs | Where-Object { $_.Name -in $selectedNames })
 $bw = 64
 Write-Host ''
 Write-Host ('=' * $bw) -ForegroundColor White
-Write-Host ('  ' + (L 'fieldOps.fieldopsProAiPowered' 'FIELDOPS PRO -- AI-POWERED MASTER COMMAND CENTER')) -ForegroundColor White
+Write-Host ('  ' + (L 'fieldOps.fieldopsProAiPowered' 'FIELDOPS PRO -- MASTER COMMAND CENTER')) -ForegroundColor White
 Write-Host ('=' * $bw) -ForegroundColor White
 Write-Host ''
 Write-Host ('  ' + (L 'fieldOps.technician' 'Technician : {name}' @{ name = $script:TechName }) + $(if($script:TechId){" | $script:TechId"})) -ForegroundColor Cyan
@@ -608,19 +614,19 @@ details{background:#060612;border:1px solid #181838;border-radius:10px;margin-bo
 .ft{text-align:center;padding:20px;color:#202040;font-size:.75em;border-top:1px solid #0c0c20;margin-top:28px}
 @media print{body{background:#fff!important;color:#222!important;padding:8px}.hdr,.mg,.ex,details,.cx,.ec,.hbox,.trb{background:#f8f8fc!important;border-color:#ddd!important;color:#222!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.hdr::before{display:none!important}.rb2{display:none!important}th{background:#eef!important;color:#333!important}td{border-color:#ddd!important;color:#333!important}}
 </style></head><body><div class="rc">
-<div class="hdr"><div class="ht">FIELDOPS PRO -- AI-POWERED MASTER REPORT</div><div class="hs">Multi-engine cross-domain intelligence with risk chain analysis</div><div class="hb"><div class="hi"><span class="hl">Host</span><span class="hv">$Hostname</span></div><div class="hi"><span class="hl">Machine</span><span class="hv">$($script:SysSnap.Manufacturer) $($script:SysSnap.Model)</span></div><div class="hi"><span class="hl">Tech</span><span class="hv">$script:TechName</span></div><div class="hi"><span class="hl">Date</span><span class="hv">$DateHuman</span></div><div class="hi"><span class="hl">Duration</span><span class="hv">${totalElapsed}s</span></div><div class="hi"><span class="hl">Checks</span><span class="hv">$totalChecks</span></div><div class="hi"><span class="hl">Engines</span><span class="hv">$($completedEngines.Count)</span></div>$(if($IncidentId){"<div class='hi'><span class='hl'>Incident</span><span class='hv'>$IncidentId</span></div>"})</div></div>
+<div class="hdr"><div class="ht">FIELDOPS PRO -- MASTER REPORT</div><div class="hs">Multi-engine cross-domain intelligence with risk chain analysis</div><div class="hb"><div class="hi"><span class="hl">Host</span><span class="hv">$Hostname</span></div><div class="hi"><span class="hl">Machine</span><span class="hv">$($script:SysSnap.Manufacturer) $($script:SysSnap.Model)</span></div><div class="hi"><span class="hl">Tech</span><span class="hv">$script:TechName</span></div><div class="hi"><span class="hl">Date</span><span class="hv">$DateHuman</span></div><div class="hi"><span class="hl">Duration</span><span class="hv">${totalElapsed}s</span></div><div class="hi"><span class="hl">Checks</span><span class="hv">$totalChecks</span></div><div class="hi"><span class="hl">Engines</span><span class="hv">$($completedEngines.Count)</span></div>$(if($IncidentId){"<div class='hi'><span class='hl'>Incident</span><span class='hv'>$IncidentId</span></div>"})</div></div>
 <div class="mg"><div class="mgl"><div class="mgc" style="background:${unifiedColor}12;border-color:$unifiedColor;color:$unifiedColor">$unifiedGrade</div><div class="mgd"><div class="mgs">Unified: $adjustedPct%$(if($chainPenalty -gt 0){" <span style='font-size:.6em;color:#888'>(raw ${unifiedPct}% - ${chainPenalty}pt)</span>"}) <span class="rb" style="background:${riskColor}18;color:$riskColor;border:1px solid $riskColor">$riskLevel</span></div><div class="mgt"><div class="mgf" style="width:${adjustedPct}%;background:linear-gradient(90deg,$unifiedColor,${unifiedColor}55)"></div></div><div class="mgst"><span class="sp">$totalPass P</span><span class="sw">$totalWarn W</span><span class="sf">$totalFail F</span><span style="color:#9c27b0;font-weight:700">$($script:RiskChains.Count) chains</span><span style="color:$trendColor;font-weight:700">$($activeInds.Count) ind.</span></div></div></div><div>$radarSvg</div></div>
 $histDeltaHtml
 <div class="trb"><div class="trl">Health Prediction</div><div class="trv" style="color:$trendColor">$healthTrend ($($activeInds.Count) risk indicators active)</div></div>
 <div class="ex"><div class="ext">Executive Summary</div>$Hostname ($($script:SysSnap.Manufacturer) $($script:SysSnap.Model)) assessed by $script:TechName on $DateHuman. $($completedEngines.Count) engines ran $totalChecks checks in ${totalElapsed}s. Grade: $unifiedGrade ($adjustedPct%). Risk: $riskLevel. $($script:RiskChains.Count) risk chain(s). $($activeInds.Count) indicators. $(if($quickWins.Count -gt 0){"$($quickWins.Count) quick win(s)."}) $(if($IncidentId){"Incident: $IncidentId."}) $(if($Notes){"Notes: $Notes"})</div>
 <div class="st">Engine Results <span class="bd">$($completedEngines.Count)</span></div><div class="eg">$eCards</div>
-<div class="st">AI Insights</div>$niHtml
+<div class="st">Engine Insights</div>$niHtml
 $(if($script:RiskChains.Count -gt 0){"<div class='st'>Risk Chains <span class='bd'>$($script:RiskChains.Count)</span></div>$chHtml"})
 $(if($script:Roadmap.Count -gt 0){"<div class='st'>Remediation Roadmap <span class='bd'>$($script:Roadmap.Count)</span></div>$rmHtml"})
 <details><summary>Risk Indicators ($($activeInds.Count)/$($ind.Count) active)</summary><div class="sb"><div class="ig">$igHtml</div></div></details>
 <details><summary>System Info</summary><div class="sb"><table>$siHtml</table></div></details>
 <details><summary>Session Log ($($script:ActionLog.Count))</summary><div class="sb"><table><tr><th>Time</th><th>Action</th><th>Detail</th><th>Result</th></tr>$alHtml</table></div></details>
-<div class="ft">FIELDOPS PRO v2.0 | $DateHuman | $totalChecks checks | $($completedEngines.Count) engines | ${totalElapsed}s | $Hostname | $script:TechName</div>
+<div class="ft">FIELDOPS PRO $ProductVersion | $DateHuman | $totalChecks checks | $($completedEngines.Count) engines | ${totalElapsed}s | $Hostname | $script:TechName</div>
 </div></body></html>
 "@
 

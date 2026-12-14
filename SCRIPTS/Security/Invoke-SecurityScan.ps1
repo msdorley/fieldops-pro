@@ -1088,6 +1088,12 @@ if ($actionableFindings.Count -gt 0) {
 # ============================================================
 Write-Host ''; Write-Host (L 'securityScan.report.generating' 'Generating HTML report...') -ForegroundColor Gray
 $ReportFile = Join-Path $ReportsPath "SecurityScan_${Hostname}_${Timestamp}.html"
+# One version for the product, read from CONFIG\version.json (7.0-D2).
+# Engine-specific numbers (v1.0, v2.0, ...) printed here disagreed with
+# the product and with each other.
+$ProductVersion = ''
+try { $ProductVersion = 'v' + [string](Get-Content -LiteralPath (Join-Path (Join-Path $ProjectRoot 'CONFIG') 'version.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).product } catch { }
+if ($ProductVersion -eq 'v') { $ProductVersion = '' }
 
 # Section score bars
 $catBarsHtml = ''
@@ -1140,13 +1146,13 @@ details{background:#0c0820;border:1px solid #1a1840;border-radius:10px;margin-bo
 .ftr{text-align:center;padding:18px;color:#2a2a4a;font-size:0.75em;border-top:1px solid #151528;margin-top:24px}
 @media print{body{background:#fff!important;color:#222!important;padding:8px}.hdr,.grade,.exec,details,.finding-card{background:#f8f8fc!important;border-color:#ddd!important;color:#222!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.fix-cmd{background:#f0f0f0!important;color:#1a3a1a!important}.copy-btn{display:none!important}th{background:#f0e8f8!important;color:#4a2868!important}td{border-color:#ddd!important;color:#333!important}.status-pass{color:#1b7a1b!important}.status-warn{color:#b36b00!important}.status-fail{color:#c62828!important}.status-info{color:#1565c0!important}.status-undet{color:#6b6355!important}}
 </style></head><body><div class="rc">
-<div class="hdr"><div class="hdr-title">FieldOps Pro -- Enterprise Security Posture Report</div><div class="hdr-sub">15-section deep security analysis with CIS benchmark mapping and interactive hardening</div><div class="hdr-bar"><div class="hdr-item"><span class="hdr-lbl">Host</span> <span class="hdr-val">$Hostname</span></div><div class="hdr-item"><span class="hdr-lbl">Date</span> <span class="hdr-val">$DateHuman</span></div><div class="hdr-item"><span class="hdr-lbl">Checks</span> <span class="hdr-val">$($script:CheckCount)</span></div><div class="hdr-item"><span class="hdr-lbl">Duration</span> <span class="hdr-val">${ElapsedSec}s</span></div><div class="hdr-item"><span class="hdr-lbl">Engine</span> <span class="hdr-val">SecurityScan v1.0</span></div><div class="hdr-item"><span class="hdr-lbl">Elevation</span> <span class="hdr-val">$(if($script:IsAdmin){'Administrator'}else{'Standard user'})</span></div></div></div>
+<div class="hdr"><div class="hdr-title">FieldOps Pro -- Security Posture Report</div><div class="hdr-sub">$($script:SectionScores.Count)-section security analysis with CIS benchmark mapping and interactive hardening</div><div class="hdr-bar"><div class="hdr-item"><span class="hdr-lbl">Host</span> <span class="hdr-val">$Hostname</span></div><div class="hdr-item"><span class="hdr-lbl">Date</span> <span class="hdr-val">$DateHuman</span></div><div class="hdr-item"><span class="hdr-lbl">Checks</span> <span class="hdr-val">$($script:CheckCount)</span></div><div class="hdr-item"><span class="hdr-lbl">Duration</span> <span class="hdr-val">${ElapsedSec}s</span></div><div class="hdr-item"><span class="hdr-lbl">Engine</span> <span class="hdr-val">SecurityScan $ProductVersion</span></div><div class="hdr-item"><span class="hdr-lbl">Elevation</span> <span class="hdr-val">$(if($script:IsAdmin){'Administrator'}else{'Standard user'})</span></div></div></div>
 <div class="grade"><div class="grade-circle" style="background:${gradeColor}18;border-color:$gradeColor;color:$gradeColor">$grade</div><div class="grade-det"><div class="grade-score">Security Score: $scorePct% <span class="risk-badge" style="background:${riskColor}22;color:$riskColor;border:1px solid $riskColor">$riskLevel RISK</span></div><div class="grade-track"><div class="grade-fill" style="width:${scorePct}%;background:linear-gradient(90deg,$gradeColor,${gradeColor}66)"></div></div><div class="grade-stats"><span class="st-p">$passCount Pass</span><span class="st-w">$warnCount Warn</span><span class="st-f">$failCount Fail</span><span class="st-i">$infoCount Info</span><span style="color:#f44336;font-weight:700">$critCount Critical</span></div></div></div>
 <div class="exec"><div class="exec-title">Executive Summary</div>$ExecSummary</div>
 <div class="stitle">Security Domain Scores</div>$catBarsHtml
 <div class="stitle">Findings &amp; Hardening <span class="badge">$($script:Findings.Count)</span></div>$fHtml
 <details open><summary>All Checks ($($script:CheckCount))</summary><div class="sect-body"><table><tr><th>#</th><th>Domain</th><th>Check</th><th>Status</th><th>Value</th><th>Detail</th></tr>$($crHtml -join '')</table></div></details>
-<div class="ftr">FieldOps Pro -- Enterprise Security Posture Engine v1.0 | $DateHuman | $($script:CheckCount) checks across 15 domains in ${ElapsedSec}s | $Hostname</div>
+<div class="ftr">FieldOps Pro $ProductVersion -- Security Posture Engine | $DateHuman | $($script:CheckCount) checks across $($script:SectionScores.Count) domains in ${ElapsedSec}s | $Hostname</div>
 </div><script>
 function copyCmd(id){var el=document.getElementById(id);if(navigator.clipboard)navigator.clipboard.writeText(el.textContent).then(function(){var b=event.target;b.textContent='Copied!';setTimeout(function(){b.textContent='Copy'},2000)})}
 function toggleFix(h){var b=h.nextElementSibling,a=h.querySelector('.fix-arrow');if(b.style.display==='none'){b.style.display='block';a.classList.add('open')}else{b.style.display='none';a.classList.remove('open')}}

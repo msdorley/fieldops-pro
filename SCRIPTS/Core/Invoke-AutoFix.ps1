@@ -575,6 +575,12 @@ foreach ($cl in $script:ChangeLog) {
     $changeRowsHtml += "<tr><td>$($cl.Time)</td><td>$($cl.Id)</td><td>$($cl.Name)</td><td style='color:$clc'>$($cl.Result)</td></tr>"
 }
 
+# One version for the product, read from CONFIG\version.json (7.0-D2).
+# Engine-specific numbers (v1.0, v2.0, ...) printed here disagreed with
+# the product and with each other.
+$ProductVersion = ''
+try { $ProductVersion = 'v' + [string](Get-Content -LiteralPath (Join-Path $ConfigPath 'version.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).product } catch { }
+if ($ProductVersion -eq 'v') { $ProductVersion = '' }
 $ChangeHtml = @"
 <!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>AutoFix | $Hostname</title>
@@ -607,7 +613,7 @@ $(if($needsReboot){"<div class='reboot-box'>REBOOT REQUIRED for some fixes to ta
 <div class="st">Fix Results</div>
 <table><tr><th>ID</th><th>Fix</th><th>Domain</th><th>Level</th><th>Status</th><th>Impact</th><th>Reboot</th></tr>$fixRowsHtml</table>
 $(if($changeRowsHtml){"<div class='st'>Change Log</div><table><tr><th>Time</th><th>ID</th><th>Fix</th><th>Result</th></tr>$changeRowsHtml</table>"})
-<div class="ftr">FieldOps Pro -- Self-Healing Engine v2.0 | $DateHuman | $Hostname | $script:TechName</div>
+<div class="ftr">FieldOps Pro $ProductVersion -- Self-Healing Engine | $DateHuman | $Hostname | $script:TechName</div>
 </div></body></html>
 "@
 

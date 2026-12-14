@@ -258,7 +258,10 @@ if ($apiKey -eq '' -and $env:ANTHROPIC_API_KEY) {
 # ==============================================================
 # CONSTANTS
 # ==============================================================
-$VERSION    = '1.2.1'
+$ToolVersion = '1.2.1'   # snapshot format (ToolVersion); not shown to readers
+# What readers see is the product version, from CONFIG\version.json (7.0-D2).
+$ProductVersion = ''
+try { $ProductVersion = [string](Get-Content -LiteralPath (Join-Path $configDir 'version.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).product } catch { }
 $NOW        = Get-Date
 $HOSTNAME   = $env:COMPUTERNAME
 $W          = 72
@@ -306,7 +309,7 @@ try {
 # ==============================================================
 function Write-Banner {
     Write-Host ('=' * $W) -ForegroundColor Cyan
-    Write-Host ("  FIELDOPS PRO -- " + (L 'complianceDiff.title' 'AI COMPLIANCE DIFF ENGINE') + " v$VERSION") -ForegroundColor White
+    Write-Host ("  FIELDOPS PRO -- " + (L 'complianceDiff.title' 'AI COMPLIANCE DIFF ENGINE') + " v$ProductVersion") -ForegroundColor White
     Write-Host ('=' * $W) -ForegroundColor Cyan
     Write-Host ("  {0,-11}: {1}" -f (L 'complianceDiff.bannerTechnician' 'Technician'), $techName)
     Write-Host ("  {0,-11}: {1}" -f (L 'complianceDiff.bannerHost' 'Host'), $HOSTNAME)
@@ -1837,7 +1840,7 @@ tr:hover td { background:rgba(56,189,248,0.03); }
 <body>
 
 <div class="header">
-  <div style="font-size:11px;color:#64748b;letter-spacing:2px;margin-bottom:6px">FIELDOPS PRO -- AI COMPLIANCE DIFF ENGINE v$VERSION</div>
+  <div style="font-size:11px;color:#64748b;letter-spacing:2px;margin-bottom:6px">FIELDOPS PRO -- AI COMPLIANCE DIFF ENGINE v$ProductVersion</div>
   <h1>COMPLIANCE DIFF REPORT</h1>
   <div style="font-size:14px;color:#94a3b8;margin-top:6px">$HOSTNAME</div>
   <div class="meta">
@@ -1889,7 +1892,7 @@ $aiHtml
 </div>
 
 <div class="footer">
-  FieldOps Pro AI Compliance Diff Engine v$VERSION | $genTime | $techName | $HOSTNAME |
+  FieldOps Pro AI Compliance Diff Engine v$ProductVersion | $genTime | $techName | $HOSTNAME |
   AI: $(if ($AiResult) { $AI_MODEL } else { 'Local Rules' })
 </div>
 </body>
@@ -2135,7 +2138,7 @@ function Save-Snapshot {
     $null = $sb.AppendLine('    "Algorithm": "SHA256",')
     $null = $sb.AppendLine("    ""StampedAt"": ""$stampAt"",")
     $null = $sb.AppendLine("    ""StampedBy"": ""$($techName -replace '"','\"')"",")
-    $null = $sb.AppendLine("    ""ToolVersion"": ""$VERSION""")
+    $null = $sb.AppendLine("    ""ToolVersion"": ""$ToolVersion""")
     $null = $sb.AppendLine('  },')
 
     $null = $sb.AppendLine('  "Data": {')
@@ -2213,7 +2216,7 @@ function Save-Snapshot {
             Compressed   = $path.EndsWith('.gz')
             StampedAt    = (Get-Date).ToString('o')
             StampedBy    = $techName
-            ToolVersion  = $VERSION
+            ToolVersion  = $ToolVersion
         }
         $stamp | ConvertTo-Json | Set-Content -Path $sidecarPath -Encoding UTF8
         Write-Step (L 'complianceDiff.integrity' 'Integrity: {hash}...' @{ hash = $hash.Substring(0,16) }) 'DarkGray'

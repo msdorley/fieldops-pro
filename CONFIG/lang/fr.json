@@ -1326,7 +1326,7 @@
     "cpuRam": "CPU/RAM    : {cpu} | {ram}",
     "dateAdmin": "Date       : {dateHuman} | Admin : {isAdmin}",
     "engines": "Moteurs    : {engines}",
-    "fieldopsProAiPowered": "FIELDOPS PRO -- CENTRE DE COMMANDE PRINCIPAL ASSISTÉ PAR IA",
+    "fieldopsProAiPowered": "FIELDOPS PRO -- CENTRE DE COMMANDE PRINCIPAL",
     "fieldopsProMasterAssessment": "FIELDOPS PRO -- ÉVALUATION GLOBALE",
     "generatingMasterReport": "Génération du rapport principal...",
     "healthIndicators": "Santé : {healthTrend} ({count} indicateurs)",

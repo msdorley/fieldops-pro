@@ -688,6 +688,12 @@ function New-DeploymentReport {
          <td style='text-align:center'>$(if($_.Verified){'OK'}else{'--'})</td>
          <td style='color:#aaa'>$tsec</td></tr>"
     }
+    # One version for the product, read from CONFIG\version.json (7.0-D2).
+    # Engine-specific numbers (v1.0, v2.0, ...) printed here disagreed with
+    # the product and with each other.
+    $ProductVersion = ''
+    try { $ProductVersion = 'v' + [string](Get-Content -LiteralPath (Join-Path (Join-Path $usbRoot 'CONFIG') 'version.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).product } catch { }
+    if ($ProductVersion -eq 'v') { $ProductVersion = '' }
     @"
 <!DOCTYPE html><html><head><meta charset='UTF-8'><title>FieldOps Pro Deploy Report</title>
 <style>body{background:#0d0d0d;color:#e0e0e0;font-family:Consolas,monospace;padding:20px}
@@ -697,14 +703,14 @@ th{background:#1a1a2e;color:#00ccff;padding:10px;text-align:left}
 td{padding:8px;border-bottom:1px solid #222}
 .meta{background:#111;border:1px solid #333;padding:15px;border-radius:4px;margin-bottom:20px}
 .meta span{color:#00ccff}</style></head><body>
-<h1>FIELDOPS PRO v4.0 -- DEPLOYMENT REPORT</h1>
+<h1>FIELDOPS PRO $ProductVersion -- DEPLOYMENT REPORT</h1>
 <div class='meta'>
 <span>Host:</span> $hn &nbsp;<span>Date:</span> $($SysEnv.Timestamp) &nbsp;
 <span>OS:</span> $($SysEnv.OS) &nbsp;<span>AAD:</span> $($SysEnv.AADStatus) &nbsp;
 <span>Free C:</span> $($SysEnv.FreeGB) GB</div>
 <table><tr><th>Application</th><th>Status</th><th>Message</th><th>Verified</th><th>Time</th></tr>
 $($rows -join "`n")</table>
-<p style='color:#444;font-size:12px;text-align:center;margin-top:30px'>FieldOps Pro v4.0</p>
+<p style='color:#444;font-size:12px;text-align:center;margin-top:30px'>FieldOps Pro $ProductVersion</p>
 </body></html>
 "@ | Out-File $htmlPath -Encoding UTF8 -Force
 
