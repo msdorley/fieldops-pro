@@ -25,8 +25,8 @@ Describe 'JSON is read as UTF-8' -Tag 'Slow' {
     It 'every Get-Content | ConvertFrom-Json passes -Encoding UTF8' {
         $root = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'SCRIPTS'
         $bad = @()
-        $files = Get-ChildItem -LiteralPath $root -Recurse -Include '*.ps1', '*.psm1' |
-            Where-Object { $_.FullName -notmatch '[\\/]Archive[\\/]' }
+        $files = Get-ChildItem -LiteralPath $root -Recurse -File |
+            Where-Object { ($_.Extension -eq '.ps1' -or $_.Extension -eq '.psm1') -and $_.FullName -notmatch '[\\/]Archive[\\/]' }
         foreach ($f in $files) {
             $n = 0
             foreach ($line in [System.IO.File]::ReadAllLines($f.FullName)) {
