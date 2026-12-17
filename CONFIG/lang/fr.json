@@ -2718,6 +2718,11 @@
             "act": "Relever la politique de mots de passe applicable (secpol.msc en local, ou la GPO / politique Entra ID si le poste est géré).",
             "who": "Administrateur",
             "eff": "30 min"
+          },
+          "defect": {
+            "act": "Porter la longueur minimale à 12 caractères, exiger la complexité et verrouiller le compte après quelques échecs (stratégie locale, GPO ou Intune), puis relancer le diagnostic.",
+            "who": "Administrateur",
+            "eff": "30 min"
           }
         },
         "R11": {
@@ -2752,6 +2757,16 @@
           "blind": {
             "act": "Vérifier la politique de restriction des périphériques amovibles et les règles AppLocker dans la GPO applicable.",
             "who": "Administrateur",
+            "eff": "1 h"
+          },
+          "defect": {
+            "act": "Désactiver l'exécution automatique sur tous les lecteurs (GPO « Désactiver l'exécution automatique »), puis définir la politique des supports amovibles.",
+            "who": "Administrateur",
+            "eff": "30 min"
+          },
+          "gap": {
+            "act": "Définir la politique des supports amovibles (interdiction, lecture seule ou BitLocker To Go obligatoire) et l'appliquer par GPO ou Intune.",
+            "who": "Responsable SI",
             "eff": "1 h"
           }
         },
@@ -2948,7 +2963,16 @@
         "R10": {
           "name": "Définir et vérifier des règles de choix et de dimensionnement des mots de passe",
           "detail": {
-            "pv_default": "La politique locale de mots de passe n'est pas extraite par les sondes actuelles (extension G1 prévue)."
+            "pv_default": "Politique de mots de passe non relevée : la collecte précède la sonde de SecurityScan, ou la lecture a échoué. Relancer SecurityScan sur ce poste.",
+            "pv_weak": "Politique locale insuffisante : {issues}. L'ANSSI recommande au moins 12 caractères de types différents et un verrouillage après quelques échecs.",
+            "pv_complexity_unread": "Longueur minimale de {min} caractères, verrouillage après {lockout} échecs. L'exigence de complexité n'a pas été lue (accès refusé sans droits d'administrateur).",
+            "cv_policy": "Politique locale conforme : {min} caractères minimum, complexité exigée, verrouillage après {lockout} échecs, historique de {history} mots de passe."
+          },
+          "phrases": {
+            "shortLength": "longueur minimale de {min} caractère(s)",
+            "noComplexity": "complexité non exigée",
+            "noLockout": "aucun verrouillage après des échecs",
+            "entraNote": "Ces règles valent pour les comptes locaux ; les comptes Entra ID suivent la politique du tenant."
           }
         },
         "R11": {
@@ -2992,7 +3016,23 @@
         "R15": {
           "name": "Se protéger des menaces relatives à l'utilisation de supports amovibles",
           "detail": {
-            "pv_default": "La politique de restriction des supports USB / AppLocker n'est pas extraite par les sondes actuelles (extension G3 prévue)."
+            "pv_default": "Politique des supports amovibles non relevée : la collecte précède la sonde de SecurityScan, ou la lecture a échoué. Relancer SecurityScan sur ce poste.",
+            "pv_autorun": "Constaté : {state}. Un support inséré peut lancer son contenu sans action de l'utilisateur.",
+            "pv_no_policy": "Constaté : {state}. Aucune politique ne limite l'usage des supports amovibles sur ce poste.",
+            "pv_autorun_unread": "Constaté : {state}. L'état de l'exécution automatique n'a pas été relevé.",
+            "cv_policy": "Politique des supports amovibles appliquée : {state}."
+          },
+          "phrases": {
+            "denyAll": "supports amovibles interdits",
+            "usbDisabled": "stockage USB désactivé",
+            "denyWrite": "supports amovibles en lecture seule",
+            "btg": "écriture réservée aux supports chiffrés BitLocker To Go",
+            "noRestriction": "aucune restriction des supports amovibles",
+            "autorunOff": "exécution automatique désactivée",
+            "autorunOn": "exécution automatique active",
+            "applockerOn": "AppLocker appliqué",
+            "applockerAudit": "AppLocker en audit seulement",
+            "applockerNone": "pas de règles AppLocker"
           }
         },
         "R16": {

@@ -355,7 +355,49 @@ function Get-R8 {
     return @{ Status='pv'; Detail=(T 'report.anssi.rules.R8.detail.pv_default' @{} 'Enumeration des comptes locaux indisponible.'); Evidence='' }
 }
 function Get-R9 { @{ Status='pv'; Detail=(T 'report.anssi.rules.R9.detail.pv_default' @{} 'Inventaire des partages SMB capture en instantane. Adequation des droits d''acces non evaluable sans contexte metier.'); Evidence='ComplianceDiff - snapshot SmbShares' } }
-function Get-R10 { @{ Status='pv'; Detail=(T 'report.anssi.rules.R10.detail.pv_default' @{} 'Politique de mots de passe locale non extraite par les sondes actuelles (extension G1 prevue).'); Evidence='' } }
+# Reads a "Key=Value; Key=Value" probe value into a hashtable.
+function ConvertFrom-ProbeFields {
+    param([string]$Value)
+    $h = @{}
+    foreach ($part in ("$Value" -split ';')) {
+        if ($part -match '^\s*([A-Za-z]+)\s*=\s*(.*?)\s*$') { $h[$Matches[1]] = $Matches[2] }
+    }
+    return $h
+}
+# R10 (v0.11): SecurityScan reads the local account policy. ANSSI asks for at
+# least 12 characters of mixed types; a lockout after a few failures is what
+# stops guessing. Data collected before v0.11 has no such check: that is a
+# blind spot, said as one.
+function Get-R10 {
+    param($Sec)
+    $pp = Find-Check -EngineData $Sec -Category 'Identity' -CheckLike 'Password Policy'
+    if (-not (Test-Observed $pp)) {
+        return @{ Status='pv'; FindingClass='blind'; Detail=(T 'report.anssi.rules.R10.detail.pv_default' @{} 'Politique de mots de passe non relevee : collecte anterieure a la sonde, ou lecture impossible.'); Evidence='' }
+    }
+    $f = ConvertFrom-ProbeFields "$(Get-CheckValue $pp)"
+    $min = 0; if ($f.ContainsKey('MinLength')) { $min = [int]$f['MinLength'] }
+    $lock = 0; if ($f.ContainsKey('LockoutThreshold')) { $lock = [int]$f['LockoutThreshold'] }
+    $hist = 0; if ($f.ContainsKey('History')) { $hist = [int]$f['History'] }
+    $cx = 'Unknown'; if ($f.ContainsKey('Complexity')) { $cx = $f['Complexity'] }
+    $ev = 'SecurityScan Identity / Password Policy'
+    $entra = ''
+    $dj = Find-Check -EngineData $Sec -Category 'Identity' -CheckLike 'Directory'
+    if ((Test-Observed $dj) -and ("$(Get-CheckValue $dj)" -match 'Azure AD:\s*Yes')) {
+        $entra = ' ' + (T 'report.anssi.rules.R10.phrases.entraNote' @{} 'Ces regles valent pour les comptes locaux ; les comptes Entra ID suivent la politique du tenant.')
+    }
+    $issues = @()
+    if ($min -lt 12) { $issues += (T 'report.anssi.rules.R10.phrases.shortLength' @{ min = $min } "longueur minimale de $min caractere(s)") }
+    if ($cx -eq 'Off') { $issues += (T 'report.anssi.rules.R10.phrases.noComplexity' @{} 'complexite non exigee') }
+    if ($lock -eq 0) { $issues += (T 'report.anssi.rules.R10.phrases.noLockout' @{} 'aucun verrouillage apres des echecs') }
+    if ($issues.Count -gt 0) {
+        $txt = $issues -join ', '
+        return @{ Status='pv'; FindingClass='defect'; Detail=((T 'report.anssi.rules.R10.detail.pv_weak' @{ issues = $txt } "Politique locale insuffisante : $txt. L'ANSSI recommande au moins 12 caracteres de types differents et un verrouillage apres quelques echecs.") + $entra); Evidence=$ev }
+    }
+    if ($cx -ne 'On') {
+        return @{ Status='pv'; FindingClass='blind'; Detail=((T 'report.anssi.rules.R10.detail.pv_complexity_unread' @{ min = $min; lockout = $lock } "Longueur minimale de $min caracteres, verrouillage apres $lock echecs. Exigence de complexite non lue (acces refuse sans droits d'administrateur).") + $entra); Evidence=$ev }
+    }
+    return @{ Status='cv'; Detail=((T 'report.anssi.rules.R10.detail.cv_policy' @{ min = $min; lockout = $lock; history = $hist } "Politique locale conforme : $min caracteres minimum, complexite exigee, verrouillage apres $lock echecs, historique de $hist mots de passe.") + $entra); Evidence=$ev }
+}
 # Probe values are written in English by the engines (they feed JSON, the
 # engine reports and these evaluators). The values below reach the ANSSI
 # report verbatim, so they are translated here through the bundle. An
@@ -447,7 +489,56 @@ function Get-R14 {
     $joined = ($bits -join ', ')
     return @{ Status='pv'; Detail=(T 'report.anssi.rules.R14.detail.pv_partial' @{ bits=$joined } ("Socle de securite partiel : " + $joined + '. Niveau Standard non integralement atteint.')); Evidence='SecurityScan NetSec + Defender + Encryption' }
 }
-function Get-R15 { @{ Status='pv'; Detail=(T 'report.anssi.rules.R15.detail.pv_default' @{} 'Politique de restriction USB / AppLocker non extraite par les sondes actuelles (extension G3 prevue).'); Evidence='' } }
+# R15 (v0.11): removable storage policy and AutoRun from the registry, and
+# AppLocker as supporting evidence. AutoRun left on is a defect seen on the
+# machine; no restriction at all leaves the policy to be decided, not a fault.
+function Get-R15 {
+    param($Sec)
+    $rs = Find-Check -EngineData $Sec -Category 'Surface' -CheckLike 'Removable Storage'
+    $ar = Find-Check -EngineData $Sec -Category 'Surface' -CheckLike 'AutoRun'
+    $al = Find-Check -EngineData $Sec -Category 'ASR' -CheckLike 'AppLocker'
+    $rsOK = Test-Observed $rs; $arOK = Test-Observed $ar
+    if (-not $rsOK -and -not $arOK) {
+        return @{ Status='pv'; FindingClass='blind'; Detail=(T 'report.anssi.rules.R15.detail.pv_default' @{} 'Politique des supports amovibles non relevee : collecte anterieure a la sonde, ou lecture impossible.'); Evidence='' }
+    }
+    $ev = 'SecurityScan Surface / Removable Storage Policy, AutoRun + ASR / AppLocker'
+    $parts = @()
+    $rsVal = "$(Get-CheckValue $rs)"
+    $restricted = $rsOK -and ($rsVal -notmatch '^\s*None\s*$')
+    if ($rsOK) {
+        $p = switch -Regex ($rsVal) {
+            '^DenyAll'               { T 'report.anssi.rules.R15.phrases.denyAll' @{} 'supports amovibles interdits' }
+            '^USBStorageDisabled'    { T 'report.anssi.rules.R15.phrases.usbDisabled' @{} 'stockage USB desactive' }
+            '^DenyWrite'             { T 'report.anssi.rules.R15.phrases.denyWrite' @{} 'supports amovibles en lecture seule' }
+            '^BitLockerToGoRequired' { T 'report.anssi.rules.R15.phrases.btg' @{} 'ecriture reservee aux supports chiffres BitLocker To Go' }
+            default                  { T 'report.anssi.rules.R15.phrases.noRestriction' @{} 'aucune restriction des supports amovibles' }
+        }
+        $parts += $p
+    }
+    $arOff = $false
+    if ($arOK) {
+        $arOff = ("$(Get-CheckValue $ar)" -match '^\s*Disabled')
+        if ($arOff) { $parts += (T 'report.anssi.rules.R15.phrases.autorunOff' @{} 'execution automatique desactivee') }
+        else        { $parts += (T 'report.anssi.rules.R15.phrases.autorunOn' @{} 'execution automatique active') }
+    }
+    if (Test-Observed $al) {
+        $alVal = "$(Get-CheckValue $al)"
+        if ($alVal -match '^Enforced')      { $parts += (T 'report.anssi.rules.R15.phrases.applockerOn' @{} 'AppLocker applique') }
+        elseif ($alVal -match '^AuditOnly') { $parts += (T 'report.anssi.rules.R15.phrases.applockerAudit' @{} 'AppLocker en audit seulement') }
+        else                                { $parts += (T 'report.anssi.rules.R15.phrases.applockerNone' @{} 'pas de regles AppLocker') }
+    }
+    $txt = $parts -join ', '
+    if ($arOK -and -not $arOff) {
+        return @{ Status='pv'; FindingClass='defect'; Detail=(T 'report.anssi.rules.R15.detail.pv_autorun' @{ state = $txt } "Constate : $txt. Un support insere peut lancer son contenu sans action de l'utilisateur."); Evidence=$ev }
+    }
+    if (-not $restricted) {
+        return @{ Status='pv'; FindingClass='gap'; Detail=(T 'report.anssi.rules.R15.detail.pv_no_policy' @{ state = $txt } "Constate : $txt. Aucune politique ne limite l'usage des supports amovibles sur ce poste."); Evidence=$ev }
+    }
+    if (-not $arOK) {
+        return @{ Status='pv'; FindingClass='gap'; Detail=(T 'report.anssi.rules.R15.detail.pv_autorun_unread' @{ state = $txt } "Constate : $txt. L'etat de l'execution automatique n'a pas ete releve."); Evidence=$ev }
+    }
+    return @{ Status='cv'; Detail=(T 'report.anssi.rules.R15.detail.cv_policy' @{ state = $txt } "Politique des supports amovibles appliquee : $txt."); Evidence=$ev }
+}
 function Get-R16 {
     param($Sec)
     $c = Find-Check -EngineData $Sec -Category 'Identity' -CheckLike 'Directory'
@@ -822,9 +913,9 @@ Write-Step 'Evaluating 42 ANSSI rules...'
 $evaluators = @{
     'R1'={Get-R1}; 'R2'={Get-R2}; 'R3'={Get-R3}
     'R4'={Get-R4 $sec $net $pch}; 'R5'={Get-R5 $sec $net $pch}; 'R6'={Get-R6}; 'R7'={Get-R7 $sec}
-    'R8'={Get-R8 $sec}; 'R9'={Get-R9}; 'R10'={Get-R10}; 'R11'={Get-R11 $sec}
+    'R8'={Get-R8 $sec}; 'R9'={Get-R9}; 'R10'={Get-R10 $sec}; 'R11'={Get-R11 $sec}
     'R12'={Get-R12 $sec}; 'R13'={Get-R13 $sec}
-    'R14'={Get-R14 $sec $pch}; 'R15'={Get-R15}; 'R16'={Get-R16 $sec}; 'R17'={Get-R17 $sec $pch $net}; 'R18'={Get-R18}
+    'R14'={Get-R14 $sec $pch}; 'R15'={Get-R15 $sec}; 'R16'={Get-R16 $sec}; 'R17'={Get-R17 $sec $pch $net}; 'R18'={Get-R18}
     'R19'={Get-R19}; 'R20'={Get-R20 $sec $net}; 'R21'={Get-R21 $sec}; 'R22'={Get-R22 $net $sec}
     'R23'={Get-R23}; 'R24'={Get-R24}; 'R25'={Get-R25}; 'R26'={Get-R26}
     'R27'={Get-R27}; 'R28'={Get-R28}; 'R29'={Get-R29 $sec}

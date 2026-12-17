@@ -2718,6 +2718,11 @@
             "act": "Collect the applicable password policy (secpol.msc locally, or the GPO / Entra ID policy if the machine is managed).",
             "who": "Administrator",
             "eff": "30 min"
+          },
+          "defect": {
+            "act": "Raise the minimum length to 12 characters, require complexity and lock the account after a few failures (local policy, GPO or Intune), then re-run the diagnostic.",
+            "who": "Administrator",
+            "eff": "30 min"
           }
         },
         "R11": {
@@ -2752,6 +2757,16 @@
           "blind": {
             "act": "Check the removable-device restriction policy and the AppLocker rules in the applicable GPO.",
             "who": "Administrator",
+            "eff": "1 h"
+          },
+          "defect": {
+            "act": "Turn off AutoRun on all drives (GPO \"Turn off AutoPlay\"), then define the removable media policy.",
+            "who": "Administrator",
+            "eff": "30 min"
+          },
+          "gap": {
+            "act": "Define the removable media policy (denied, read-only or BitLocker To Go required) and apply it through GPO or Intune.",
+            "who": "IT Manager",
             "eff": "1 h"
           }
         },
@@ -2948,7 +2963,16 @@
         "R10": {
           "name": "Define and verify password selection and sizing rules",
           "detail": {
-            "pv_default": "Local password policy is not extracted by current probes (G1 extension planned)."
+            "pv_default": "Password policy not collected: the collection predates the SecurityScan probe, or reading it failed. Re-run SecurityScan on this machine.",
+            "pv_weak": "Local policy insufficient: {issues}. ANSSI recommends at least 12 characters of mixed types and a lockout after a few failures.",
+            "pv_complexity_unread": "Minimum length {min} characters, lockout after {lockout} failures. The complexity requirement was not read (access denied without administrator rights).",
+            "cv_policy": "Local policy compliant: {min} characters minimum, complexity required, lockout after {lockout} failures, history of {history} passwords."
+          },
+          "phrases": {
+            "shortLength": "minimum length of {min} character(s)",
+            "noComplexity": "complexity not required",
+            "noLockout": "no lockout after failed attempts",
+            "entraNote": "These rules apply to local accounts; Entra ID accounts follow the tenant policy."
           }
         },
         "R11": {
@@ -2992,7 +3016,23 @@
         "R15": {
           "name": "Protect against threats related to removable media",
           "detail": {
-            "pv_default": "USB restriction policy / AppLocker is not extracted by current probes (G3 extension planned)."
+            "pv_default": "Removable media policy not collected: the collection predates the SecurityScan probe, or reading it failed. Re-run SecurityScan on this machine.",
+            "pv_autorun": "Observed: {state}. An inserted medium can start its content without any user action.",
+            "pv_no_policy": "Observed: {state}. No policy limits the use of removable media on this machine.",
+            "pv_autorun_unread": "Observed: {state}. The AutoRun state was not collected.",
+            "cv_policy": "Removable media policy in force: {state}."
+          },
+          "phrases": {
+            "denyAll": "removable media denied",
+            "usbDisabled": "USB storage disabled",
+            "denyWrite": "removable media read-only",
+            "btg": "writing limited to BitLocker To Go encrypted media",
+            "noRestriction": "no removable media restriction",
+            "autorunOff": "AutoRun disabled",
+            "autorunOn": "AutoRun enabled",
+            "applockerOn": "AppLocker enforced",
+            "applockerAudit": "AppLocker in audit mode only",
+            "applockerNone": "no AppLocker rules"
           }
         },
         "R16": {

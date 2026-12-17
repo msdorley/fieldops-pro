@@ -387,6 +387,25 @@ try {
     }
 } catch { Add-Check -Category 'ASR' -Check 'ASR Rules' -Status 'Undetermined' -Value 'Cannot query (Defender not available?)' -Detail $_.Exception.Message }
 
+# AppLocker (ANSSI R15, v0.11): enforced, audit-only or absent, per rule
+# collection, from the policy the GPO / Intune wrote.
+try {
+    $srp = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\SrpV2'
+    $enf = @(); $aud = @()
+    foreach ($col in @('Exe', 'Script', 'Msi', 'Dll', 'Appx')) {
+        $k = Join-Path $srp $col
+        if (-not (Test-Path -LiteralPath $k)) { continue }
+        if (@(Get-ChildItem -LiteralPath $k -ErrorAction SilentlyContinue).Count -eq 0) { continue }
+        $mode = (Get-ItemProperty -LiteralPath $k -Name 'EnforcementMode' -ErrorAction SilentlyContinue).EnforcementMode
+        if ($mode -eq 1) { $enf += $col } else { $aud += $col }
+    }
+    $alVal = 'None'
+    if ($enf.Count -gt 0) { $alVal = 'Enforced (' + ($enf -join ',') + ')' }
+    elseif ($aud.Count -gt 0) { $alVal = 'AuditOnly (' + ($aud -join ',') + ')' }
+    Add-Check -Category 'ASR' -Check 'AppLocker' -Status $(if($enf.Count -gt 0){'Pass'}else{'Info'}) `
+        -Value $alVal -Detail 'SrpV2 rule collections with at least one rule'
+} catch { Add-Check -Category 'ASR' -Check 'AppLocker' -Status 'Undetermined' -Value 'Cannot query' -Detail $_.Exception.Message }
+
 Save-SectionScore -Section 'ASR' -Category 'ASR'
 
 # ============================================================
@@ -472,6 +491,61 @@ try {
         -Value "Azure AD: $azureJoined | Domain: $domainJoined | Workplace: $workplaceJoined" `
         -Detail 'Enterprise directory membership'
 } catch {}
+
+# Password and lockout policy (ANSSI R10, v0.11)
+# Read through NetUserModalsGet rather than `net accounts`, whose output is
+# translated by Windows and cannot be parsed on a French machine. Needs no
+# elevation. Complexity lives in the SAM domain policy, which only secedit
+# exports, and secedit needs elevation: unelevated, it stays Unknown.
+try {
+    if (-not ('FieldOpsNetApi' -as [type])) {
+        Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class FieldOpsNetApi {
+    [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
+    static extern int NetUserModalsGet(string server, int level, out IntPtr buf);
+    [DllImport("netapi32.dll")]
+    static extern int NetApiBufferFree(IntPtr buf);
+    public static int[] Get(int level, int count) {
+        IntPtr p;
+        int rc = NetUserModalsGet(null, level, out p);
+        if (rc != 0) { throw new System.ComponentModel.Win32Exception(rc); }
+        try { int[] a = new int[count]; Marshal.Copy(p, a, 0, count); return a; }
+        finally { NetApiBufferFree(p); }
+    }
+}
+"@ -ErrorAction Stop
+    }
+    $m0 = [FieldOpsNetApi]::Get(0, 5)
+    $m3 = [FieldOpsNetApi]::Get(3, 3)
+    $minLen   = [int]$m0[0]
+    $maxAge   = if ($m0[1] -eq -1) { 'Never' } else { [string][int]([uint32]$m0[1] / 86400) }
+    $history  = [int]$m0[4]
+    $lockout  = [int]$m3[2]
+    $complexity = 'Unknown'
+    if ($script:IsAdmin) {
+        $cfg = Join-Path $env:TEMP ('fo-secpol-' + [guid]::NewGuid().ToString('N') + '.inf')
+        try {
+            $null = secedit /export /cfg $cfg /areas SECURITY_POLICY /quiet 2>$null
+            if (Test-Path -LiteralPath $cfg) {
+                $inf = Get-Content -LiteralPath $cfg -Raw -Encoding Unicode
+                if ($inf -match 'PasswordComplexity\s*=\s*1') { $complexity = 'On' }
+                elseif ($inf -match 'PasswordComplexity\s*=\s*0') { $complexity = 'Off' }
+            }
+        } finally { Remove-Item -LiteralPath $cfg -Force -ErrorAction SilentlyContinue }
+    }
+    $st = if (($minLen -lt 8) -or (($complexity -eq 'Off') -and ($minLen -lt 12))) {'Fail'} elseif ($minLen -lt 12 -or $lockout -eq 0) {'Warning'} else {'Pass'}
+    Add-Check -Category 'Identity' -Check 'Password Policy' -Status $st `
+        -Value "MinLength=$minLen; Complexity=$complexity; MaxAgeDays=$maxAge; History=$history; LockoutThreshold=$lockout" `
+        -Detail 'Local account policy (NetUserModalsGet; complexity via secedit when elevated)'
+    if ($st -ne 'Pass') {
+        Add-Finding -Severity 'Warning' -Title 'Weak local password policy' `
+            -Detail "Minimum length $minLen, lockout after $lockout failed attempt(s) (0 = never), complexity $complexity." `
+            -Action 'Require at least 12 characters with complexity, and lock accounts after a few failed attempts (local policy, GPO or Intune).' `
+            -FixCommands @(@{Desc='Show the effective policy';Cmd='net accounts'}) -FixMinutes 10 -CIS 'CIS 1.1.4, 1.2.2'
+    }
+} catch { Add-Check -Category 'Identity' -Check 'Password Policy' -Status 'Undetermined' -Value 'Cannot query' -Detail $_.Exception.Message }
 
 Save-SectionScore -Section 'Identity' -Category 'Identity'
 
@@ -683,6 +757,40 @@ try {
     Add-Check -Category 'Surface' -Check 'Open Listening Ports' -Status $(if($listeners.Count -le 10){'Pass'}elseif($listeners.Count -le 20){'Info'}else{'Warning'}) `
         -Value "$($listeners.Count) port(s) exposed" -Detail 'Ports accepting connections from network'
 } catch {}
+
+# Removable media and AutoRun (ANSSI R15, v0.11). Registry only: readable
+# without elevation, identical on every Windows language.
+try {
+    $rsKey  = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\RemovableStorageDevices'
+    $diskKey = Join-Path $rsKey '{53f5630d-b6bf-11d0-94f2-00a0c91efb8b}'
+    $denyAll = (Get-ItemProperty -Path $rsKey -Name 'Deny_All' -ErrorAction SilentlyContinue).Deny_All
+    $denyRd  = (Get-ItemProperty -Path $diskKey -Name 'Deny_Read' -ErrorAction SilentlyContinue).Deny_Read
+    $denyWr  = (Get-ItemProperty -Path $diskKey -Name 'Deny_Write' -ErrorAction SilentlyContinue).Deny_Write
+    $usbStor = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\USBSTOR' -Name 'Start' -ErrorAction SilentlyContinue).Start
+    $rdvDeny = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Policies\Microsoft\FVE' -Name 'RDVDenyWriteAccess' -ErrorAction SilentlyContinue).RDVDenyWriteAccess
+    $rsVal = 'None'
+    if ($denyAll -eq 1 -or $denyRd -eq 1) { $rsVal = 'DenyAll' }
+    elseif ($usbStor -eq 4) { $rsVal = 'USBStorageDisabled' }
+    elseif ($denyWr -eq 1) { $rsVal = 'DenyWrite' }
+    elseif ($rdvDeny -eq 1) { $rsVal = 'BitLockerToGoRequired' }
+    Add-Check -Category 'Surface' -Check 'Removable Storage Policy' -Status $(if($rsVal -ne 'None'){'Pass'}else{'Info'}) `
+        -Value $rsVal -Detail 'RemovableStorageDevices policy, USBSTOR service, BitLocker To Go write policy'
+
+    $ex1 = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer'
+    $ex2 = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer'
+    $noDrive = (Get-ItemProperty -Path $ex1 -Name 'NoDriveTypeAutoRun' -ErrorAction SilentlyContinue).NoDriveTypeAutoRun
+    $noAuto1 = (Get-ItemProperty -Path $ex1 -Name 'NoAutorun' -ErrorAction SilentlyContinue).NoAutorun
+    $noAuto2 = (Get-ItemProperty -Path $ex2 -Name 'NoAutorun' -ErrorAction SilentlyContinue).NoAutorun
+    $arOff = ($noDrive -eq 255) -or ($noAuto1 -eq 1) -or ($noAuto2 -eq 1)
+    Add-Check -Category 'Surface' -Check 'AutoRun' -Status $(if($arOff){'Pass'}else{'Warning'}) `
+        -Value $(if($arOff){'Disabled'}else{'Enabled'}) -Detail "NoDriveTypeAutoRun=$noDrive NoAutorun=$noAuto1/$noAuto2"
+    if (-not $arOff) {
+        Add-Finding -Severity 'Warning' -Title 'AutoRun not disabled for all drives' `
+            -Detail 'Removable media can start content when inserted.' `
+            -Action 'Disable AutoRun on all drives (GPO: Turn off AutoPlay = All drives).' `
+            -FixCommands @(@{Desc='Disable AutoRun on all drives';Cmd="New-Item -Path '$ex1' -Force | Out-Null; Set-ItemProperty -Path '$ex1' -Name NoDriveTypeAutoRun -Value 255 -Type DWord; Write-Host 'AutoRun disabled'"}) -FixMinutes 2 -CIS 'CIS 18.9.8.3'
+    }
+} catch { Add-Check -Category 'Surface' -Check 'Removable Storage Policy' -Status 'Undetermined' -Value 'Cannot query' -Detail $_.Exception.Message }
 
 Save-SectionScore -Section 'Surface' -Category 'Surface'
 

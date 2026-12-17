@@ -28,6 +28,19 @@ only lists additions is a marketing document.
   administrator rights are lifted by one re-run; the plan and the urgent
   table now say "see R5" for the others, and the effort total no longer
   counts that re-run three times.
+- **R10 password policy probe.** SecurityScan reads the local account
+  policy through NetUserModalsGet (no elevation, no translated `net accounts`
+  output to parse) and, when elevated, the complexity requirement through
+  secedit. R10 is compliant at 12 characters with complexity and a lockout;
+  below that it is a defect with its measure. Unread complexity joins the
+  "re-run as administrator" group. Entra-joined machines get a note that the
+  rules cover local accounts only.
+- **R15 removable media probe.** SecurityScan reads the removable storage
+  policy (deny, read-only, USB storage off, BitLocker To Go required), AutoRun
+  and AppLocker from the registry. AutoRun left on is a defect; no
+  restriction at all is a policy to define; both with their measure.
+  Data collected before these probes still reads as a blind spot for R10 and
+  R15, never as compliant.
 - **Content-Security-Policy in the HTML report.** No remote resource, no
   network call, no form; only the report's own inline script runs, allowed
   by its SHA-256.
