@@ -1,4 +1,7 @@
 ﻿<!doctype html><html lang="{{LANG}}"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{CSP}}">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow,noarchive">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{REPORT_ID}} &mdash; {{t:report.anssi.brand.docLine}}</title>
 <style>
@@ -206,6 +209,18 @@ td.stale{color:var(--dn);font-weight:600}
  text-transform:none;color:var(--ink3);margin-top:.4mm}
 .sgb .pd{display:grid;grid-template-columns:1fr 1fr;gap:var(--u2)}
 .fi.sg{height:9mm;border-bottom:.5pt solid var(--ink3)}
+.vd{border:.6pt solid var(--hair);border-left:3pt solid var(--seal);background:var(--pap2);padding:var(--u2) var(--u) var(--u2);margin:0 0 var(--u);break-inside:avoid}
+.vd .lb{display:block;font:600 var(--t0)/1.2 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);margin-bottom:var(--u4)}
+.vd h3:after{display:none}
+.vd h3{display:block;margin:0 0 var(--u4);font:500 var(--t4)/1.2 var(--ser);color:var(--ink);text-transform:none;letter-spacing:0}
+.vd p{margin:0;font-size:var(--t2);color:var(--ink2)}
+.vd.incomplete{border-left-color:var(--pv)}.vd.incomplete h3{color:var(--pv)}
+.vd.defects{border-left-color:var(--dn)}.vd.defects h3{color:var(--dn)}
+.vd.clear{border-left-color:var(--cv)}.vd.clear h3{color:var(--cv)}
+.evo{margin:0 0 var(--u)}.evo .sm{margin:0 0 var(--u4)}
+.ev-r{display:grid;grid-template-columns:9mm 46mm 1fr;align-items:baseline;gap:var(--u2);padding:1.2mm 0;border-bottom:.3pt solid var(--hair2);font-size:var(--t1)}
+.ev-r b{font:500 var(--t3)/1 var(--ser);text-align:right}.ev-r span{color:var(--ink2)}.ev-r em{font:normal var(--t0)/1.4 var(--mono);color:var(--ink3)}
+.ev-r.up b{color:var(--up)}.ev-r.dn b{color:var(--dn)}.ev-r.nt b{color:var(--ink3)}
 .kf.stale{border-left-color:var(--dn)}
 .kf.stale b{color:var(--dn)}
 /* diffusion : sur la couverture en clair, sur chaque folio en rappel */

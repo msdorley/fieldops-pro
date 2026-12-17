@@ -14,6 +14,54 @@ only lists additions is a marketing document.
 
 ## [Unreleased]
 
+### Added
+
+- **Verdict on the summary page.** One sentence, derived from the finding
+  classes and never a score: "diagnostic to be completed" when rules could
+  not be read for lack of administrator rights, "confirmed gaps to correct"
+  when a non-compliant rule was observed, otherwise "no confirmed gap".
+- **Evolution since the previous diagnostic.** The renderer reads the scan
+  history that Build-ANSSIData already files (REPORTS\Fleet, or
+  -FleetStore) and lists, rule by rule, what was resolved, improved,
+  regressed or newly found since this machine's last diagnostic. Read only.
+- **Shared actions counted once.** Rules blinded by the same missing
+  administrator rights are lifted by one re-run; the plan and the urgent
+  table now say "see R5" for the others, and the effort total no longer
+  counts that re-run three times.
+- **Content-Security-Policy in the HTML report.** No remote resource, no
+  network call, no form; only the report's own inline script runs, allowed
+  by its SHA-256.
+- **Report files restricted to their owner.** The HTML, the PDF,
+  report-data.json and the filed history copy are readable only by the
+  current account, SYSTEM and Administrators (by SID, so any Windows
+  language). On FAT32/exFAT, which keep no permissions, the console says so.
+  -NoFileProtection keeps the folder's permissions.
+
+### Fixed
+
+Found on the first real-machine report (FOPS-20261217):
+
+- **R31** One encrypted volume out of two read "no immediate technical
+  action". It is now a defect with its own measure (turn on BitLocker, store
+  the recovery key off the machine).
+- **R32** A missing GlobalProtect client read "VPN client installed but
+  inactive (Not installed)", and the Windows VPN connections listed after it
+  were never read. Every VPN check is read now; no client reads "no VPN
+  detected" with a deployment measure; a client that is merely down at
+  collection time is an observation with a re-run measure.
+- **R21** "Obsolete protocols" in the prose ranked an unassessed aspect as a
+  defect found on the machine. SMBv1 enabled is a defect; otherwise a gap.
+- **R34, R35** A verified rule with a leftover task (a failed update, old
+  drivers) ranked "priority", above rules that could not be read. A verified
+  rule now ranks "to handle" at most, in the collector and, for older data
+  files, in the renderer.
+- **R36** The finding ended in "..".
+- English probe values ("Prompt for consent", "0 stored credential(s)") were
+  printed in French reports; they are translated through the bundle.
+- The provenance lead said the data came "from May" on every report.
+- A module title could be left alone at the foot of a page, its first rule
+  overleaf; a heading now travels with the block it introduces.
+
 ## [0.10.1] - 2026-12-14
 
 PATCH release: fixes from a review of every engine, report and dashboard

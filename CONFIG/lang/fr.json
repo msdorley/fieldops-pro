@@ -2455,7 +2455,8 @@
         "effortLabel": "Charge",
         "unit": "mesure(s)",
         "hoursUnit": "h",
-        "doneLabel": "Fait le ______"
+        "doneLabel": "Fait le ______",
+        "sameAs": "voir {rule}"
       },
       "brand": {
         "mark": "{product} · Service Diagnostic",
@@ -2588,7 +2589,29 @@
         "noUrgent": "Aucune mesure urgente n'a été identifiée sur ce poste.",
         "freshnessLead": "Fraîcheur des relevés.",
         "freshnessBody": "La source la plus ancienne de ce rapport a été observée le {oldestDate}, soit {oldestAge} jours avant l'émission. Les constats décrivent le poste tel qu'il était alors, pas tel qu'il est aujourd'hui. Détail par source : page {page}.",
-        "freshnessFresh": "Toutes les sources ont moins de 30 jours. Détail par source : page {page}."
+        "freshnessFresh": "Toutes les sources ont moins de 30 jours. Détail par source : page {page}.",
+        "verdict": {
+          "label": "Verdict",
+          "incomplete": "Diagnostic à compléter",
+          "defects": "Écarts avérés à corriger",
+          "clear": "Aucun écart avéré sur le périmètre évalué",
+          "incompleteBody": "{count} règle(s) n'ont pas pu être lues faute de droits d'administrateur ({rules}). Une seule relance du diagnostic depuis une session administrateur les lèvera toutes : faites-la avant d'engager les autres mesures, le rapport pourra alors trancher.",
+          "alsoDefects": "Par ailleurs, {count} écart(s) avéré(s) sont déjà établis ({rules}).",
+          "defectsBody": "{count} écart(s) avéré(s) ont été observés sur le poste ({rules}). Ils figurent en tête du plan d'action.",
+          "clearBody": "Aucun écart n'a été observé sur les règles qu'une sonde de poste peut évaluer. Les points restants sont des vérifications qui dépassent le poste."
+        },
+        "evolution": {
+          "title": "Évolution depuis le diagnostic précédent",
+          "first": "Premier diagnostic de ce poste dans l'historique : le prochain rapport dira ce qui a changé depuis celui-ci.",
+          "lead": "Comparaison avec le diagnostic du {date}, règle par règle.",
+          "unchanged": "Aucun verdict n'a changé depuis le diagnostic du {date}.",
+          "resolved": "corrigée(s)",
+          "improved": "améliorée(s)",
+          "regressed": "dégradée(s)",
+          "new": "nouvel(s) écart(s)",
+          "lostVisibility": "devenue(s) illisible(s)",
+          "gainedVisibility": "devenue(s) lisible(s)"
+        }
       },
       "modules": {
         "I": {
@@ -2793,10 +2816,25 @@
             "act": "Vérifier que la clé de récupération BitLocker est sauvegardée hors du poste.",
             "who": "Technicien",
             "eff": "15 min"
+          },
+          "defect": {
+            "act": "Activer BitLocker sur chaque volume non chiffré, puis sauvegarder la clé de récupération hors du poste.",
+            "who": "Technicien",
+            "eff": "30 min"
           }
         },
         "R32": {
           "defect": {
+            "act": "Relancer le diagnostic avec le tunnel VPN actif afin de qualifier la configuration cryptographique effective.",
+            "who": "Technicien",
+            "eff": "10 min"
+          },
+          "gap": {
+            "act": "Établir si le poste se connecte hors des locaux ; si c'est le cas, déployer un client VPN conforme aux recommandations de l'ANSSI (IPsec ou TLS), puis relancer le diagnostic.",
+            "who": "Administrateur",
+            "eff": "1/2 j"
+          },
+          "partial": {
             "act": "Relancer le diagnostic avec le tunnel VPN actif afin de qualifier la configuration cryptographique effective.",
             "who": "Technicien",
             "eff": "10 min"
@@ -3073,7 +3111,8 @@
           "detail": {
             "cv_connected": "Tunnel VPN actif ({vpnInfo}). Connexion nomade chiffrée.",
             "pv_inactive": "Client VPN installé mais inactif au moment du diagnostic ({vpnInfo}). La qualité cryptographique du tunnel n'est pas évaluable hors connexion.",
-            "pv_no_vpn": "Aucune solution VPN détectée."
+            "pv_no_vpn": "Aucune solution VPN détectée.",
+            "pv_probe_failed": "État des clients VPN non disponible : la sonde a échoué."
           }
         },
         "R33": {
@@ -3256,7 +3295,7 @@
       },
       "provenance": {
         "title": "D'où viennent ces constats",
-        "lead": "Un rapport émis aujourd'hui à partir d'un relevé de mai décrit l'état du poste en mai. La date d'observation de chaque source figure ci-dessous, avec son écart à la date d'émission.",
+        "lead": "Un constat décrit le poste tel qu'il était au moment du relevé, pas au moment où le rapport est émis. La date d'observation de chaque source figure ci-dessous, avec son écart à la date d'émission.",
         "noSources": "Aucune source n'a été enregistrée par le collecteur. Les constats ne peuvent pas être datés.",
         "thEngine": "Source",
         "thObserved": "Observé le",
@@ -3320,6 +3359,15 @@
           "obs": "Non observable sur un seul poste"
         },
         "legend": "Les règles en gras ont été évaluées sur ce poste ; les autres sortent de son périmètre technique. La confiance est élevée lorsque la règle ANSSI couvre la substance de l'exigence, moyenne lorsqu'elle n'en couvre qu'une partie. « Sans constat » ne vaut que pour l'étendue des règles qui le fondent."
+      },
+      "values": {
+        "uac": {
+          "noPrompt": "élévation sans demande (dangereux)",
+          "secureDesktop": "demande sur le bureau sécurisé",
+          "credentials": "demande d'identifiants",
+          "consent": "demande de consentement"
+        },
+        "storedCredentials": "{count} identifiant(s) enregistré(s)"
       }
     }
   },

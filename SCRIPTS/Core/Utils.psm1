@@ -131,4 +131,41 @@ function Get-FieldOpsVersion {
     return ''
 }
 
-Export-ModuleMember -Function Test-AdminPrivilege, Assert-Admin, Get-SystemSummary, Wait-UserInput, Pause-Script, Get-RecentEvents, Test-WinPE, Get-USBBase, Invoke-WithRetry, Get-FieldOpsVersion
+# Restricts a report file to the current user, SYSTEM and the local
+# Administrators group, with inheritance removed. A diagnostic lists a named
+# machine's weaknesses; on a shared stick or a shared REPORTS folder it should
+# not be readable by every account. Groups are named by SID so that a French
+# or German Windows resolves them. Returns 'protected', 'unsupported' (the
+# volume keeps no permissions: FAT32, exFAT) or 'skipped' (not Windows, no
+# file).
+function Protect-SensitiveFile {
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return 'skipped' }
+    if ($env:OS -ne 'Windows_NT') { return 'skipped' }
+    try {
+        $full = (Resolve-Path -LiteralPath $Path).ProviderPath
+        $root = [System.IO.Path]::GetPathRoot($full)
+        if ($root -and $root -notmatch '^\\\\') {
+            $fmt = (New-Object System.IO.DriveInfo($root)).DriveFormat
+            if ($fmt -notmatch '^(NTFS|ReFS)$') { return 'unsupported' }
+        }
+        $me   = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+        $sids = @($me,
+                  (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')),
+                  (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')))
+        $sec = New-Object System.Security.AccessControl.FileSecurity
+        $sec.SetAccessRuleProtection($true, $false)
+        foreach ($sid in $sids) {
+            $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+                $sid, [System.Security.AccessControl.FileSystemRights]::FullControl,
+                [System.Security.AccessControl.AccessControlType]::Allow)
+            $sec.AddAccessRule($rule)
+        }
+        Set-Acl -LiteralPath $full -AclObject $sec -ErrorAction Stop
+        return 'protected'
+    } catch {
+        return 'unsupported'
+    }
+}
+
+Export-ModuleMember -Function Test-AdminPrivilege, Assert-Admin, Get-SystemSummary, Wait-UserInput, Pause-Script, Get-RecentEvents, Test-WinPE, Get-USBBase, Invoke-WithRetry, Get-FieldOpsVersion, Protect-SensitiveFile

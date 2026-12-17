@@ -31,7 +31,7 @@
         "AgeDays": 5
       }
     ],
-    "VerdictDigest": "4191ed923ecc439a77f1390365781d58c85148a92e4271ac478b2ab29e9088ea",
+    "VerdictDigest": "55bfd3fb94e57f49676d2bb2a48b232f3e612fbdfda6ad54f7e16a5fa6cb526f",
     "Client": "Demo Client",
     "Classification": ""
   },
@@ -655,14 +655,14 @@
             "fr": "Partiel",
             "en": "Partial"
           },
-          "Severity": 3,
+          "Severity": 2,
           "Meta": {
             "fr": "SMBv1 : absent du poste. L'audit complet des protocoles obsolètes (TLS, LLMNR, NetBIOS) n'est pas encore implémenté.",
             "en": "SMBv1: absent from the machine. Complete audit of obsolete protocols (TLS, LLMNR, NetBIOS) not yet implemented."
           },
           "Detail": "",
           "Evidence": "SecurityScan Surface",
-          "FindingClass": "defect"
+          "FindingClass": "gap"
         },
         {
           "Id": "R22",
@@ -893,14 +893,14 @@
             "fr": "Partiel",
             "en": "Partial"
           },
-          "Severity": 3,
+          "Severity": 1,
           "Meta": {
             "fr": "Client VPN installé mais inactif au moment du diagnostic (GlobalProtect, désactivé). La qualité cryptographique du tunnel n'est pas évaluable hors connexion.",
             "en": "VPN client installed but inactive at the time of the diagnostic (GlobalProtect, disabled). Cryptographic tunnel quality is not assessable offline."
           },
           "Detail": "",
           "Evidence": "NetRepair - Statut VPN",
-          "FindingClass": "defect"
+          "FindingClass": "partial"
         },
         {
           "Id": "R33",
@@ -942,7 +942,7 @@
             "fr": "Vérifié",
             "en": "Verified"
           },
-          "Severity": 3,
+          "Severity": 2,
           "Meta": {
             "fr": "Windows Update opérationnel. 3 échec(s) de mise à jour détecté(s) sur les 30 derniers jours, à relancer.",
             "en": "Windows Update operational. 3 update failure(s) detected in the last 30 days, to be retried."
@@ -962,7 +962,7 @@
             "fr": "Vérifié",
             "en": "Verified"
           },
-          "Severity": 3,
+          "Severity": 2,
           "Meta": {
             "fr": "Système sous support actif. 5 pilote(s) obsolète(s) détecté(s), antérieur(s) aux versions supportées — remplacement recommandé.",
             "en": "System under active support. 5 obsolete driver(s) detected, predating supported versions - replacement recommended."

@@ -2455,7 +2455,8 @@
         "effortLabel": "Effort",
         "unit": "measure(s)",
         "hoursUnit": "h",
-        "doneLabel": "Done on ______"
+        "doneLabel": "Done on ______",
+        "sameAs": "see {rule}"
       },
       "brand": {
         "mark": "{product} - Service Diagnostic",
@@ -2588,7 +2589,29 @@
         "noUrgent": "No urgent measure was identified on this machine.",
         "freshnessLead": "Freshness of the collections.",
         "freshnessBody": "The oldest source in this report was observed on {oldestDate}, {oldestAge} days before issue. The findings describe the machine as it then was, not as it is today. Per-source detail: page {page}.",
-        "freshnessFresh": "All sources are less than 30 days old. Per-source detail: page {page}."
+        "freshnessFresh": "All sources are less than 30 days old. Per-source detail: page {page}.",
+        "verdict": {
+          "label": "Verdict",
+          "incomplete": "Diagnostic to be completed",
+          "defects": "Confirmed gaps to correct",
+          "clear": "No confirmed gap within the assessed scope",
+          "incompleteBody": "{count} rule(s) could not be read for lack of administrator rights ({rules}). A single re-run of the diagnostic from an administrator session clears them all: do it before committing to the other measures, so that the report can decide.",
+          "alsoDefects": "Separately, {count} confirmed gap(s) are already established ({rules}).",
+          "defectsBody": "{count} confirmed gap(s) were observed on the machine ({rules}). They lead the action plan.",
+          "clearBody": "No gap was observed on the rules an endpoint probe can assess. The remaining points are checks that reach beyond the machine."
+        },
+        "evolution": {
+          "title": "Change since the previous diagnostic",
+          "first": "First diagnostic of this machine in the history: the next report will say what changed since this one.",
+          "lead": "Compared with the diagnostic of {date}, rule by rule.",
+          "unchanged": "No verdict has changed since the diagnostic of {date}.",
+          "resolved": "resolved",
+          "improved": "improved",
+          "regressed": "regressed",
+          "new": "new finding(s)",
+          "lostVisibility": "no longer readable",
+          "gainedVisibility": "now readable"
+        }
       },
       "modules": {
         "I": {
@@ -2793,10 +2816,25 @@
             "act": "Verify that the BitLocker recovery key is backed up off the machine.",
             "who": "Technician",
             "eff": "15 min"
+          },
+          "defect": {
+            "act": "Turn on BitLocker for every unencrypted volume, then store the recovery key away from the machine.",
+            "who": "Technician",
+            "eff": "30 min"
           }
         },
         "R32": {
           "defect": {
+            "act": "Re-run the diagnostic with the VPN tunnel active in order to qualify the effective cryptographic configuration.",
+            "who": "Technician",
+            "eff": "10 min"
+          },
+          "gap": {
+            "act": "Establish whether the machine connects from outside the premises; if so, deploy a VPN client that follows ANSSI recommendations (IPsec or TLS), then re-run the diagnostic.",
+            "who": "Administrator",
+            "eff": "1/2 d"
+          },
+          "partial": {
             "act": "Re-run the diagnostic with the VPN tunnel active in order to qualify the effective cryptographic configuration.",
             "who": "Technician",
             "eff": "10 min"
@@ -3073,7 +3111,8 @@
           "detail": {
             "cv_connected": "VPN tunnel active ({vpnInfo}). Mobile connection encrypted.",
             "pv_inactive": "VPN client installed but inactive at the time of the diagnostic ({vpnInfo}). Cryptographic tunnel quality is not assessable offline.",
-            "pv_no_vpn": "No VPN solution detected."
+            "pv_no_vpn": "No VPN solution detected.",
+            "pv_probe_failed": "VPN client state not available: the probe failed."
           }
         },
         "R33": {
@@ -3256,7 +3295,7 @@
       },
       "provenance": {
         "title": "Where these findings come from",
-        "lead": "A report issued today from a May collection describes the machine as it was in May. The observation date of each source appears below, with its gap to the issue date.",
+        "lead": "A finding describes the machine as it was when it was collected, not when the report was issued. The observation date of each source appears below, with its gap to the issue date.",
         "noSources": "The collector recorded no sources. The findings cannot be dated.",
         "thEngine": "Source",
         "thObserved": "Observed",
@@ -3320,6 +3359,15 @@
           "obs": "Not observable on a single workstation"
         },
         "legend": "Rules in bold were assessed on this machine; the others are out of its technical scope. Confidence is high when the ANSSI rule covers the substance of the requirement and medium when it covers one part of it. “Nothing found” is only as wide as the rules behind it."
+      },
+      "values": {
+        "uac": {
+          "noPrompt": "elevation without prompting (dangerous)",
+          "secureDesktop": "prompt on the secure desktop",
+          "credentials": "prompt for credentials",
+          "consent": "prompt for consent"
+        },
+        "storedCredentials": "{count} stored credential(s)"
       }
     }
   },

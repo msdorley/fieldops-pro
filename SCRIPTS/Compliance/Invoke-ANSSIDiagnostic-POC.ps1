@@ -48,7 +48,15 @@ param(
     # Phase 8.1: the frameworks the ANSSI findings are also read against.
     # 'none' leaves the report ANSSI-only, as it was before v0.9.0.
     [ValidateSet('nis2', 'iso27001', 'none')]
-    [string[]]$Frameworks = @('nis2', 'iso27001')
+    [string[]]$Frameworks = @('nis2', 'iso27001'),
+    # v0.11: scan history used to say what changed since this machine's last
+    # diagnostic. Default: the Fleet folder next to the data file, which is
+    # where Build-ANSSIData files every scan. Read only; never created here.
+    [string]$FleetStore = '',
+    # v0.11: the report lists a named machine's weaknesses, so its files are
+    # readable only by the current user, SYSTEM and local administrators.
+    # This switch leaves the folder's inherited permissions in place.
+    [switch]$NoFileProtection
 )
 
 Set-StrictMode -Version 1.0
@@ -238,9 +246,15 @@ function Split-IntoPages {
     $pages   = @()
     $current = @()
     $used    = 0.0
-    foreach ($item in $Items) {
+    $list = @($Items)
+    for ($ix = 0; $ix -lt $list.Count; $ix++) {
+        $item = $list[$ix]
         $h = [double]$item.HeightMm
-        if ((($used + $h) -gt $Budget) -and (@($current).Count -gt 0)) {
+        # A heading travels with the block it introduces: a module title alone
+        # at the foot of a page, its first rule overleaf, reads as an error.
+        $need = $h
+        if ($item.IsHead -and ($ix + 1) -lt $list.Count) { $need = $h + [double]$list[$ix + 1].HeightMm }
+        if ((($used + $need) -gt $Budget) -and (@($current).Count -gt 0)) {
             $pages += ,@($current)
             $current = @()
             $used = 0.0
@@ -585,6 +599,9 @@ function Get-FindingItems {
             $props = @($r.PSObject.Properties.Name)
             $sv = 0
             if ($props -contains 'Severity') { $sawSeverity = $true; $sv = [int]$r.Severity }
+            # Same rule as the collector (v0.11), applied to older data files:
+            # a verified rule with a leftover task is never an emergency.
+            if ("$($r.Status)" -eq 'cv' -and $sv -gt 2) { $sv = 2 }
             $fcls = ''
             if ($props -contains 'FindingClass') { $fcls = [string]$r.FindingClass }
             $node = Get-MeasureNode -Measures $Measures -RuleId $r.Id -Class $fcls
@@ -604,6 +621,161 @@ function Get-FindingItems {
         Write-Warn 'report-data.json carries no Severity field: findings cannot be ranked. Rebuild it with Build-ANSSIData.ps1.'
     }
     return ,@($items)
+}
+
+# Plusieurs constats peuvent partager un seul geste. Le cas type : trois regles
+# illisibles faute de droits d'administrateur, que leve une seule relance en
+# session administrateur. Les compter trois fois gonfle la charge et laisse
+# croire a trois chantiers. Le premier constat du groupe porte la charge, les
+# suivants renvoient a lui. Les mesures du bundle sont partagees entre regles :
+# on annote l'item, jamais la mesure.
+function Test-ElevationBlind {
+    param($F)
+    if ("$($F.FindingClass)" -ne 'blind') { return $false }
+    $txt = (Get-LocalizedValue $F.Rule.Meta 'fr') + ' ' + (Get-LocalizedValue $F.Rule.Meta 'en')
+    return ($txt -match 'acc(e|\u00e8)s refus|access denied')
+}
+
+function Set-SharedActions {
+    param($Ranked)
+    $first = @{}
+    foreach ($f in $Ranked) {
+        $f | Add-Member -NotePropertyName SameAs -NotePropertyValue '' -Force
+        if (-not $f.Measure) { continue }
+        $key = 'act:' + "$($f.Measure.act)"
+        if (Test-ElevationBlind $f) { $key = 'elevation' }
+        if ($first.ContainsKey($key)) { $f.SameAs = $first[$key] }
+        else { $first[$key] = "$($f.Rule.Id)" }
+    }
+}
+
+function Get-EffortText {
+    param($F)
+    if (@($F.PSObject.Properties.Name) -contains 'SameAs' -and $F.SameAs) {
+        return (TX 'actionPlan.sameAs' @{ rule = $F.SameAs })
+    }
+    if ($F.Measure) { return "$($F.Measure.eff)" }
+    return '-'
+}
+
+function Get-EffortMinutesOf {
+    param($F)
+    if (-not $F.Measure) { return 0 }
+    if (@($F.PSObject.Properties.Name) -contains 'SameAs' -and $F.SameAs) { return 0 }
+    return (ConvertTo-EffortMinutes ("$($F.Measure.eff)"))
+}
+
+# Le verdict d'ensemble : une phrase, deduite des classes de constat, jamais un
+# score. Trois cas seulement, dans cet ordre : le diagnostic ne peut pas
+# conclure tant que des regles restent illisibles faute de droits ; sinon des
+# ecarts avres sont a corriger ; sinon rien d'avere n'a ete observe.
+function Get-PostureVerdict {
+    param($Ranked)
+    $elev    = @($Ranked | Where-Object { Test-ElevationBlind $_ })
+    # Only a rule that is not compliant counts as a confirmed gap. A verified
+    # rule with a leftover task (one failed update) stays in the plan but does
+    # not make the verdict.
+    $defects = @($Ranked | Where-Object { "$($_.FindingClass)" -eq 'defect' -and "$($_.Rule.Status)" -ne 'cv' })
+    $elevIds = (@($elev | ForEach-Object { "$($_.Rule.Id)" }) -join ', ')
+    $defIds  = (@($defects | ForEach-Object { "$($_.Rule.Id)" }) -join ', ')
+    $level = 'clear'
+    if ($elev.Count -gt 0) { $level = 'incomplete' }
+    elseif ($defects.Count -gt 0) { $level = 'defects' }
+    $body = ''
+    switch ($level) {
+        'incomplete' {
+            $body = TX 'summary.verdict.incompleteBody' @{ count = $elev.Count; rules = $elevIds }
+            if ($defects.Count -gt 0) { $body += ' ' + (TX 'summary.verdict.alsoDefects' @{ count = $defects.Count; rules = $defIds }) }
+        }
+        'defects' { $body = TX 'summary.verdict.defectsBody' @{ count = $defects.Count; rules = $defIds } }
+        default   { $body = TX 'summary.verdict.clearBody' }
+    }
+    return [PSCustomObject]@{ Level = $level; Title = (TX ('summary.verdict.' + $level)); Body = $body }
+}
+
+# --------------------------------------------------------------------------
+# Evolution : ce qui a change depuis le diagnostic precedent du meme poste
+# --------------------------------------------------------------------------
+# L'historique est celui que Build-ANSSIData remplit a chaque collecte. Il est
+# lu, jamais cree ni modifie ici. Sans historique, ou sans diagnostic anterieur
+# du poste, la section le dit en une ligne ; une erreur de lecture l'omet.
+function Get-ReportUtc {
+    param($Value)
+    if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
+    return ([datetime]::Parse("$Value", [System.Globalization.CultureInfo]::InvariantCulture,
+            [System.Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime()
+}
+
+function Get-Evolution {
+    param($Data, [string]$Store, [string]$ConfigDir)
+    if (-not $Store -or -not (Test-Path -LiteralPath (Join-Path $Store 'machines'))) { return $null }
+    $fleetDir = Join-Path (Split-Path $script:ScriptRoot -Parent) 'Fleet'
+    Import-Module (Join-Path $script:ScriptRoot 'FieldOps-CrossReference.psm1') -Force -DisableNameChecking -ErrorAction Stop
+    Import-Module (Join-Path $fleetDir 'FieldOps-FleetStore.psm1') -Force -DisableNameChecking -ErrorAction Stop
+    Import-Module (Join-Path $fleetDir 'FieldOps-FleetDrift.psm1') -Force -DisableNameChecking -ErrorAction Stop
+    $salt   = Get-FleetSalt -Root $Store
+    $serial = ''
+    if (@($Data.Machine.PSObject.Properties.Name) -contains 'Serial') { $serial = "$($Data.Machine.Serial)" }
+    $id  = Get-MachineIdHash -Salt $salt -Hostname "$($Data.Machine.Hostname)" -Serial $serial
+    $now = Get-ReportUtc $Data.Report.GeneratedAt
+    $prior = @(Get-FleetScans -Root $Store -MachineId $id | Where-Object { $_.ScanUtc -lt $now.AddSeconds(-1) })
+    if ($prior.Count -eq 0) { return [PSCustomObject]@{ HasPrior = $false } }
+    $prev = $prior[$prior.Count - 1]
+    $set  = Import-FrameworkSet -ConfigDir $ConfigDir
+    $cmp  = Compare-MachineScans -Prior (Get-ScanSnapshot -ReportData $prev.Data -Set $set) `
+                                 -Current (Get-ScanSnapshot -ReportData $Data -Set $set)
+    $by = @{}
+    foreach ($k in @('resolved', 'improved', 'regressed', 'new', 'lostVisibility', 'gainedVisibility')) { $by[$k] = @() }
+    foreach ($c in @($cmp.Changes | Where-Object { $_.Framework -eq 'anssi' })) { $by["$($c.Kind)"] += "$($c.Item)" }
+    $human = ''
+    if (@($prev.Data.Report.PSObject.Properties.Name) -contains 'GeneratedAtHuman') { $human = "$($prev.Data.Report.GeneratedAtHuman)" }
+    if (-not $human) { $human = $prev.ScanUtc.ToString('dd/MM/yyyy HH:mm', [System.Globalization.CultureInfo]::InvariantCulture) + ' UTC' }
+    $sortIds = { param($a) @($a | Sort-Object { [int]("$_" -replace '\D', '') }) }
+    $out = [ordered]@{ HasPrior = $true; PreviousHuman = $human; PreviousCount = $prior.Count }
+    foreach ($k in $by.Keys) { $out[$k] = (& $sortIds $by[$k]) }
+    return [PSCustomObject]$out
+}
+
+function Protect-ReportFile {
+    param([string]$Path)
+    $state = 'skipped'
+    if (Get-Command Protect-SensitiveFile -ErrorAction SilentlyContinue) { $state = Protect-SensitiveFile -Path $Path }
+    switch ($state) {
+        'protected'   { Write-OK "Access restricted to this account, SYSTEM and Administrators: $(Split-Path -Leaf $Path)" }
+        'unsupported' { Write-Warn "This drive keeps no file permissions (FAT32/exFAT): $(Split-Path -Leaf $Path) is readable by anyone who holds the drive. Encrypt the drive (BitLocker To Go) or move the report to an NTFS folder." }
+    }
+}
+
+function Get-EvolutionBlocks {
+    param($Evolution)
+    $b = @()
+    if ($null -eq $Evolution) { return ,@($b) }
+    $b += New-Block -Html ('<h3 style="margin-top:var(--u)">' + (ConvertTo-HtmlSafe (TX 'summary.evolution.title')) + '</h3>') -HeightMm 8.0
+    if (-not $Evolution.HasPrior) {
+        $t = TX 'summary.evolution.first'
+        $b += New-Block -Html ('<p class="sm">' + (ConvertTo-HtmlSafe $t) + '</p>') -HeightMm ((Get-TextMm -Text $t -Pt 9.2 -Lh 1.5 -Cpl 96) + 3.0)
+        return ,@($b)
+    }
+    $lead = TX 'summary.evolution.lead' @{ date = $Evolution.PreviousHuman }
+    $rows = ''
+    $lines = 0
+    foreach ($k in @('resolved', 'improved', 'regressed', 'new', 'lostVisibility', 'gainedVisibility')) {
+        $ids = @($Evolution.$k)
+        if ($ids.Count -eq 0) { continue }
+        $cls = 'up'
+        if ($k -in @('regressed', 'new')) { $cls = 'dn' }
+        if ($k -in @('lostVisibility', 'gainedVisibility')) { $cls = 'nt' }
+        $rows += "<div class=`"ev-r $cls`"><b>$($ids.Count)</b><span>$(ConvertTo-HtmlSafe (TX ('summary.evolution.' + $k)))</span><em>$(ConvertTo-HtmlSafe ($ids -join ', '))</em></div>"
+        $lines++
+    }
+    if ($lines -eq 0) {
+        $t = TX 'summary.evolution.unchanged' @{ date = $Evolution.PreviousHuman }
+        $b += New-Block -Html ('<p class="sm">' + (ConvertTo-HtmlSafe $t) + '</p>') -HeightMm ((Get-TextMm -Text $t -Pt 9.2 -Lh 1.5 -Cpl 96) + 3.0)
+        return ,@($b)
+    }
+    $html = '<div class="evo"><p class="sm">' + (ConvertTo-HtmlSafe $lead) + '</p>' + $rows + '</div>'
+    $b += New-Block -Html $html -HeightMm (8.0 + 6.5 * $lines)
+    return ,@($b)
 }
 
 function Get-RankedFindings {
@@ -637,7 +809,7 @@ function New-FindingBlock {
     if ($F.Measure) {
         $act = ConvertTo-HtmlSafe $F.Measure.act
         $who = ConvertTo-HtmlSafe $F.Measure.who
-        $eff = ConvertTo-HtmlSafe $F.Measure.eff
+        $eff = ConvertTo-HtmlSafe (Get-EffortText $F)
         [void]$sb.Append("<div class=`"act`"><span class=`"lb`">$(ConvertTo-HtmlSafe (TX 'actionPlan.measureLabel'))</span><p>$act</p><div class=`"actm`"><span>$(ConvertTo-HtmlSafe (TX 'actionPlan.byLabel'))&nbsp;<b>$who</b></span><span>$(ConvertTo-HtmlSafe (TX 'actionPlan.effortLabel'))&nbsp;<b>$eff</b></span></div></div>")
     }
     [void]$sb.Append('</div>')
@@ -661,9 +833,15 @@ function Register-TableWrap {
 
 function Get-SummaryBlocks {
     param($Summary, $ModuleDetails, $Ranked, [int]$Evaluable, [int]$BlindCount,
-          [string]$EffortTotal, $Sources, [string]$Language)
+          [string]$EffortTotal, $Sources, [string]$Language, $Verdict = $null, $Evolution = $null)
     $b = @()
     $b += New-IntroBlock -Eyebrow (TX 'summary.eyebrow') -Title (TX 'summary.title')
+
+    if ($Verdict) {
+        $vh = '<div class="vd ' + $Verdict.Level + '"><span class="lb">' + (ConvertTo-HtmlSafe (TX 'summary.verdict.label')) +
+              '</span><h3>' + (ConvertTo-HtmlSafe $Verdict.Title) + '</h3><p>' + (ConvertTo-HtmlSafe $Verdict.Body) + '</p></div>'
+        $b += New-Block -Html $vh -HeightMm ((Get-TextMm -Text $Verdict.Body -Pt 10.5 -Lh 1.5 -Cpl 84) + 17.0)
+    }
 
     $cv = [int]$Summary.CountCV; $pv = [int]$Summary.CountPV; $hp = [int]$Summary.CountHP
     $big = '<div class="big">' +
@@ -700,6 +878,8 @@ function Get-SummaryBlocks {
         $b += New-Block -Html $html -HeightMm ((Get-TextMm -Text $fb -Pt 10.5 -Lh 1.5 -Cpl 88) + 9.0)
     }
 
+    $b += Get-EvolutionBlocks -Evolution $Evolution
+
     $b += New-Block -Html ('<h3 style="margin-top:var(--u)">' + (ConvertTo-HtmlSafe (TX 'summary.urgentTitle')) + '</h3>') -HeightMm 8.0
     $urgent = @($Ranked | Where-Object { [int]$_.Severity -ge 3 })
     if (@($urgent).Count -eq 0) {
@@ -711,7 +891,7 @@ function Get-SummaryBlocks {
         foreach ($f in $urgent) {
             $rid = ConvertTo-HtmlSafe $f.Rule.Id
             $act = '-' ; $eff = '-'
-            if ($f.Measure) { $act = "$($f.Measure.act)"; $eff = "$($f.Measure.eff)" }
+            if ($f.Measure) { $act = "$($f.Measure.act)"; $eff = Get-EffortText $f }
             $row = "<tr><td class=`"n`">$rid</td><td>$(ConvertTo-HtmlSafe $f.Name)</td><td>$(ConvertTo-HtmlSafe $act)</td><td class=`"n`">$(ConvertTo-HtmlSafe $eff)</td></tr>"
             $h = Get-RowHeightMm -Cells @($f.Rule.Id, $f.Name, $act, $eff) -Widths @(10, 44, 46, 10)
             $b += New-Block -Html $row -HeightMm $h -Wrap 'urgent'
@@ -754,7 +934,7 @@ function Get-ActionPlanBlocks {
         $mins = 0
         $unknown = $false
         foreach ($f in $groups[$who]) {
-            $m = ConvertTo-EffortMinutes ("$($f.Measure.eff)")
+            $m = Get-EffortMinutesOf $f
             if ($m -lt 0) { $unknown = $true } else { $mins += $m }
         }
         $tot = '-'
@@ -766,7 +946,7 @@ function Get-ActionPlanBlocks {
             $rid  = ConvertTo-HtmlSafe $f.Rule.Id
             $name = ConvertTo-HtmlSafe $f.Name
             $act  = "$($f.Measure.act)"
-            $eff  = ConvertTo-HtmlSafe $f.Measure.eff
+            $eff  = ConvertTo-HtmlSafe (Get-EffortText $f)
             $row = "<div class=`"tk`"><span class=`"bx`"></span><span class=`"t`"><b>$rid &middot; $name</b><span>$(ConvertTo-HtmlSafe $act)</span></span><span class=`"w`">$eff</span><span class=`"c`">$(ConvertTo-HtmlSafe (TX 'actionPlan.doneLabel'))</span></div>"
             $h = 4.5 + (Get-TextMm -Text ($f.Rule.Id + $f.Name) -Pt 9.2 -Lh 1.5 -Cpl 62) +
                        (Get-TextMm -Text $act -Pt 8.4 -Lh 1.5 -Cpl 68) + 0.3
@@ -1698,13 +1878,27 @@ if (-not $verdictDigest) {
 # --- Chiffres, calcules une seule fois ------------------------------------
 $allItems = Get-FindingItems -ModuleDetails $data.ModuleDetails -Measures $measures -Language $Language
 $ranked   = Get-RankedFindings -Items $allItems
+Set-SharedActions -Ranked $ranked
+$verdict  = Get-PostureVerdict -Ranked $ranked
+Write-OK "Verdict: $($verdict.Level)"
+$evolution = $null
+try {
+    if (-not $FleetStore) { $FleetStore = Join-Path (Split-Path -Parent $DataFile) 'Fleet' }
+    $evolution = Get-Evolution -Data $data -Store $FleetStore -ConfigDir (Join-Path $ProjectRoot 'CONFIG')
+    if ($null -eq $evolution) { Write-Step "No scan history at $FleetStore : no comparison with a previous diagnostic." }
+    elseif (-not $evolution.HasPrior) { Write-OK 'Evolution: first diagnostic of this machine in the history.' }
+    else { Write-OK "Evolution: compared with the diagnostic of $($evolution.PreviousHuman)" }
+} catch {
+    Write-Warn "Scan history unreadable ($($_.Exception.Message)): the evolution block is omitted."
+    $evolution = $null
+}
 $evaluable  = [int]$data.Summary.CountCV + [int]$data.Summary.CountPV
 $blindCount = @($ranked | Where-Object { $_.FindingClass -eq 'blind' }).Count
 $effortMins = 0
 $effortKnown = $true
 foreach ($f in $ranked) {
     if (-not $f.Measure) { continue }
-    $m = ConvertTo-EffortMinutes ("$($f.Measure.eff)")
+    $m = Get-EffortMinutesOf $f
     if ($m -lt 0) { $effortKnown = $false } else { $effortMins += $m }
 }
 $effortTotal = '-'
@@ -1714,7 +1908,7 @@ if ($effortKnown) { $effortTotal = Format-EffortTotal -Minutes $effortMins -Lang
 Write-Step 'Measuring sections...'
 $summaryBlocks = Get-SummaryBlocks   -Summary $data.Summary -ModuleDetails $data.ModuleDetails -Ranked $ranked `
                                      -Evaluable $evaluable -BlindCount $blindCount -EffortTotal $effortTotal `
-                                     -Sources $sources -Language $Language
+                                     -Sources $sources -Language $Language -Verdict $verdict -Evolution $evolution
 $planBlocks    = Get-ActionPlanBlocks -Ranked $ranked -Language $Language
 $specBlocks    = Get-SpectrumBlocks  -ModuleDetails $data.ModuleDetails -Summary $data.Summary -Language $Language
 
@@ -1955,6 +2149,21 @@ foreach ($key in $replacements.Keys) {
     $html = $html.Replace($key, $replacements[$key])
 }
 
+# Content-Security-Policy: the report loads nothing from anywhere and runs only
+# its own inline script (print, save signed copy), allowed by its SHA-256. A
+# script or a remote resource slipped into probe text cannot run or call out,
+# even if escaping were ever missed. Computed here, after every replacement,
+# because the script carries the report id.
+$cspScripts = @()
+foreach ($mm in [regex]::Matches($html, '<script>([\s\S]*?)</script>')) {
+    $sh = [System.Security.Cryptography.SHA256]::Create()
+    $cspScripts += ("'sha256-" + [Convert]::ToBase64String($sh.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($mm.Groups[1].Value))) + "'")
+}
+$scriptSrc = "'none'"
+if ($cspScripts.Count -gt 0) { $scriptSrc = ($cspScripts -join ' ') }
+$csp = "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; script-src $scriptSrc; base-uri 'none'; form-action 'none'; connect-src 'none'"
+$html = $html.Replace('{{CSP}}', $csp)
+
 # real SHA-256 over the fully-rendered content
 $sha   = [System.Security.Cryptography.SHA256]::Create()
 # Hash the exact byte sequence that will be written: UTF-8 WITH BOM, matching
@@ -1979,6 +2188,7 @@ Write-Step "Writing HTML: $htmlOutPath"
 $htmlOutFull = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($htmlOutPath)
 [System.IO.File]::WriteAllText($htmlOutFull, $html, $utf8BomEnc)
 Write-OK "HTML written ($((Get-Item $htmlOutPath).Length) bytes)"
+if (-not $NoFileProtection) { Protect-ReportFile -Path $htmlOutFull }
 
     # Locale token resolution moved into the in-memory pipeline above
     # (Phase 6.1-R4b) so the integrity hash covers the delivered content.
@@ -2018,6 +2228,7 @@ if (-not $pdfSuccess) {
 # sa navigation avant d'annoncer qu'il est pret.
 [void](Add-PdfMetadataAndOutline -PdfPath $pdfOutPath -Info $pdfInfo -Bookmarks $pdfBookmarks)
 
+if (-not $NoFileProtection) { Protect-ReportFile -Path $pdfOutPath }
 $pdfSize = [math]::Round((Get-Item $pdfOutPath).Length / 1KB, 1)
 Write-OK "PDF generated via $engineUsed ($pdfSize KB)"
 Write-Host ''

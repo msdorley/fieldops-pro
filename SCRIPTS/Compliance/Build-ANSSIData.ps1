@@ -356,6 +356,35 @@ function Get-R8 {
 }
 function Get-R9 { @{ Status='pv'; Detail=(T 'report.anssi.rules.R9.detail.pv_default' @{} 'Inventaire des partages SMB capture en instantane. Adequation des droits d''acces non evaluable sans contexte metier.'); Evidence='ComplianceDiff - snapshot SmbShares' } }
 function Get-R10 { @{ Status='pv'; Detail=(T 'report.anssi.rules.R10.detail.pv_default' @{} 'Politique de mots de passe locale non extraite par les sondes actuelles (extension G1 prevue).'); Evidence='' } }
+# Probe values are written in English by the engines (they feed JSON, the
+# engine reports and these evaluators). The values below reach the ANSSI
+# report verbatim, so they are translated here through the bundle. An
+# unknown value passes through unchanged: untranslated reads better than
+# wrong.
+function ConvertTo-ReportValue {
+    param([string]$Kind, [string]$Value)
+    $v = "$Value".Trim()
+    if (-not $v) { return $v }
+    switch ($Kind) {
+        'uac' {
+            $base = ($v -replace '\s*\([^)]*\)\s*$', '').Trim()
+            switch -Regex ($base) {
+                '^Elevate without prompting' { return (T 'report.anssi.values.uac.noPrompt' @{} $base) }
+                '^Prompt on secure desktop'  { return (T 'report.anssi.values.uac.secureDesktop' @{} $base) }
+                '^Prompt for credentials'    { return (T 'report.anssi.values.uac.credentials' @{} $base) }
+                '^Prompt for consent'        { return (T 'report.anssi.values.uac.consent' @{} $base) }
+            }
+            return $base
+        }
+        'storedCredentials' {
+            if ($v -match '^(\d+)\s+stored credential') {
+                return (T 'report.anssi.values.storedCredentials' @{ count = $Matches[1] } $v)
+            }
+            return $v
+        }
+    }
+    return $v
+}
 function Get-R11 {
     param($Sec)
     $cred = Find-Check -EngineData $Sec -Category 'Identity' -CheckLike 'Stored Credential'
@@ -363,7 +392,7 @@ function Get-R11 {
     if (Test-Observed $cred) {
         # The bundle splits this into two whole sentences rather than a base plus
         # an inline suffix, so the key is chosen here instead of concatenated.
-        $ci = "$(Get-CheckValue $cred)"
+        $ci = ConvertTo-ReportValue 'storedCredentials' "$(Get-CheckValue $cred)"
         if (Test-Observed $lsa) {
             return @{ Status='pv'; Detail=(T 'report.anssi.rules.R11.detail.pv_with_lsa' @{ credInfo=$ci } "Credential Manager : $ci. Protection LSA (PPL) active. Couverture partielle des vecteurs de stockage."); Evidence='SecurityScan Identity / Stored Credentials, LSA Protection' }
         }
@@ -466,10 +495,16 @@ function Get-R20 {
 function Get-R21 {
     param($Sec)
     $smbv1 = Find-Check -EngineData $Sec -Category 'Surface' -CheckLike 'SMBv1'
+    # The prose names "protocoles obsoletes", which the classifier read as a
+    # defect found on the machine. The class follows the SMBv1 value instead:
+    # an enabled SMBv1 is a defect, anything else leaves an aspect unassessed.
     if (Test-Observed $smbv1) {
-        return @{ Status='pv'; Detail=(T 'report.anssi.rules.R21.detail.pv_smbv1_observed' @{ smbStatus=(Get-CheckValue $smbv1) } "SMBv1 : $(Get-CheckValue $smbv1). Audit complet des protocoles obsoletes (TLS, LLMNR, NetBIOS) non encore implemente."); Evidence='SecurityScan Surface' }
+        $smbVal = "$(Get-CheckValue $smbv1)"
+        $smbCls = 'gap'
+        if ($smbVal -match '(?i)\b(enabled|active|installed|actif|installe)\b' -and $smbVal -notmatch '(?i)\b(disabled|not|desactive|absent|removed)\b') { $smbCls = 'defect' }
+        return @{ Status='pv'; FindingClass=$smbCls; Detail=(T 'report.anssi.rules.R21.detail.pv_smbv1_observed' @{ smbStatus=(Get-CheckValue $smbv1) } "SMBv1 : $(Get-CheckValue $smbv1). Audit complet des protocoles obsoletes (TLS, LLMNR, NetBIOS) non encore implemente."); Evidence='SecurityScan Surface' }
     }
-    return @{ Status='pv'; Detail=(T 'report.anssi.rules.R21.detail.pv_default' @{} 'SMBv1 absent du poste. Audit complet des protocoles obsoletes non encore implemente.'); Evidence='SecurityScan Surface' }
+    return @{ Status='pv'; FindingClass='gap'; Detail=(T 'report.anssi.rules.R21.detail.pv_default' @{} 'SMBv1 absent du poste. Audit complet des protocoles obsoletes non encore implemente.'); Evidence='SecurityScan Surface' }
 }
 function Get-R22 {
     param($Net, $Sec)
@@ -494,14 +529,12 @@ function Get-R29 {
     $uOK = Test-Observed $uac
     $aOK = Test-Observed $admins
     if ($uOK -and $aOK) {
-        $u = Get-CheckValue $uac
-        $uClean = $u -replace '\s*\([^)]*\)\s*$',''
+        $uClean = ConvertTo-ReportValue 'uac' "$(Get-CheckValue $uac)"
         $a = Get-CheckValue $admins
         return @{ Status='cv'; Detail=(T 'report.anssi.rules.R29.detail.cv_full' @{ uacPolicy=$uClean; adminList=$a } "Controle d'elevation : UAC $uClean. Administrateurs locaux : $a."); Evidence='SecurityScan PrivEsc / UAC + Identity' }
     }
     if ($uOK) {
-        $u = Get-CheckValue $uac
-        $uClean = $u -replace '\s*\([^)]*\)\s*$',''
+        $uClean = ConvertTo-ReportValue 'uac' "$(Get-CheckValue $uac)"
         return @{ Status='pv'; Detail=(T 'report.anssi.rules.R29.detail.pv_uac_only' @{ uacPolicy=$uClean } "UAC actif (politique : $uClean). Enumeration des comptes administrateurs non disponible (acces refuse)."); Evidence='SecurityScan PrivEsc / UAC + Identity' }
     }
     return @{ Status='pv'; Detail=(T 'report.anssi.rules.R29.detail.pv_no_data' @{} 'Etat UAC et nombre d''administrateurs non extraits.'); Evidence='' }
@@ -529,19 +562,41 @@ function Get-R31 {
         }
         return @{ Status='cv'; Detail=(T 'report.anssi.rules.R31.detail.cv_all_volumes' @{ total=$total } "Les $total volumes detectes sont chiffres par BitLocker (chiffrement AES)."); Evidence='SecurityScan Encryption / BitLocker + PCHealth Storage' }
     }
-    return @{ Status='pv'; Detail=(T 'report.anssi.rules.R31.detail.pv_partial' @{ on=$on; total=$total } "$on/$total volume(s) chiffres. Les volumes non chiffres devraient l'etre pour limiter le risque en cas de perte."); Evidence='SecurityScan Encryption / BitLocker' }
+    # An unencrypted volume is a defect the probe has seen, not a limit of the
+    # probe. The wording carries no keyword the prose classifier knows, so the
+    # class is stated here; inferred, it read "no immediate action".
+    return @{ Status='pv'; FindingClass='defect'; Detail=(T 'report.anssi.rules.R31.detail.pv_partial' @{ on=$on; total=$total } "$on/$total volume(s) chiffres. Les volumes non chiffres devraient l'etre pour limiter le risque en cas de perte."); Evidence='SecurityScan Encryption / BitLocker' }
 }
 function Get-R32 {
     param($Net)
-    $vpn = Find-Check -EngineData $Net -Category 'VPN'
-    if (Test-Observed $vpn) {
+    # NetRepair writes one VPN check per client it knows, including a
+    # "Not installed" line for a client that is absent. Reading only the first
+    # check reported "installed but inactive (Not installed)" on a machine with
+    # no VPN at all, and ignored the Windows VPN connections listed after it.
+    $all = @(Find-AllChecks -EngineData $Net -Category 'VPN')
+    $present = @($all | Where-Object {
+        (Test-Observed $_) -and ("$(Get-CheckValue $_)" -notmatch '^\s*(Not installed|Error)\s*$')
+    })
+    foreach ($vpn in $present) {
         $val = "$(Get-CheckValue $vpn)"
         if ($val -match '\b(?<!dis)(?<!not\s)(connected|connecte|actif)\b') {
             return @{ Status='cv'; Detail=(T 'report.anssi.rules.R32.detail.cv_connected' @{ vpnInfo=$val } "Tunnel VPN actif ($val). Connexion nomade chiffree."); Evidence='NetRepair - VPN Status' }
         }
-        return @{ Status='pv'; Detail=(T 'report.anssi.rules.R32.detail.pv_inactive' @{ vpnInfo=$val } "Client VPN installe mais inactif au moment du diagnostic ($val). Qualite cryptographique du tunnel non evaluable hors connexion."); Evidence='NetRepair - VPN Status' }
     }
-    return @{ Status='pv'; Detail=(T 'report.anssi.rules.R32.detail.pv_no_vpn' @{} 'Aucune solution VPN detectee.'); Evidence='' }
+    if ($present.Count -gt 0) {
+        $names = @($present | ForEach-Object { ("$(Get-CheckName $_)" -replace '^VPN\s*-\s*', '').Trim() } | Where-Object { $_ } | Select-Object -Unique) -join ', '
+        # A tunnel that is down at collection time is not a defect of the
+        # machine; the measure is a re-run with the tunnel up.
+        return @{ Status='pv'; FindingClass='partial'; Detail=(T 'report.anssi.rules.R32.detail.pv_inactive' @{ vpnInfo=$names } "Client VPN installe mais inactif au moment du diagnostic ($names). Qualite cryptographique du tunnel non evaluable hors connexion."); Evidence='NetRepair - VPN Status' }
+    }
+    $probeFailed = @($all | Where-Object { "$(Get-CheckValue $_)" -match '^\s*Error\s*$' }).Count -gt 0
+    if ($probeFailed) {
+        return @{ Status='pv'; FindingClass='blind'; Detail=(T 'report.anssi.rules.R32.detail.pv_probe_failed' @{} 'Etat des clients VPN non disponible : la sonde a echoue.'); Evidence='NetRepair - VPN Status' }
+    }
+    if ($all.Count -gt 0) {
+        return @{ Status='pv'; FindingClass='gap'; Detail=(T 'report.anssi.rules.R32.detail.pv_no_vpn' @{} 'Aucune solution VPN detectee.'); Evidence='NetRepair - VPN Status' }
+    }
+    return @{ Status='pv'; FindingClass='gap'; Detail=(T 'report.anssi.rules.R32.detail.pv_no_vpn' @{} 'Aucune solution VPN detectee.'); Evidence='' }
 }
 function Get-R33 { @{ Status='hp'; Detail=(T 'report.anssi.rules.R33.detail.hp_default' @{} 'Politique terminaux mobiles - concerne smartphones et tablettes, hors perimetre d''un poste Windows.'); Evidence='' } }
 
@@ -587,8 +642,9 @@ function Get-R36 {
         $bits += (T 'report.anssi.rules.R36.phrases.auditObservedTemplate' @{ value=$audVal } "audit des connexions : $audVal")
     }
     if ($bits.Count -gt 0) {
-        $joined = (($bits -join '. ') + '.')
-        return @{ Status='pv'; Detail=(T 'report.anssi.rules.R36.detail.pv_partial' @{ bits=$joined } $joined); Evidence='SecurityScan WinSec / Logon Audit Policy + PSSecurity' }
+        # The bundle sentence ends with its own full stop ("{bits}.").
+        $joined = ($bits -join '. ')
+        return @{ Status='pv'; Detail=(T 'report.anssi.rules.R36.detail.pv_partial' @{ bits=$joined } ($joined + '.')); Evidence='SecurityScan WinSec / Logon Audit Policy + PSSecurity' }
     }
     return @{ Status='pv'; Detail=(T 'report.anssi.rules.R36.detail.pv_no_data' @{} 'Configuration des journaux non extraite.'); Evidence='' }
 }
@@ -931,7 +987,15 @@ foreach ($m in $RuleMeta) {
         default { T 'report.anssi.status.pv' @{} 'Partiel' }
     }
     $meta = Get-DictValue $r 'Detail' ''
-    $fclass = Get-RuleFindingClass $st $meta
+    # An evaluator that knows why a rule is not clean says so; the prose
+    # classifier is the fallback for the ones that do not.
+    $fclass = "$(Get-DictValue $r 'FindingClass' '')"
+    if ($fclass -notmatch '^(blind|defect|gap|partial|ok|hp)$') { $fclass = Get-RuleFindingClass $st $meta }
+    $sev = Get-RuleSeverity $fclass
+    # A verified rule with a leftover task (one failed update, an old driver)
+    # is work to schedule, not an emergency: it must not outrank a rule the
+    # toolkit could not read at all.
+    if ($st -eq 'cv' -and $sev -gt 2) { $sev = 2 }
     # Fall back to the French value rather than emitting an empty string: a
     # missing translation should read as untranslated, not as a blank finding.
     $nameEn = $m.Name
@@ -945,7 +1009,7 @@ foreach ($m in $RuleMeta) {
         Name=([PSCustomObject]@{ fr=$m.Name; en=$nameEn })
         Status=$st
         StatusLabel=([PSCustomObject]@{ fr=$label; en=$lblEn })
-        FindingClass=$fclass; Severity=(Get-RuleSeverity $fclass)
+        FindingClass=$fclass; Severity=$sev
         Meta=([PSCustomObject]@{ fr=$meta; en=$metaEn })
         Detail=''; Evidence=(Get-DictValue $r 'Evidence' '')
     }
@@ -1118,6 +1182,25 @@ $reportData | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $OutputFile -E
 Write-Host ''
 Write-OK "Report data written: $OutputFile"
 
+# report-data.json names the machine and every weakness found on it. Like the
+# rendered report, it is restricted to this account, SYSTEM and Administrators
+# (v0.11). Best effort: a drive that keeps no permissions is said, not fatal.
+$script:ProtectState = @{}
+function Protect-CollectedFile {
+    param([string]$Path)
+    try {
+        if (-not (Get-Command Protect-SensitiveFile -ErrorAction SilentlyContinue)) {
+            Import-Module (Join-Path (Split-Path $ScriptRoot -Parent) 'Core\Utils.psm1') -DisableNameChecking -ErrorAction Stop
+        }
+        $state = Protect-SensitiveFile -Path $Path
+        if ($state -eq 'unsupported' -and -not $script:ProtectState.ContainsKey('warned')) {
+            $script:ProtectState['warned'] = $true
+            Write-Warn 'This drive keeps no file permissions (FAT32/exFAT): the collected data is readable by anyone who holds the drive. Encrypt it (BitLocker To Go).'
+        }
+    } catch { }
+}
+Protect-CollectedFile -Path $OutputFile
+
 # --- Fleet history (8.2a) ---
 # report-data.json is overwritten on the next run; the store keeps a copy of
 # every scan. Filing is best effort: the scan above is the deliverable, and a
@@ -1128,6 +1211,7 @@ if (-not $NoFleetArchive) {
         $storeModule = Join-Path (Split-Path $ScriptRoot -Parent) 'Fleet\FieldOps-FleetStore.psm1'
         Import-Module $storeModule -Force -DisableNameChecking -ErrorAction Stop
         $filed = Add-FleetScan -Root $FleetStore -Path $OutputFile
+        Protect-CollectedFile -Path $filed.Path
         Write-OK "Fleet history: scan filed for machine $($filed.MachineId.Substring(0, 12)) in $FleetStore"
     } catch {
         Write-Warn "Fleet history: scan not filed ($($_.Exception.Message))"
