@@ -14,6 +14,14 @@ only lists additions is a marketing document.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-17
+
+MINOR release: a premium pass on the ANSSI report after the first
+real-machine run, and two new SecurityScan probes. New options:
+`-FleetStore` and `-NoFileProtection` on Invoke-ANSSIDiagnostic-POC.
+Reports built from data collected by an older SecurityScan still read R10
+and R15 as blind spots; re-collect to clear them.
+
 ### Added
 
 - **Verdict on the summary page.** One sentence, derived from the finding
