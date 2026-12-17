@@ -20,7 +20,7 @@ PATCH release: fixes from a review of every engine, report and dashboard
 before the MSP pilot. No new parameter; the reports read differently because
 their text now follows the operator's language.
 
-1185 tests: 1184 pass and 1 is skipped on purpose (A8, with its reason recorded).
+1189 tests: 1188 pass and 1 is skipped on purpose (A8, with its reason recorded).
 
 ### Fixed
 
@@ -54,6 +54,12 @@ their text now follows the operator's language.
 - **JSON encoding (PR 79).** Windows PowerShell 5.1 reads BOM-less UTF-8 as
   ANSI: every `Get-Content | ConvertFrom-Json` now passes `-Encoding UTF8`;
   new `Audit-JsonEncoding`.
+- **Self-test tests and elevation (PR 82).** Five Audit-SelfTest tests failed
+  from an unelevated shell (the pre-push hook) because the self-test rightly
+  warns "not elevated"; CI passed only because its runner is elevated. The
+  tests now set `FIELDOPS_SELFTEST_ASSUME_ELEVATED=1`, which skips that one
+  check and says so in its line. Without it the check is unchanged; four new
+  tests guard the real check and that no shipped script sets the variable.
 
 ## [0.10.0] - 2026-12-13
 
