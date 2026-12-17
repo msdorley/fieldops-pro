@@ -27,6 +27,16 @@ BeforeAll {
     $script:SavedConsoleLang = $env:FIELDOPS_CONSOLE_LANGUAGE
     $env:FIELDOPS_CONSOLE_LANGUAGE = 'en'
 
+    # The verdict tests below assert a CLEAN run: zero warnings, READY. On a
+    # developer's unelevated shell (the pre-push hook) the Elevation check
+    # rightly warns, and five of them failed for a reason that had nothing to
+    # do with the deployment under test; CI passed only because the runner is
+    # elevated. The self-test's seam skips that one check, and says so in its
+    # line. The real check is covered on its own in 'Elevation is still
+    # checked for real' below. Restored in AfterAll.
+    $script:SavedAssumeElevated = $env:FIELDOPS_SELFTEST_ASSUME_ELEVATED
+    $env:FIELDOPS_SELFTEST_ASSUME_ELEVATED = '1'
+
     $script:RepoRoot = Split-Path -Parent $PSCommandPath
     while ($script:RepoRoot -and -not (Test-Path -LiteralPath (Join-Path $script:RepoRoot 'LICENSE'))) {
         $parent = Split-Path -Parent $script:RepoRoot
@@ -119,6 +129,7 @@ BeforeAll {
 
 AfterAll {
     $env:FIELDOPS_CONSOLE_LANGUAGE = $script:SavedConsoleLang
+    $env:FIELDOPS_SELFTEST_ASSUME_ELEVATED = $script:SavedAssumeElevated
     if ($script:Fresh -and (Test-Path -LiteralPath $script:Fresh)) {
         Remove-Item -LiteralPath $script:Fresh -Recurse -Force -ErrorAction SilentlyContinue
     }
@@ -167,6 +178,58 @@ Describe 'A freshly extracted release reports no caveats (6.4-D17)' {
     It 'treats absent optional payload directories as OK' {
         $script:Out | Should -Not -Match '\[WARN\].*DRIVERS'
         $script:Out | Should -Not -Match '\[WARN\].*ISOs'
+    }
+}
+
+Describe 'Elevation is still checked for real (test seam)' {
+
+    # The verdict tests run with FIELDOPS_SELFTEST_ASSUME_ELEVATED=1. These
+    # guard the seam from the other side: without it the check really runs,
+    # and with it the output admits the check was skipped.
+
+    BeforeAll {
+        # Same probe, same fallback as the self-test itself.
+        $script:IsAdmin = $false
+        try {
+            $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+            $script:IsAdmin = ([Security.Principal.WindowsPrincipal]$id).IsInRole(
+                                [Security.Principal.WindowsBuiltInRole]::Administrator)
+        } catch { $script:IsAdmin = $false }
+        $saved = $env:FIELDOPS_SELFTEST_ASSUME_ELEVATED
+        try {
+            Remove-Item Env:\FIELDOPS_SELFTEST_ASSUME_ELEVATED -ErrorAction SilentlyContinue
+            $script:RealOut = Invoke-SelfTest -Root $script:Fresh
+            $env:FIELDOPS_SELFTEST_ASSUME_ELEVATED = 'yes'
+            $script:NotOneOut = Invoke-SelfTest -Root $script:Fresh
+        }
+        finally { $env:FIELDOPS_SELFTEST_ASSUME_ELEVATED = $saved }
+    }
+
+    It 'reports the real elevation state when the seam is not set' {
+        if ($script:IsAdmin) {
+            $script:RealOut | Should -Match '\[OK\s*\]\s*Elevation\s+running as Administrator'
+        } else {
+            $script:RealOut | Should -Match '\[WARN\]\s*Elevation\s+not elevated'
+            $script:RealOut | Should -Match 'USABLE, WITH CAVEATS' -Because `
+                'an unelevated technician must still be told before running diagnostics'
+        }
+        $script:RealOut | Should -Not -Match 'FIELDOPS_SELFTEST_ASSUME_ELEVATED'
+    }
+
+    It 'honours only the exact value 1' {
+        $script:NotOneOut | Should -Not -Match 'FIELDOPS_SELFTEST_ASSUME_ELEVATED'
+    }
+
+    It 'names the seam in the Elevation line when it is set' {
+        $out = Invoke-SelfTest -Root $script:Fresh
+        $out | Should -Match '\[OK\s*\]\s*Elevation\s+not checked: FIELDOPS_SELFTEST_ASSUME_ELEVATED=1'
+    }
+
+    It 'is never set by a shipped script' {
+        $hits = Get-ChildItem -LiteralPath (Join-Path $script:RepoRoot 'SCRIPTS') -Recurse -File -Include '*.ps1','*.psm1','*.psd1','*.cmd','*.bat' |
+            Select-String -SimpleMatch 'FIELDOPS_SELFTEST_ASSUME_ELEVATED' |
+            Where-Object { $_.Path -notlike '*\Core\Test-Installation.ps1' -and $_.Path -notlike '*/Core/Test-Installation.ps1' }
+        @($hits).Count | Should -Be 0 -Because 'the seam is for the test harness; a launcher that set it would hide the warning from technicians'
     }
 }
 

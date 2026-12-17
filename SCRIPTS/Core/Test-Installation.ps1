@@ -41,6 +41,13 @@
 .NOTES
     FieldOps Pro - Phase 6, Stream 6.4 - D17
     PS 5.1. ASCII source. Read-only. No elevation required.
+
+    TEST SEAM: when the environment variable FIELDOPS_SELFTEST_ASSUME_ELEVATED
+    is exactly '1', the Elevation check is not made. Its line then says so and
+    names the variable, so the seam cannot hide anything from the reader. It
+    exists for tests\audit\Audit-SelfTest.Tests.ps1, whose verdict assertions
+    must not depend on whether the developer's shell is elevated. No shipped
+    script sets it (audited).
 #>
 
 [CmdletBinding()]
@@ -166,19 +173,26 @@ if ($policy -in @('Restricted','AllSigned')) {
 }
 
 $isAdmin = $false
-try {
-    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $isAdmin = ([Security.Principal.WindowsPrincipal]$id).IsInRole(
-                [Security.Principal.WindowsBuiltInRole]::Administrator)
-} catch { $isAdmin = $false }
-
-if ($isAdmin) {
-    Add-Check 'Elevation' 'OK' 'running as Administrator'
+$elevationAssumed = ($env:FIELDOPS_SELFTEST_ASSUME_ELEVATED -eq '1')
+if ($elevationAssumed) {
+    # Test harness only; see TEST SEAM in the help block. Reported as checked
+    # by nobody, in the line itself, rather than silently passed.
+    Add-Check 'Elevation' 'OK' 'not checked: FIELDOPS_SELFTEST_ASSUME_ELEVATED=1 (test harness only)'
 } else {
-    # Not a failure: the self-test itself needs nothing. But a technician who
-    # runs the diagnostics unelevated gets empty reports and no explanation.
-    Add-Check 'Elevation' 'WARN' 'not elevated' `
-              'Diagnostics will return incomplete data. Re-launch as Administrator before use.'
+    try {
+        $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $isAdmin = ([Security.Principal.WindowsPrincipal]$id).IsInRole(
+                    [Security.Principal.WindowsBuiltInRole]::Administrator)
+    } catch { $isAdmin = $false }
+
+    if ($isAdmin) {
+        Add-Check 'Elevation' 'OK' 'running as Administrator'
+    } else {
+        # Not a failure: the self-test itself needs nothing. But a technician who
+        # runs the diagnostics unelevated gets empty reports and no explanation.
+        Add-Check 'Elevation' 'WARN' 'not elevated' `
+                  'Diagnostics will return incomplete data. Re-launch as Administrator before use.'
+    }
 }
 
 if (Test-Path 'X:\Windows\System32\wpeinit.exe') {
